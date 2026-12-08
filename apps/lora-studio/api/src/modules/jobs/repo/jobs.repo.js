@@ -90,8 +90,9 @@ export function makeJobsRepo({ pool }) {
     /**
      * What the topbar's jobs menu lists, newest first, carrying the name of the workflow
      * each job belongs to: every job still in flight, plus every failure nobody has dealt
-     * with yet. A failure stays until it is dismissed or re-run, because the menu is the
-     * only place a job from a workflow nobody has open is ever seen.
+     * with yet. A failure stays until it is dismissed or re-run, or until the user moves on:
+     * once a newer job or a new workflow is started, an older failure is past news here.
+     * The workflow's own screens still show it.
      */
     async listForMenu(client = pool) {
       // Named columns, not the shared list: that one carries `webhook_secret` and
@@ -103,7 +104,9 @@ export function makeJobsRepo({ pool }) {
            FROM jobs j
            JOIN workflows w ON w.id = j.workflow_id
           WHERE j.status NOT IN ('succeeded', 'failed', 'terminated')
-             OR (j.status = 'failed' AND j.dismissed_at IS NULL)
+             OR (j.status = 'failed' AND j.dismissed_at IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM jobs newer WHERE newer.created_at > j.updated_at)
+                 AND NOT EXISTS (SELECT 1 FROM workflows fresh WHERE fresh.created_at > j.updated_at))
           ORDER BY j.created_at DESC`,
       );
       return rows.map((row) => ({

@@ -55,6 +55,34 @@ test("A job fails and the user reruns or dismisses it", async (t) => {
     assert.equal(row.payload, undefined);
   });
 
+  await t.test("a failure leaves the menu by itself once a newer job or a new LoRA is started", async () => {
+    const { workflow, job: earlierFailure } = await seedJob();
+    assert.ok((await menuIds()).includes(earlierFailure.id), "a fresh failure is listed");
+
+    const { jobsRepo } = app.container.cradle;
+    const retry = await jobsRepo.insert({
+      type: "dataset_item",
+      workflowId: workflow.id,
+      subjectId: randomUUID(),
+      webhookSecret: "s1",
+      progressSecret: "s2",
+    });
+    let listed = await menuIds();
+    assert.ok(!listed.includes(earlierFailure.id), "a newer job clears the earlier failure");
+    assert.ok(listed.includes(retry.id), "the newer job itself is listed");
+
+    const { job: laterFailure } = await seedJob();
+    assert.ok((await menuIds()).includes(laterFailure.id));
+    await authed({
+      method: "POST",
+      url: "/internal/v1/workflows",
+      payload: { name: `Next ${randomUUID()}`, trigger_word: "next", type: "character" },
+    });
+    listed = await menuIds();
+    assert.ok(!listed.includes(laterFailure.id), "starting a new LoRA clears it too");
+    assert.equal((await jobsRepo.findById(laterFailure.id)).status, "failed", "the job keeps its history");
+  });
+
   await t.test("dismissing takes it off the menu and leaves the job itself alone", async () => {
     const { job } = await seedJob();
 

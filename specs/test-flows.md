@@ -47,11 +47,12 @@ Paths: `backend/` is `apps/lora-studio/api/tests/`, `frontend/` is `apps/lora-st
 - **Test file:** `backend/flows/failed-job.flow.test.js`
 - **Steps:**
   1. A failed job stays on the jobs menu with its reason and whether it can be re-run.
-  2. Dismiss removes it from the menu and leaves the job unchanged.
-  3. Dismissing twice is not an error.
-  4. A job that has not failed cannot be dismissed (409).
-  5. An unknown job id is a 404 from both routes.
-  6. A kind with no path back is refused on re-run and stays listed (409).
+  2. Starting a newer job or a new LoRA takes an older failure off the menu by itself; the job keeps its history.
+  3. Dismiss removes it from the menu and leaves the job unchanged.
+  4. Dismissing twice is not an error.
+  5. A job that has not failed cannot be dismissed (409).
+  6. An unknown job id is a 404 from both routes.
+  7. A kind with no path back is refused on re-run and stays listed (409).
 - **Lower levels:** which service a re-run dispatches to, in `backend/modules/jobs/rerun-job.test.js`; the menu and retry in `JobsIndicator.test.tsx` and `LoraTable.test.tsx`.
 
 ## 4. An operator configures Settings and checks endpoints
