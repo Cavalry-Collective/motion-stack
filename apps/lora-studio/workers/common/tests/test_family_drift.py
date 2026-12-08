@@ -90,7 +90,7 @@ def test_both_workers_agree_with_each_other():
 
 
 def test_the_supported_families_are_the_three_the_operator_chose():
-    """The supported families are SDXL, FLUX and Krea. H3 was removed because no worker can serve it.
+    """SDXL, FLUX and Krea. H3 was removed because no worker can serve it.
 
     Pinned deliberately. The tests above only prove the two sides agree — they would
     both pass if a family were added to the catalogue and both workers together, which
