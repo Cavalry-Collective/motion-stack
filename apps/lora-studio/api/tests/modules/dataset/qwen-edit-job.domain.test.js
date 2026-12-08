@@ -117,7 +117,7 @@ test("multi-reference edits carry at most two additional identity references", (
   ]);
 });
 
-// --- quantisation aliases (specs/007-dataset-start-latency) -----------------------
+// --- quantisation aliases -----------------------
 //
 // The alias picks the quantisation scheme, and the scheme decides which GPUs the
 // endpoint can rent. The footprints these names imply are asserted worker-side

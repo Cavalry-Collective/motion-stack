@@ -61,7 +61,7 @@ function withEpochs(draft: DefaultsDraft, epochs: string): DefaultsDraft {
 describe("TRAINING_FAMILIES", () => {
   it("holds only the families the backend catalogue still offers", () => {
     // A family the GPU workers cannot serve is rejected with CHECKPOINT_UNKNOWN, so it
-    // gets no tab and no prompt slot (specs/008-train-preview-availability FR-027).
+    // gets no tab and no prompt slot.
     expect(TRAINING_FAMILIES).toEqual(["sdxl", "flux", "krea"]);
   });
 });

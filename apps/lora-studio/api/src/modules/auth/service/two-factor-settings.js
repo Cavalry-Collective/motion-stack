@@ -14,7 +14,7 @@ export function makeGetTwoFactorStatus({ credentialsRepo }) {
 
 /**
  * Ten new recovery codes replace every old one. Asks for the password and a current
- * code, and signs out every other session (specs/013-two-factor-sign-in US4, US5).
+ * code, and signs out every other session.
  */
 export function makeRegenerateRecoveryCodes({ credentialsRepo, verifyPassword, checkSecondFactor }) {
   return async function regenerateRecoveryCodes({ password, code }) {

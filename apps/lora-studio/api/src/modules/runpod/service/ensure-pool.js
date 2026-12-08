@@ -3,8 +3,7 @@ import { decidePool, intendedLimit } from "../domain/pool.js";
 import { ENDPOINT_KINDS } from "../domain/runpod-port.js";
 
 /**
- * Makes sure a pool can take a job before one is sent (specs/011-reliable-generation
- * Story 1). RunPod lowers an idle endpoint's worker limit to 0, and then refuses every
+ * Makes sure a pool can take a job before one is sent. RunPod lowers an idle endpoint's worker limit to 0, and then refuses every
  * job with a bare 409. This restores the limit the owner intended, or refuses with a
  * reason when the owner stopped the pool on purpose.
  *

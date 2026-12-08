@@ -3,7 +3,7 @@ import { destinationUrlProblem } from "../domain/listing.js";
 
 /**
  * PUT /workflows/:id/publishes/:destination — the creator pasted the link to the model
- * they published by hand (specs/010-redesign FR-022, FR-023, research R3). A link from
+ * they published by hand. A link from
  * another site is refused with the reason and records nothing. The reason's code rides in
  * `details` on the link field, so the screen can show it in the creator's language.
  */

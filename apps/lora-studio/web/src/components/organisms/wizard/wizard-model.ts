@@ -7,8 +7,7 @@ import type { SourceMode, WorkflowStep } from "@/services/workflows";
 /**
  * The wizard's step/tab bookkeeping, mirrored client-side from the backend's domain
  * (apps/lora-studio/api/src/modules/workflows/domain/workflow.js `STEP_TAB` / `TABS`). Kept
- * in one file so every guard, the top stepper and the sub-step rail agree
- * (specs/003-wrapper-ui/spec.md "Wizard shell" — "guard rails ... live in one place").
+ * in one file so every guard, the top stepper and the sub-step rail agree.
  */
 
 export const WIZARD_TABS = ["start", "dataset", "train", "preview", "deliver"] as const;
@@ -259,7 +258,7 @@ const DATASET_EXPAND_ONLY: WizardSegment[] = ["references", "plan", "review"];
 const UPLOAD_ONLY: WizardSegment[] = ["upload"];
 
 /**
- * The one step guard (specs/003-wrapper-ui/spec.md "Wizard shell"): a Dataset
+ * The one step guard: a Dataset
  * sub-step whose prerequisite is missing resolves to the sub-step that supplies it.
  */
 export function resolveWizardSegment(

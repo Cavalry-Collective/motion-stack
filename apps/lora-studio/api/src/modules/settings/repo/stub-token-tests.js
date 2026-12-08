@@ -2,7 +2,7 @@ import { badRequest } from "../../../shared/utils/errors.js";
 import { missingTokenResult, TESTABLE } from "../domain/token-tests.js";
 
 // The test-mode TokenTestPort adapter (../domain/token-tests.js): no network, no account,
-// no spend (specs/002-wrapper-api/spec.md "test-mode").
+// no spend.
 //
 // It still answers honestly about *our own* state — a provider with no saved token comes
 // back `ok: false`, exactly as the real adapter would — so the Settings screen's two

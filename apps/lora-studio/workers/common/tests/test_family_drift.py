@@ -9,7 +9,7 @@ boundary.
 Nothing connected the two, and they drifted: the catalogue offered `krea` and `h3` while
 both workers accepted only `sdxl` and `flux`, so every Krea job was refused at input
 validation before a GPU was ever rented. The failure is silent at deploy time and only
-shows up when an operator picks the family (spec 008, FR-028).
+shows up when an operator picks the family.
 
 Parsing JavaScript from a Python test is ugly. The alternative — publishing the family
 list through an API the workers call at build time — is a build-pipeline change for one
@@ -90,7 +90,7 @@ def test_both_workers_agree_with_each_other():
 
 
 def test_the_supported_families_are_the_three_the_operator_chose():
-    """Spec 008: SDXL, FLUX and Krea. H3 was removed because no worker can serve it.
+    """The supported families are SDXL, FLUX and Krea. H3 was removed because no worker can serve it.
 
     Pinned deliberately. The tests above only prove the two sides agree — they would
     both pass if a family were added to the catalogue and both workers together, which

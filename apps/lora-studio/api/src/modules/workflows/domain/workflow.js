@@ -58,8 +58,7 @@ export function stepsForSourceMode(sourceMode) {
       ? ["upload", "captions", "trigger"]
       : ["references", "plan", "review", "captions", "trigger"];
   // `model` follows Start: the architecture is chosen right after the LoRA's type, and
-  // before any dataset work, because captioning is written in that architecture's form
-  // (specs/005-choose-training-family).
+  // before any dataset work, because captioning is written in that architecture's form.
   return ["start", "model", ...dataset, "targets", "preview", "deliver"];
 }
 
@@ -165,7 +164,7 @@ export function versionStem(name) {
 }
 
 /**
- * The name a duplicate takes (specs/010-redesign FR-023): the stem, then the lowest free
+ * The name a duplicate takes: the stem, then the lowest free
  * version from v2. Duplicating "Ava v2" while "Ava v3" exists makes "Ava v4", so versions
  * never collide.
  *

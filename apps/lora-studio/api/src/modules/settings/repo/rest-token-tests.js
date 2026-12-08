@@ -5,7 +5,7 @@ import { TENSORART_API_BASE } from "../../publishing/repo/tensorart.publisher.js
 import { describeProbe, missingTokenResult, TESTABLE, unreachableResult } from "../domain/token-tests.js";
 
 // The production TokenTestPort adapter (../domain/token-tests.js): one cheap authenticated
-// GET per provider (specs/002-wrapper-api/spec.md "Settings"). `fetchImpl` is injectable so
+// GET per provider. `fetchImpl` is injectable so
 // this is unit-tested against fakes, never a live account (apps/lora-studio/api/CLAUDE.md "Testing
 // the rings").
 //

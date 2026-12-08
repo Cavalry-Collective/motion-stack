@@ -12,7 +12,7 @@
 /** Screen name → URL template (`:id` marks a dynamic segment). */
 const SCREEN_PATHS = {
   login: "/login",
-  // First-time setup: only while the studio has no password (specs/013-two-factor-sign-in).
+  // First-time setup: only while the studio has no password.
   setup: "/setup",
   workflows: "/workflows",
   settings: "/settings",
@@ -20,7 +20,7 @@ const SCREEN_PATHS = {
   wizard: "/w/:id",
   // A new LoRA starts on Subject before it exists; static, so it outranks `/w/:id/*`.
   "new-lora": "/w/new/subject",
-  // The four studio stages (specs/010-redesign). Each is one screen.
+  // The four studio stages. Each is one screen.
   "studio-subject": "/w/:id/subject",
   "studio-dataset": "/w/:id/dataset",
   "studio-train": "/w/:id/train",
@@ -66,7 +66,7 @@ export const WIZARD_SEGMENTS = [
 
 export type WizardSegment = (typeof WIZARD_SEGMENTS)[number];
 
-/** The studio's four stages, in order (specs/010-redesign FR-001). */
+/** The studio's four stages, in order. */
 export const STUDIO_STAGES = ["subject", "dataset", "train", "publish"] as const;
 
 export type StudioStage = (typeof STUDIO_STAGES)[number];
@@ -110,7 +110,7 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 export const SETTINGS_SECTION_PARAM = "section";
 
 /** The LoRA type and training family tabs inside a section, kept in the URL so a link,
- * a refresh or Back lands on the same tab (specs/010-redesign contracts/ui-routes.md). */
+ * a refresh or Back lands on the same tab. */
 export const SETTINGS_TYPE_PARAM = "type";
 export const SETTINGS_FAMILY_PARAM = "family";
 

@@ -3,7 +3,7 @@ import { del, list, put } from "@vercel/blob";
 import { badGateway } from "../../../shared/utils/errors.js";
 
 // The production StoragePort adapter (../domain/storage-port.js). A thin wrapper over
-// the Vercel Blob server SDK (specs/002-wrapper-api/spec.md "chunk B scope").
+// the Vercel Blob server SDK.
 //
 // Two shapes of locator reach this adapter, and `url()` has to answer for both:
 //   - what this adapter itself stored — the absolute public URL `put` handed back;

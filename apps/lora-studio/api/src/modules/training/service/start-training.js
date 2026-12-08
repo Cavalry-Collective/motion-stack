@@ -5,8 +5,7 @@ import { buildFinalSamples } from "../domain/train-job.js";
 import { paramsFromSettings } from "../domain/training-params.js";
 
 /**
- * POST /workflows/:id/train — the Targets screen's "Queue N trainings"
- * (specs/002-wrapper-api/spec.md "Targets & runs").
+ * POST /workflows/:id/train — the Targets screen's "Queue N trainings".
  *
  * One dataset, N targets, N jobs: the zip is built once and every target trains from the
  * same URL, because a LoRA is architecture-locked but the dataset is not

@@ -387,7 +387,7 @@ export function addCatalogueCheckpoint(app, checkpoint) {
 
 /**
  * A second training target, stored the way a LoRA from before the one-checkpoint rule
- * holds it (specs/010-redesign research R6). The API now replaces a target rather than
+ * holds it. The API now replaces a target rather than
  * adding one, so the paths that still serve several targets are reached through the repo.
  */
 export async function addLegacyTarget(app, { workflowId, workflowName, checkpointId }) {

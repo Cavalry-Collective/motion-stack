@@ -11,7 +11,7 @@ const DEFAULT_DRAIN_POLL_INTERVAL_MS = 2500;
 const DEFAULT_DRAIN_POLL_ATTEMPTS = 8;
 // A restore that fails leaves the pool unable to take any job, so it is worth a few
 // tries. Three attempts a second apart keep the whole action well inside the function's
-// time limit (specs/011-reliable-generation R5).
+// time limit.
 const RESTORE_ATTEMPTS = 3;
 const DEFAULT_RESTORE_RETRY_DELAY_MS = 1000;
 

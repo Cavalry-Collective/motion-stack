@@ -389,8 +389,7 @@ test("the captions job sends the item's own image, so captions describe pixels r
 
   // An item with no rendered version has nothing to look at, so it waits for its image
   // rather than being captioned from intent: Review captions automatically now, and a
-  // stopped image captioned from its instruction would keep that caption once retried
-  // (specs/010-redesign FR-014).
+  // stopped image captioned from its instruction would keep that caption once retried.
   const { datasetItemsRepo } = app.container.cradle;
   const orphan = await datasetItemsRepo.insert({
     workflowId: workflow.id,

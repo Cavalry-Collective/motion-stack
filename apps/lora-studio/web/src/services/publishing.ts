@@ -191,7 +191,7 @@ export function publishWorkflow(
 
 /**
  * Each site's upload page (civitai.publisher.js / tensorart.publisher.js). Neither site
- * has an upload API (specs/010-redesign research R3), so the studio hands off to these.
+ * has an upload API, so the studio hands off to these.
  */
 export const DESTINATION_UPLOAD_URLS: Record<Destination, string> = {
   civitai: "https://civitai.com/models/create",

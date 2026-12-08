@@ -108,7 +108,7 @@ export type DatasetItemList = z.infer<typeof itemListSchema>;
 
 /**
  * The backend paginates in memory and caps a page at 200 — the same ceiling a
- * dataset itself has (specs/002-wrapper-api/spec.md "10–200 images"), so asking for
+ * dataset itself has, so asking for
  * the maximum means the grid always shows the whole dataset in one request.
  */
 const MAX_RECORDS_PER_PAGE = 200;

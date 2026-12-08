@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 
 import { buildTestApp, uploadFile, signIn } from "../../helpers/harness.js";
 
-// Controller-ring contract tests for a plan composed by recipe (specs/009-plan-composition).
+// Controller-ring contract tests for a plan composed by recipe.
 // The planner is the fixture; expansion runs against the in-process RunPod stub so the
 // "locked after expand" rule is exercised for real.
 

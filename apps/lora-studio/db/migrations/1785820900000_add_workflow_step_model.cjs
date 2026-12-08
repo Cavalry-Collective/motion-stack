@@ -1,5 +1,5 @@
 // Adds the wizard "model" sub-step — choosing the training architecture, which follows
-// Choose LoRA type and precedes every dataset step (specs/005-choose-training-family).
+// Choose LoRA type and precedes every dataset step.
 
 exports.shorthands = undefined;
 

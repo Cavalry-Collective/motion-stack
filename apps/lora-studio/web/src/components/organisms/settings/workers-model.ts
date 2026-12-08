@@ -3,7 +3,7 @@ import type { WorkerPool, WorkerStatus } from "@/services/runpod";
 import { WORKERS_MAX_LIMIT } from "@/services/runpod";
 import type { EndpointName } from "@/services/settings";
 
-/** Settings → Workers' pure rules (specs/010-redesign FR-028). */
+/** Settings → Workers' pure rules. */
 
 /** One pool as the screen holds it: its workers, or why they could not be read. */
 export type PoolView = { kind: EndpointName; pool: WorkerPool | null; error: unknown };

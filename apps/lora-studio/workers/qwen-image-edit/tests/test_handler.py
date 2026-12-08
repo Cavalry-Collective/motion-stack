@@ -196,7 +196,7 @@ class TestNoModelBake:
         This used to assert the opposite — `/runpod-volume/` — because every endpoint
         mounted a shared cache volume. That volume is what pinned an endpoint to one
         datacenter, and pinning is what left `preview-render` unable to rent a GPU at all
-        (specs/007, specs/008). No endpoint mounts one now, so `/runpod-volume` is not
+       . No endpoint mounts one now, so `/runpod-volume` is not
         mounted and weights written there would go nowhere.
 
         The cost of this is real and accepted: each cold worker re-downloads its weights,
@@ -719,7 +719,7 @@ class TestFailures:
 
 
 class TestFluxFamily:
-    """Candidates 4 and 5 of specs/007-dataset-start-latency. FLUX names its components
+    """FLUX names its components
     differently from Qwen and takes its instruction differently, so the routing is what
     these pin — the pipelines themselves need a GPU."""
 

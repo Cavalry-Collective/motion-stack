@@ -1,6 +1,6 @@
 import { TOTP } from "otpauth";
 
-// The rules of two-step sign-in (specs/013-two-factor-sign-in). Pure: every value that
+// The rules of two-step sign-in. Pure: every value that
 // changes with time or comes from storage is passed in.
 
 /** RFC 6238 as every authenticator app implements it: SHA-1, 6 digits, 30 s steps. */

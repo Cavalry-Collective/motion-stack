@@ -10,7 +10,7 @@ import { absoluteUrl } from "../../../shared/utils/urls.js";
 // /internal/v1/files/* route (../controller/routes.js) — selected in place of
 // vercel-blob when BLOB_READ_WRITE_TOKEN is absent or the app is running in test mode
 // (src/shared/utils/runtime-mode.js), so the wizard is fully drivable with zero
-// external calls (specs/002-wrapper-api/spec.md "test-mode").
+// external calls.
 
 const META_SUFFIX = ".meta.json";
 

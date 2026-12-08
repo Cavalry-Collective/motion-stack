@@ -56,7 +56,7 @@ async function downscaleForTraining({ buffer, contentType }) {
  * POST /workflows/:id/uploads — Upload-mode's dataset source: each file becomes an item
  * with status "generated" and an empty caption (the Captions sub-step fills it in),
  * plus its own single version so it fits the same version-history shape expand mode
- * uses (specs/002-wrapper-api/spec.md "chunk B scope"). The 10–200 count rule is
+ * uses. The 10–200 count rule is
  * enforced at train time, not here, per spec.
  *
  * `truncated` is set by the controller when the multipart edge stopped reading a file at

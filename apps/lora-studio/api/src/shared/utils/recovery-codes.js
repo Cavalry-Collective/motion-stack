@@ -1,7 +1,7 @@
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
-// Recovery codes are stored as scrypt hashes, never as text (specs/013-two-factor-sign-in).
+// Recovery codes are stored as scrypt hashes, never as text.
 // scrypt is built into node:crypto, so it needs no native build on a Vercel function.
 // bcrypt, which the password uses, costs a few hundred milliseconds in pure JS, and a
 // recovery code may be checked against all ten stored hashes.

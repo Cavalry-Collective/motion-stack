@@ -9,8 +9,7 @@ export function makeChangePassword({ settingsRepo, hashPassword, verifyPassword 
       throw unauthorized("INVALID_PASSWORD", "That password didn't work. Try again.");
     }
 
-    // Raises the session epoch too: every other session and trusted device ends
-    // (specs/013-two-factor-sign-in US4).
+    // Raises the session epoch too: every other session and trusted device ends.
     const updated = await settingsRepo.updatePasswordHash(await hashPassword(next));
     return { sessionEpoch: updated.sessionEpoch };
   };

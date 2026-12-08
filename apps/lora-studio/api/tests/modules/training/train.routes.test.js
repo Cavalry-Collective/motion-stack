@@ -573,7 +573,7 @@ test("a target with no checkpoint starts from the base model of the workflow's f
 
 test("a workflow refuses a checkpoint from a family it does not train", async () => {
   // Its captions are written in the SDXL form, so a Flux target would train on captions
-  // shaped for something else (specs/005-choose-training-family).
+  // shaped for something else.
   const workflow = await seedCaptionedWorkflow({ imageCount: 10, family: "sdxl" });
 
   const refused = await addTarget(workflow.id, { checkpoint_id: "flux-1-dev" });

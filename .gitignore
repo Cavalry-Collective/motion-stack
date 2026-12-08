@@ -61,3 +61,7 @@ coverage/
 
 # Private notes for this instance, read by Claude Code and never committed.
 CLAUDE.local.md
+
+# Feature specs stay local; only the README and the flow index are published.
+/specs/*/
+.specify/feature.json

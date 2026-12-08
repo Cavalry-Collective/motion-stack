@@ -169,7 +169,7 @@ MODEL_SPECS: dict[str, ModelSpec] = {
     # Legacy Settings / jobs still resolve after the 2511 cutover.
     "qwen-image-edit-2509-fp8": ModelSpec("Qwen/Qwen-Image-Edit-2511", "fp8"),
     "qwen-image-edit-2509": ModelSpec("Qwen/Qwen-Image-Edit-2511", "none"),
-    # --- FLUX family (specs/007-dataset-start-latency, candidates 4 and 5) ------------
+    # --- FLUX family ------------
     #
     # Both repos are gated and carry the FLUX.1 [dev] Non-Commercial License, which is a
     # constraint on using their output as training data — a business decision, not a
@@ -675,7 +675,7 @@ def _load_transformer(plan: LoadPlan, parts: dict):
         # N becomes the latent for N+1, so the error compounds over all 28 steps until
         # the image is structured artefact rather than subject. Quantising every Linear
         # produced exactly that — a uniform mosaic over the whole frame, with the
-        # instruction no longer followed (specs/007-dataset-start-latency).
+        # instruction no longer followed.
         #
         # The embedding, modulation and output-projection layers carry the conditioning
         # and the final decode, so they are the ones that must stay in higher precision.

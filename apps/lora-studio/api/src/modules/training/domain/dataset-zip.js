@@ -17,7 +17,7 @@ export const IMAGES_DIR = "images";
 const ALLOWED_EXTENSIONS = [".png", ".jpg", ".jpeg"];
 
 // CONTRACTS.md's own floor/ceiling for a usable dataset, enforced at train time rather
-// than at upload time (specs/002-wrapper-api/spec.md "Upload mode").
+// than at upload time.
 export const MIN_DATASET_IMAGES = 10;
 export const MAX_DATASET_IMAGES = 200;
 

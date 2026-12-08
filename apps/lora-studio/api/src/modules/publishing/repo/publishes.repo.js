@@ -38,7 +38,7 @@ export function makePublishesRepo({ pool }) {
       return rows.map(toPublish);
     },
 
-    /** Which of these workflows have a recorded link on any site (specs/010-redesign R8). */
+    /** Which of these workflows have a recorded link on any site. */
     async publishedWorkflowIds(workflowIds, client = pool) {
       if (workflowIds.length === 0) return new Set();
       const { rows } = await client.query(

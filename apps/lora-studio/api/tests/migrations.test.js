@@ -99,7 +99,7 @@ test("migrations apply, revert, and re-apply to the same schema", async () => {
 // have already drifted once: `training_targets.family` was widened to include krea while
 // `workflows.family`, added by a later migration, kept its own frozen copy of sdxl/flux.
 // Nothing compared them, so the Start step accepted a Krea workflow that Postgres then
-// rejected — a 500 on a family the catalogue offers (spec 008).
+// rejected — a 500 on a family the catalogue offers.
 test("every family the app offers can actually be stored", async () => {
   const { FAMILIES } = await import("../src/modules/training/domain/training-params.js");
   const client = new pg.Client({ connectionString: scratchUrl.toString() });

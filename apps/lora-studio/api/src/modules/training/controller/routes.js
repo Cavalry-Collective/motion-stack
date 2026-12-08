@@ -18,7 +18,7 @@ export function trainingRoutes({ manageTargets, manageCheckpoints, startTraining
     // from the same catalogue the train call resolves against, so the two can never drift.
     app.get("/checkpoints", async () => manageCheckpoints.trainingCatalogue());
 
-    // Settings → Checkpoints (specs/014-checkpoint-catalogue).
+    // Settings → Checkpoints.
     app.get("/settings/checkpoints", async () => manageCheckpoints.listCheckpoints());
 
     app.post("/settings/checkpoints", async (request, reply) => {

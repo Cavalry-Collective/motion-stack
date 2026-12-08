@@ -104,7 +104,7 @@ type StageError = {
 };
 
 /**
- * The Subject stage (specs/010-redesign US1, design/studio-redesign.html → Subject):
+ * The Subject stage:
  * everything the dataset is built from, on one screen with one primary action. Each
  * field saves as it changes. On the new-LoRA screen the first save — leaving the name
  * field with a name in it, or adding a photo — creates the LoRA and moves the address

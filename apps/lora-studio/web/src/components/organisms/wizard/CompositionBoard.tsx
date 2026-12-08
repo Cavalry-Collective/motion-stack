@@ -66,7 +66,7 @@ const DEFAULT_FOCUS = 50;
 
 /**
  * Generate dataset for a character workflow, planned by composition
- * (specs/009-plan-composition, design/wizard-plan.html). Three mini-steps share one
+ *. Three mini-steps share one
  * gallery of the planned images; only the controls above it, the card a selected tile
  * opens beside it, and the header's single primary action change:
  *

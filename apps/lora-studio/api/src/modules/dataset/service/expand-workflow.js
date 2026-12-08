@@ -6,8 +6,7 @@ import { dealAcrossWorkers } from "../domain/qwen-edit-job.js";
 
 /**
  * POST /workflows/:id/expand — turns an approved plan into the dataset: one dataset_item
- * per slot, each with its own qwen-image-edit job (specs/002-wrapper-api/spec.md
- * "Expand & review").
+ * per slot, each with its own qwen-image-edit job.
  *
  * Reference-aware plans carry an explicit source reference per slot. Older plans without
  * provenance retain the historical round-robin fallback for backwards compatibility.

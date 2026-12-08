@@ -26,7 +26,7 @@ Provide a one-action login picker when testers need to exercise several roles.
 
 ### Two-step sign-in
 
-Sign-in asks for a code from an authenticator app (specs/013-two-factor-sign-in). In test mode, every enrolment issues one fixed key, so a tester or an e2e journey can compute the code. Checking the code is the same code path as production: a wrong, old or reused code is still refused.
+Sign-in asks for a code from an authenticator app. In test mode, every enrolment issues one fixed key, so a tester or an e2e journey can compute the code. Checking the code is the same code path as production: a wrong, old or reused code is still refused.
 
 | What | Value |
 |---|---|

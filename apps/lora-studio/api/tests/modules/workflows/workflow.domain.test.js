@@ -38,7 +38,7 @@ test("a supplied detail replaces the step label", () => {
 
 test("a workflow's path holds only its own source mode's steps", () => {
   // `model` (which architecture to train) sits between Start and any dataset work — the
-  // captions are written in that architecture's form (specs/005-choose-training-family).
+  // captions are written in that architecture's form.
   assert.deepEqual(stepsForSourceMode("upload_dataset"), [
     "start", "model", "upload", "captions", "trigger", "targets", "preview", "deliver",
   ]);

@@ -21,8 +21,7 @@ export function resolveTotalSteps(imageCount: number, params: Pick<TrainingParam
  * only server-side rate this app knows. There is no pre-flight estimate endpoint (an
  * estimate can only be measured after a run finishes), so the Targets/Preview
  * "~N min · $X" captions are a client-side projection from these same rates and a
- * rough observed throughput, not a value the API returned
- * (specs/003-wrapper-ui/spec.md "Flagged divergences" — Targets/Preview).
+ * rough observed throughput, not a value the API returned.
  */
 export const GPU_HOURLY_USD: Record<Family, number> = {
   sdxl: 0.76,

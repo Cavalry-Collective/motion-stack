@@ -77,7 +77,7 @@ export const router = createBrowserRouter([
       // redirects once more into the stage.
       { path: screenPath("wizard"), element: <WizardRedirect /> },
       { path: screenPath("new-lora"), element: <NewLoraPage /> },
-      // The four studio stages (specs/010-redesign). Each reads its stage off `handle`.
+      // The four studio stages. Each reads its stage off `handle`.
       {
         path: screenPath("studio-subject"),
         handle: { stage: "subject" },

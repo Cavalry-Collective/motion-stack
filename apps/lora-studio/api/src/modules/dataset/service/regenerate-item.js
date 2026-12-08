@@ -4,7 +4,7 @@ import { badRequest, notFound } from "../../../shared/utils/errors.js";
  * POST /items/:id/regenerate {instruction?, advanced?} — re-runs one dataset item through
  * the same qwen-image-edit contract. The result arrives as a *new* version on the webhook
  * (../../jobs/service/handle-runpod-webhook.js); nothing is overwritten, so Review's
- * history and revert keep working (specs/002-wrapper-api/spec.md "Expand & review").
+ * history and revert keep working.
  *
  * If the item already has a non-terminal job (queued/running), that job is cancelled first
  * so an edited instruction can requeue without "already generating" conflicts.

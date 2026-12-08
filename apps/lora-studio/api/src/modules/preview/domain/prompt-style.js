@@ -1,5 +1,4 @@
-// Test prompts written the way each family learned from its captions (specs/010-redesign
-// FR-019, research R7): SDXL from Danbooru-style tags, Flux and Krea from prose. Pure —
+// Test prompts written the way each family learned from its captions: SDXL from Danbooru-style tags, Flux and Krea from prose. Pure —
 // the service does the call.
 
 /** @typedef {"tags" | "prose"} PromptStyle */

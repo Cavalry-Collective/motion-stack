@@ -39,7 +39,7 @@ const LISTING_FIELDS: { label: MessageKey; value: (listing: Listing) => string }
 ];
 
 /**
- * One publishing site (specs/010-redesign FR-022, FR-023). Neither site takes uploads from
+ * One publishing site. Neither site takes uploads from
  * other apps (research R3), so each site is a guided hand-off: download the file, copy
  * each listing field, open the site's upload page, and paste the published model's link
  * back. None of it needs the site's API key.

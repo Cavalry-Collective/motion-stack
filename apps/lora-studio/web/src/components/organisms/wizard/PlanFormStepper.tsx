@@ -18,7 +18,7 @@ export function planFormStepIndex(id: PlanFormStepId): number {
   return PLAN_FORM_STEP_ORDER.indexOf(id);
 }
 
-/** The composition flow's three (specs/009-plan-composition): Composition · Instructions · Images. */
+/** The composition flow's three: Composition · Instructions · Images. */
 export function compositionSteps(): PlanFormStep[] {
   return [
     { id: "composition", label: t("composition.step_composition") },

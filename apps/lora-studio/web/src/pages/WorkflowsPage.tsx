@@ -8,7 +8,7 @@ import { Link } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
 
 /**
- * Home (specs/010-redesign US5): every LoRA, and New LoRA. With no LoRAs yet the empty
+ * Home: every LoRA, and New LoRA. With no LoRAs yet the empty
  * state carries New LoRA, so the header drops its copy to leave one next step.
  */
 export function WorkflowsPage() {

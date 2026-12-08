@@ -1,6 +1,6 @@
 # LoRA Studio backend
 
-Fastify backend for the wizard API (`specs/002-wrapper-api/spec.md`). Read
+Fastify backend for the wizard API. Read
 [`CLAUDE.md`](CLAUDE.md) for the architecture (onion rings, composition root); this file is
 about running it.
 

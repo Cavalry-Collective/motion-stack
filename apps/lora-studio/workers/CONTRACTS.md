@@ -163,12 +163,11 @@ happened to `krea` — and a family a worker accepts but the backend never offer
 unreachable. A drift guard test fails when the two disagree.
 
 `h3` is **not** supported: no worker serves it, and the trainer it needs is not the one
-`lora-train` runs. Its catalogue entry is removed by spec 008, leaving `sdxl`, `flux` and
+`lora-train` runs. The catalogue has no entry for it, leaving `sdxl`, `flux` and
 `krea` as the offered and the supported list.
 
 A job naming any other family is refused as `invalid_input` with the supported families
-named. `krea` support ships with spec 008 — a worker image predating it rejects `krea` the
-same way, so deploy the image before offering the family from the backend.
+named. Deploy a worker image that supports a family before the backend offers it.
 
 ---
 

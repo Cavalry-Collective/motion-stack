@@ -10,7 +10,7 @@ import {
 } from "../domain/composition.js";
 import { assertDatasetSizeWithinLimit } from "../domain/planner.js";
 
-/** The one type planned by composition (specs/009-plan-composition "Scope decision"). */
+/** The one type planned by composition. */
 const COMPOSED_TYPE = "character";
 
 /**

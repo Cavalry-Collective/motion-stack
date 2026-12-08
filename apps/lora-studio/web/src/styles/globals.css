@@ -783,7 +783,7 @@
   /* Native range/checkbox/radio controls (every CheckRow/OptionCard) otherwise paint
      in the browser's default blue. A ticked box is a selected state, so it takes the
      neutral foreground rather than the brand red, which is kept for the primary action
-     and links (specs/010-redesign FR-030). */
+     and links. */
   input[type="range"],
   input[type="checkbox"],
   input[type="radio"] {

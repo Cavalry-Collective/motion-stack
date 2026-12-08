@@ -7,7 +7,7 @@ import type { SaveState } from "@/components/organisms/wizard/WizardShell";
 import { StudioLayout } from "@/components/templates/StudioLayout";
 
 /**
- * `/w/new/subject` — a LoRA that does not exist yet (specs/010-redesign T030). The
+ * `/w/new/subject` — a LoRA that does not exist yet. The
  * Subject stage creates it on the first save and moves the address to `/w/:id/subject`.
  */
 export function NewLoraPage() {

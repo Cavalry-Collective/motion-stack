@@ -49,7 +49,7 @@ RUN pip install --no-cache-dir -r /requirements.txt hf_transfer
 # Model weights are NEVER baked into this image. They are fetched at runtime into
 # HF_HOME, which points at this worker's own container disk — no endpoint mounts a network
 # volume any more, because mounting one pins the endpoint to a single datacenter and that
-# pin is what stalled this endpoint's queue (specs/007). Each cold worker re-downloads;
+# pin is what stalled this endpoint's queue. Each cold worker re-downloads;
 # that cost is measured and accepted. `test_no_dockerfile_bakes_model_weights` enforces
 # this. Do not add a snapshot_download/hf_hub_download build step here.
 

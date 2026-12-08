@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 
 // Provider tokens are encrypted at rest with AES-256-GCM, keyed by HKDF over
-// SESSION_SECRET (specs/002-wrapper-api/spec.md "Data model"). Deriving rather than
+// SESSION_SECRET. Deriving rather than
 // reusing the raw secret keeps the cookie-signing key and the token key separate, so
 // neither can be attacked through the other.
 const TOKEN_KEY_SALT = "lora-studio-tokens";

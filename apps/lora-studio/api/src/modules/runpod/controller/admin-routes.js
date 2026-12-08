@@ -29,7 +29,7 @@ export function runpodAdminRoutes({ cycleEndpointWorkers, checkReadiness, listEn
       checkReadiness(kindSchema.parse(request.params.kind)),
     );
 
-    // Settings → Workers (specs/010-redesign FR-028). Terminate all is reset-workers above.
+    // Settings → Workers. Terminate all is reset-workers above.
     app.get("/runpod/:kind/workers", async (request) => ({
       data: await listWorkers(kindSchema.parse(request.params.kind)),
     }));

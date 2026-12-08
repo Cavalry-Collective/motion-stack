@@ -1,5 +1,5 @@
 // Training targets, their runs, preview batches, publishes, and the jobs table that
-// backs every asynchronous surface (specs/002-wrapper-api/spec.md "Data model").
+// backs every asynchronous surface.
 
 exports.shorthands = undefined;
 
@@ -35,7 +35,7 @@ exports.up = (pgm) => {
       onDelete: "CASCADE",
     },
     // LoRAs are architecture-locked: the family decides which defaults and which
-    // trainer the run uses (specs master plan "Domain model").
+    // trainer the run uses.
     family: { type: "text", notNull: true },
     checkpoint_id: { type: "text", notNull: true },
     checkpoint_display: { type: "text" },

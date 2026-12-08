@@ -3,8 +3,7 @@ import { unauthorized } from "../utils/errors.js";
 // Sessions are signed, httpOnly cookies, so a scaled-to-zero function has no session
 // store to rehydrate (stacks/vercel-csr/backend.md "Sessions and serverless behaviour").
 // Each one carries the session epoch it was issued in; the guard compares it with the
-// stored epoch, which is how a security change signs out every other session
-// (specs/013-two-factor-sign-in).
+// stored epoch, which is how a security change signs out every other session.
 export const SESSION_COOKIE = "lora_studio_session";
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 // The password step passed; the code or enrolment is still to come. Never a session:

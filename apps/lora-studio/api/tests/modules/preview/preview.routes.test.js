@@ -195,7 +195,7 @@ test("a preview batch sends the exact preview-render contract and records its re
 
 test("flux targets drop the negative prompt and reject an SDXL sampler", async () => {
   // FLUX.1 Krea dev is the base of the `krea` family — Flux's prose captions and
-  // recipe, its own base model (specs/005-choose-training-family).
+  // recipe, its own base model.
   const { workflow, target } = await seedTrainedWorkflow({ checkpointId: "flux-1-krea-dev" });
 
   const wrongSampler = await authed({

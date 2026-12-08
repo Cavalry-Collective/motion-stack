@@ -132,7 +132,7 @@ jobs:
   # Vercel deploys the app from the same push through its Git integration, and nothing
   # else migrates Neon — so without this a migration ships inside a commit and simply
   # never runs, leaving the code expecting a schema that is not there. That gap is what
-  # let `workflows.family` sit two families behind the app until spec 008 found it.
+  # let `workflows.family` sit two families behind the app until a test found it.
   #
   # This assumes each migration is safe to apply at push time, which apps/lora-studio/db/CLAUDE.md's
   # expand -> migrate -> contract rule already requires: a destructive change is split

@@ -8,8 +8,7 @@ import { entryOutputPathname } from "../../dataset/domain/qwen-edit-job.js";
 // webhook's failure path writes.
 const TERMINATED_REASON = "terminated: This job was terminated before it finished.";
 
-// What a batch item the creator stopped before the worker reached it says (specs/010-redesign
-// FR-013): it is retryable, not broken.
+// What a batch item the creator stopped before the worker reached it says: it is retryable, not broken.
 const STOPPED_REASON = "stopped";
 
 // How the worker reaches back, not how the image was made, so a version does not keep them.

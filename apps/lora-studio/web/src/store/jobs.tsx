@@ -8,7 +8,7 @@ import type { JobInFlight } from "@/services/jobs";
 /**
  * Every job that is running or has failed, across every LoRA (`GET /jobs`). The header's
  * jobs light and Home's Activity column read the same list, so it is polled once here
- * rather than once per reader (specs/010-redesign research R8).
+ * rather than once per reader.
  */
 export const JOBS_POLL_INTERVAL_MS = 15_000;
 

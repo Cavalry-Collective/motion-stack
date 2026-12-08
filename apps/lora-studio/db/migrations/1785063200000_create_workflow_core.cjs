@@ -1,5 +1,5 @@
 // The wizard's core: a workflow, its references, its plan, and the dataset items the
-// plan expands into (specs/002-wrapper-api/spec.md "Data model").
+// plan expands into.
 
 exports.shorthands = undefined;
 
@@ -74,7 +74,7 @@ exports.up = (pgm) => {
   touchTrigger(pgm, "workflows");
 
   // "references" is a reserved SQL keyword, so every statement touching it quotes the
-  // identifier; the name is the spec's (specs/002-wrapper-api/spec.md "Data model").
+  // identifier; the name is the spec's.
   pgm.createTable("references", {
     id: { type: "uuid", primaryKey: true, default: pgm.func("gen_random_uuid()") },
     workflow_id: {

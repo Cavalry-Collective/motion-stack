@@ -20,7 +20,7 @@ export type ProgressBarProps = {
 
 const FILL_CLASSNAME = {
   accent: "bg-primary",
-  // Work in progress that is not the screen's primary action (specs/010-redesign FR-030).
+  // Work in progress that is not the screen's primary action.
   info: "bg-info",
   ok: "bg-success",
   bad: "bg-destructive",

@@ -7,7 +7,7 @@ import { Link } from "@/lib/navigation";
  * The lit-tab destination link the chrome uses (design/app.css `.mainnav`): quiet
  * until hovered, on the accent surface with an inset rule when it is the current page.
  * Current is a selected state, so it takes neutral emphasis, as the studio's stage rail
- * does (specs/010-redesign FR-030).
+ * does.
  * `edge` is which side the rule runs along — `bottom` in a horizontal bar,
  * `start` when the same language is turned on its side in a vertical rail (a
  * background shift alone is invisible against `--muted`). `rail` is a rail that lies as

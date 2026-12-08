@@ -175,7 +175,7 @@ export function buildContainer({ env, overrides = {} } = {}) {
           }),
     ).singleton(),
     // Every submission passes the pool check first, here rather than in each submitter,
-    // so a new kind of job cannot skip it (specs/011-reliable-generation, plan B).
+    // so a new kind of job cannot skip it.
     runpodPort: asFunction(({ env: config, settingsRepo, tokenCipher: cipher, storagePort: storage, ensurePool }) => {
       const port = isTestMode(config)
         ? makeStubRunpod({ storagePort: storage })
@@ -222,7 +222,7 @@ export function buildContainer({ env, overrides = {} } = {}) {
     // validates against (modules/publishing/domain/publisher-port.js). Neither real
     // adapter can publish today — both destinations document read-only APIs — so both
     // answer PUBLISH_UNSUPPORTED; the stubs are what make the Deliver flow drivable
-    // locally (specs/002-wrapper-api/spec.md "Learnings").
+    // locally.
     publisherPorts: asFunction(({ env: config }) =>
       isTestMode(config)
         ? {

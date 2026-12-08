@@ -21,7 +21,7 @@ exports.up = (pgm) => {
 
   pgm.createTable("settings", {
     id: { type: "uuid", primaryKey: true, default: pgm.func("gen_random_uuid()") },
-    // The settings row is a singleton (specs/002-wrapper-api/spec.md "Data model").
+    // The settings row is a singleton.
     // A unique CHECK-pinned boolean makes "exactly one row" a database invariant
     // instead of an application convention, and gives INSERT … ON CONFLICT a target.
     singleton: { type: "boolean", notNull: true, default: true },

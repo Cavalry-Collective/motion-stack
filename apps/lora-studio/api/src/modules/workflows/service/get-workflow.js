@@ -55,7 +55,7 @@ export function makeGetWorkflow({
       targets,
       itemSummary,
       // The studio's stage rail marks Train and Publish done from these. A LoRA counts as
-      // published once any site has its link (specs/010-redesign R8).
+      // published once any site has its link.
       trained: runs.some((run) => run.status === "succeeded"),
       publishedOn: [
         ...new Set(

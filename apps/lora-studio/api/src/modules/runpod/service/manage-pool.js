@@ -1,7 +1,7 @@
 import { conflict } from "../../../shared/utils/errors.js";
 
 /**
- * The per-pool controls in Settings → Workers (specs/010-redesign FR-028) other than
+ * The per-pool controls in Settings → Workers other than
  * listing: purge the queue, set the maximum, and terminate one worker where RunPod allows
  * it. Terminate all is ./cycle-endpoint-workers.js.
  *

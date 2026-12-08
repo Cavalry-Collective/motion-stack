@@ -133,7 +133,7 @@ export function buildPromptSnippet({ outputName, triggerWord, weight = 0.8 }) {
 }
 
 /**
- * The hosts a destination's model pages live on (specs/010-redesign FR-023). Neither site
+ * The hosts a destination's model pages live on. Neither site
  * has an upload API (research R3), so the creator pastes the published page back, and a
  * link from another site must not mark this one as published.
  */

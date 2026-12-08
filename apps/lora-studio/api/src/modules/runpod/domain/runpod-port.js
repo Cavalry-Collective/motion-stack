@@ -16,7 +16,7 @@
 
 // Which endpoint id a job type runs on. The three ids live in the settings row (so they
 // can change without a redeploy) with the RUNPOD_ENDPOINT_* env vars as the bootstrap
-// fallback (specs/002-wrapper-api/spec.md "Data model").
+// fallback.
 export const ENDPOINT_KINDS = {
   qwen_edit: "RUNPOD_ENDPOINT_QWEN_EDIT",
   lora_train: "RUNPOD_ENDPOINT_LORA_TRAIN",
@@ -32,7 +32,7 @@ export function isRunpodSubmitOutcomeUnknown(error) {
 /**
  * A pool that cannot take work: switched off by the owner, or refused outright by RunPod.
  * Submitters pass these through unwrapped, so the screen can say what to fix instead of
- * a generic "could not be submitted" (specs/011-reliable-generation FR-007).
+ * a generic "could not be submitted".
  */
 export function isRunpodPoolRefusal(error) {
   return error?.code === "RUNPOD_POOL_DISABLED" || error?.code === "RUNPOD_SUBMIT_REFUSED";

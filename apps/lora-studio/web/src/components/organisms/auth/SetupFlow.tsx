@@ -51,7 +51,7 @@ function landingTimeMs(): number {
 }
 
 /**
- * First-time setup (specs/013-two-factor-sign-in US2): the password, the authenticator,
+ * First-time setup: the password, the authenticator,
  * then the recovery codes, and the studio opens. The first visitor wins; anyone after
  * is told the studio is already set up.
  */

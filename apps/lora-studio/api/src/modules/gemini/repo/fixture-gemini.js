@@ -1,8 +1,6 @@
 import { badGateway } from "../../../shared/utils/errors.js";
 
-// The GeminiPort adapter used automatically in tests and test mode
-// (specs/002-wrapper-api/spec.md "chunk B scope" — the fixture must be picked without
-// any manual wiring per call site, only via container selection in src/container.js).
+// The GeminiPort adapter used automatically in tests and test mode.
 // It never calls the network; instead it reads back just enough of the prompt it was
 // given to produce a deterministic, schema-shaped answer, so callers (the planner, the
 // captioner) exercise their real prompt-building and response-normalizing code paths

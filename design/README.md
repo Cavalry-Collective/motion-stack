@@ -25,7 +25,7 @@ Keep prototypes findable so "point the relevant prototype at the spec" is mechan
 | Screen | Prototype file | Owning spec |
 |---|---|---|
 | _(example) dashboard_ | `dashboard.html` | `specs/2026-01-01-dashboard.md` |
-| wizard-plan | `wizard-plan.html` | `specs/009-plan-composition/spec.md` |
+| wizard-plan | `wizard-plan.html` | — |
 
 ## Building from a prototype
 

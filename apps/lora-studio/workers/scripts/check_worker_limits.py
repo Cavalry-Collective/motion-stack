@@ -1,4 +1,4 @@
-"""Daily check that every RunPod pool can still take work (specs/011-reliable-generation, Story 5).
+"""Daily check that every RunPod pool can still take work.
 
 RunPod lowers an endpoint's worker limit to 0 after 7 days with no requests, and then
 refuses every job. The app restores the limit when it next submits; this check reports

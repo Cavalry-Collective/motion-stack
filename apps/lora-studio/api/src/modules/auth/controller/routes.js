@@ -19,7 +19,7 @@ import {
 } from "../dtos/auth.dtos.js";
 
 /**
- * Sign-in is two steps (specs/013-two-factor-sign-in). The password step sets a
+ * Sign-in is two steps. The password step sets a
  * short-lived sign-in cookie; the code or enrolment step trades it for the session.
  * `/auth/login/*` and `/auth/setup` are outside the session guard, and each use case
  * checks the sign-in cookie itself. `/auth/two-factor/*` is Settings, behind the guard.

@@ -50,7 +50,7 @@ async function captionOne({
   }
   // The workflow's own family decides the caption form — an SDXL LoRA learns from tags, a
   // Flux one from prose. Chosen at Start so it is settled long before here
-  // (specs/005-choose-training-family). A workflow from before that step existed has none
+  //. A workflow from before that step existed has none
   // recorded; those keep the prose they were captioned with.
   const family = workflow.family ?? "flux";
   const image = await readItemImage(item, { itemVersionsRepo, storagePort });
@@ -82,7 +82,7 @@ async function captionOne({
  * in-process within the request (Vercel serverless "finish all work inside the
  * request" rule — stacks/vercel-csr/backend.md), processing candidates in small chunks so
  * the job row's progress is meaningful if it's polled mid-run, and one item's failure
- * never aborts the rest (specs/002-wrapper-api/spec.md "chunk B scope").
+ * never aborts the rest.
  */
 export function makeRunCaptionsJob({
   workflowsRepo,

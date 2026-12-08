@@ -1,10 +1,9 @@
 /**
  * Seeds the settings singleton on first boot and does nothing on every boot after that:
- * the env value is the seed, and the stored hash is what login checks from then on
- * (specs/002-wrapper-api/spec.md "Data model").
+ * the env value is the seed, and the stored hash is what login checks from then on.
  *
  * Without APP_PASSWORD the row starts with no password, and the first visitor sets one
- * on the Setup screen (specs/013-two-factor-sign-in US2). An APP_PASSWORD added while
+ * on the Setup screen. An APP_PASSWORD added while
  * the row still has none is the operator closing setup, so it is written then.
  */
 export function makeEnsureSettingsSeeded({ settingsRepo, hashPassword, env }) {

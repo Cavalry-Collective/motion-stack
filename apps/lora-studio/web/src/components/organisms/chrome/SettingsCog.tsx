@@ -8,10 +8,9 @@ import { routes } from "@/lib/routes";
 
 /**
  * The topbar's account menu: Settings (the header carries no other way there) and
- * signing out. Theme and language live in Settings → Appearance (specs/010-redesign
- * FR-027).
+ * signing out. Theme and language live in Settings → Appearance.
  *
- * Sign out lives here rather than beside it (specs/006 Decisions) so the header gains no
+ * Sign out lives here rather than beside it so the header gains no
  * net control: the cog replaces a top-level button rather than sitting next to one.
  */
 export function SettingsCog({

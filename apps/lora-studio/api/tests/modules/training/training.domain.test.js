@@ -259,8 +259,7 @@ test("every family a target can carry has a full recipe", () => {
 test("the app offers exactly the families both workers can train", () => {
   // Both GPU workers declare their supported families by hand, so a family the app
   // offers but a worker rejects is an option nothing can ever produce — it is refused at
-  // input validation after the operator has already picked it
-  // (specs/008-train-preview-availability FR-025, FR-027).
+  // input validation after the operator has already picked it.
   assert.deepEqual(CHECKPOINT_FAMILIES.slice().sort(), ["flux", "krea", "sdxl"]);
 });
 

@@ -9,10 +9,9 @@ import { apiRequest } from "./http";
  */
 
 // The families a checkpoint can belong to. Each owns at least one base model:
-// SDXL 1.0, FLUX.1 dev, FLUX.1 Krea dev (specs/005-choose-training-family). Mirrors the
+// SDXL 1.0, FLUX.1 dev, FLUX.1 Krea dev. Mirrors the
 // backend catalogue's CHECKPOINT_FAMILIES, which both GPU workers validate against — a
-// family a worker cannot serve is never offered here
-// (specs/008-train-preview-availability FR-027).
+// family a worker cannot serve is never offered here.
 export const FAMILIES = ["sdxl", "flux", "krea"] as const;
 
 export type Family = (typeof FAMILIES)[number];

@@ -50,8 +50,7 @@ export type WizardShellChildProps = {
 };
 
 /**
- * The shared layout for every `/w/[id]/*` screen (specs/003-wrapper-ui/spec.md
- * "Wizard shell"): fetches the workflow once, applies the one step guard, and
+ * The shared layout for every `/w/[id]/*` screen: fetches the workflow once, applies the one step guard, and
  * renders the wf-context header, five-tab stepper and (where the tab has one) the
  * vertical sub-step rail around whatever the page renders as its content.
  *

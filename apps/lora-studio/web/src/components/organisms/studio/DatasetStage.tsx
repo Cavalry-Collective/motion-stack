@@ -101,7 +101,7 @@ function sizeOfPlan(plan: Plan | null): DatasetSize {
   return plan.recipe.size ?? (plan.slots.length > 16 ? "max" : "standard");
 }
 
-/** The type planned by composition rather than by axes (specs/009-plan-composition). */
+/** The type planned by composition rather than by axes. */
 const COMPOSED_TYPE = "character";
 
 /** The style field the caption API still requires; the family decides the actual form. */
@@ -127,7 +127,7 @@ export type DatasetStageProps = {
 };
 
 /**
- * The Dataset stage (specs/010-redesign US2, design/studio-redesign.html → Dataset): one
+ * The Dataset stage: one
  * card with a bar per phase over one gallery, Compose → Instructions → Generating →
  * Review, and one primary action that moves it on. The phase lives in `?phase=`, the
  * open tile in `?image=` and the Advanced panel in `?advanced=1`

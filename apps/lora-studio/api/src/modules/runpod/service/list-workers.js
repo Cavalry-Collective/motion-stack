@@ -1,7 +1,7 @@
 import { uptimeSeconds } from "../domain/runpod-admin-port.js";
 
 /**
- * Settings → Workers for one pool (specs/010-redesign FR-028): every worker RunPod holds
+ * Settings → Workers for one pool: every worker RunPod holds
  * for the kind's endpoint, the pool's maximum and queue, and the job each worker is on.
  *
  * RunPod's worker list does not say what a worker is doing, but a job's status does. So

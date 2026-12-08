@@ -9,8 +9,7 @@ import type { ButtonProps } from "@/components/atoms/Button";
 const CONFIRM_MS = 2000;
 
 /**
- * Copies `text` to the clipboard and says so on the button itself (specs/010-redesign US4
- * scenario 4). A browser that refuses the clipboard reports through `onError`, so the
+ * Copies `text` to the clipboard and says so on the button itself. A browser that refuses the clipboard reports through `onError`, so the
  * caller can tell the user to copy by hand, and a later copy that works through
  * `onCopied`.
  */

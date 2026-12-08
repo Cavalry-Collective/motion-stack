@@ -11,7 +11,7 @@ import { CLOTHING_MODES, SOURCE_MODES, TRIGGER_WORD_PATTERN, WORKFLOW_STEPS, WOR
 // unfiltered total, which the footer keeps on screen ("… · filtered from 312").
 export const listWorkflowsQuerySchema = paginationQuerySchema.extend({
   q: z.string().trim().max(200).optional(),
-  // Home's All / In progress / Published filter (specs/010-redesign FR-024); absent is All.
+  // Home's All / In progress / Published filter; absent is All.
   status: z.enum(["in_progress", "published"]).optional(),
 });
 
@@ -62,7 +62,7 @@ const axisSchema = z.object({
 });
 
 /**
- * A composed plan (specs/009-plan-composition) is steered by Focus, 0 for faces to 100
+ * A composed plan is steered by Focus, 0 for faces to 100
  * for bodies, and its size: Standard or Max. `reset_tuned` hands every hand-tuned slot back to the recipe.
  * Both are character-only; the service says so (update-plan-settings.js).
  */

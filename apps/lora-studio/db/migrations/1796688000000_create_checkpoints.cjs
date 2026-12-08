@@ -2,7 +2,7 @@ exports.shorthands = undefined;
 
 /**
  * The base-checkpoint catalogue moves from code into the database, so each instance
- * manages its own through Settings → Checkpoints (specs/014-checkpoint-catalogue).
+ * manages its own through Settings → Checkpoints.
  *
  * Additive only: the release before this one reads its catalogue from code and never
  * touches this table, so it is safe to apply while that release still runs.

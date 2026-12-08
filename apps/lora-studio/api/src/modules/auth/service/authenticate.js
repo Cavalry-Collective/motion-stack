@@ -3,9 +3,8 @@ import { loadCredentials, requirePassword } from "./credentials.js";
 
 /**
  * The password step. One password, checked against the stored hash; the env value only
- * ever seeded that hash (specs master plan "Auth"). A device trusted in the current
- * epoch goes straight in; every other sign-in continues to the code or to enrolment
- * (specs/013-two-factor-sign-in).
+ * ever seeded that hash. A device trusted in the current
+ * epoch goes straight in; every other sign-in continues to the code or to enrolment.
  */
 export function makeAuthenticate({ credentialsRepo, verifyPassword }) {
   return async function authenticate({ password, trustedDevice }) {

@@ -1,7 +1,6 @@
 // The storage port (apps/lora-studio/api/CLAUDE.md "Dependency rule" — an inner ring names the
 // contract, an outer ring supplies it). Every upload route goes through this port
-// instead of naming Blob or the filesystem directly (specs/002-wrapper-api/spec.md
-// "chunk B scope").
+// instead of naming Blob or the filesystem directly.
 //
 // @typedef {Object} StoredObject
 // @property {string} locator Opaque value persisted in the owning row (a `pathname`

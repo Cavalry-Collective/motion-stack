@@ -10,8 +10,7 @@ import {
   withDbClient,
 } from "../helpers/harness.js";
 
-// Flow: first-time setup and two-step sign-in (specs/test-flows.md, flow 6;
-// specs/013-two-factor-sign-in). One ordered run over HTTP against the real app and
+// Flow: first-time setup and two-step sign-in (specs/test-flows.md, flow 6). One ordered run over HTTP against the real app and
 // database. The app starts with no APP_PASSWORD, as a fresh install does. Test mode
 // enrols the documented key, so the codes below come from it.
 

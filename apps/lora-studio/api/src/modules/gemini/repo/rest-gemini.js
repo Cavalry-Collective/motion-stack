@@ -9,7 +9,7 @@ import {
 } from "./llm-contract.js";
 
 // The production GeminiPort adapter: a plain fetch to the Generative Language REST API
-// (specs/002-wrapper-api/spec.md "chunk B scope"). `fetchImpl` is injectable so this can
+//. `fetchImpl` is injectable so this can
 // be unit-tested against a fake response without a network call
 // (apps/lora-studio/api/CLAUDE.md "Testing the rings" — repo-ring adapters get integration
 // tests against a fake/recorded response, never a live one in CI).

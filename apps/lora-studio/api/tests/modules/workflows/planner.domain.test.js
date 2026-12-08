@@ -416,7 +416,7 @@ test("a reuse slot keeps no instruction, even when the planner writes one", () =
   assert.equal(slots[1].instruction, "frame as a bust shot");
 });
 
-// specs/010-redesign research R13: the researched catalogue for the six axis-planned types.
+// The researched catalogue for the six axis-planned types.
 const AXIS_TYPES = ["clothing", "expression", "pose", "camera_angle", "object", "location"];
 
 test("every axis-planned type opens on a 24-image plan", () => {

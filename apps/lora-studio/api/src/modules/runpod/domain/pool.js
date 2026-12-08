@@ -1,6 +1,5 @@
 /**
- * Whether a RunPod pool can take a job, and what to do when it cannot
- * (specs/011-reliable-generation, data-model "Pool decision").
+ * Whether a RunPod pool can take a job, and what to do when it cannot.
  *
  * RunPod lowers an endpoint's worker limit to 0 after 7 days with no requests. The owner
  * can also set 0 on purpose to stop spending. The intended limit tells the two apart:

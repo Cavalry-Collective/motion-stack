@@ -10,7 +10,7 @@ import { signOut } from "@/services/auth";
  * the session instead of lingering as stale authenticated data.
  *
  * A hook rather than a button: sign out is an item in the topbar's account menu
- * (specs/006 Decisions), and the menu owns how it is rendered.
+ *, and the menu owns how it is rendered.
  */
 export function useSignOut() {
   const [pending, setPending] = useState(false);

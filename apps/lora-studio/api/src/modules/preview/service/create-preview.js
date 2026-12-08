@@ -11,8 +11,7 @@ import { finalFile } from "../../training/domain/train-job.js";
 import { buildPreviewInput, buildPreviewUploadPrefix, SAMPLERS } from "../domain/preview-job.js";
 
 /**
- * POST /workflows/:id/previews — one `preview-render` job for a whole batch
- * (specs/002-wrapper-api/spec.md "Preview").
+ * POST /workflows/:id/previews — one `preview-render` job for a whole batch.
  *
  * A preview renders *a trained LoRA*, so it needs a target that has actually finished a
  * run. Without one there is nothing to load and the request is a 409, not a job that

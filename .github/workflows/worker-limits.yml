@@ -2,7 +2,7 @@ name: worker-limits
 
 # Reads each RunPod pool's worker limit once a day and fails when one is below what the
 # pool is meant to have. GitHub emails the owner about a failed scheduled run, which is
-# the alert (specs/011-reliable-generation R6). Read-only: it never changes a limit.
+# the alert. Read-only: it never changes a limit.
 
 on:
   schedule:

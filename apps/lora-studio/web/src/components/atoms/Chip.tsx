@@ -24,7 +24,7 @@ export function Chip({ className, pressed = false, type = "button", ...props }: 
         chipClassName,
         "cursor-pointer transition-colors duration-fast ease-standard",
         "hover:bg-background active:bg-background",
-        // Pressed is a selected state, so it takes neutral emphasis (specs/010-redesign FR-030).
+        // Pressed is a selected state, so it takes neutral emphasis.
         "aria-pressed:border-foreground aria-pressed:bg-accent",
         className,
       )}

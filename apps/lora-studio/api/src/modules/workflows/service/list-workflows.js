@@ -10,8 +10,7 @@ function itemDetail(step, summary) {
 
 /**
  * The workflows-table row shape: current step (as a 1-of-5 tab position, the mockup's
- * "mini-stepper"), a stage line, and a per-workflow job count breakdown
- * (specs/002-wrapper-api/spec.md "chunk B scope").
+ * "mini-stepper"), a stage line, and a per-workflow job count breakdown.
  */
 /** The only steps whose stage line quotes item counts, so the only ones worth scanning for. */
 const STEPS_WITH_ITEM_DETAIL = ["review", "captions"];

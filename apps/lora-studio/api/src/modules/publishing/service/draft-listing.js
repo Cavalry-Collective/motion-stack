@@ -6,7 +6,7 @@ const SAMPLE_CAPTION_COUNT = 5;
 
 /**
  * POST /workflows/:id/listing — Gemini drafts the Deliver step's listing
- * (specs/002-wrapper-api/spec.md "Deliver"). The draft is returned, never stored: the
+ *. The draft is returned, never stored: the
  * user edits it on screen and the edited version is what POST /publish carries.
  */
 export function makeDraftListing({

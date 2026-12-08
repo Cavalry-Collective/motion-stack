@@ -37,7 +37,7 @@ export type SourceMode = (typeof SOURCE_MODES)[number];
  * The architecture a workflow trains, chosen at the Start step. It decides the caption
  * form (SDXL learns from tags, Flux from prose) and which checkpoints Targets may offer,
  * so it has to be settled before the dataset is captioned
- * (specs/005-choose-training-family). Mirrors the backend's checkpoint catalog.
+ *. Mirrors the backend's checkpoint catalog.
  */
 export const WORKFLOW_FAMILIES = ["sdxl", "flux", "krea"] as const;
 
@@ -311,7 +311,7 @@ const planSlotSchema = z
         }),
       )
       .optional(),
-    // A slot planned by composition (specs/009-plan-composition): which framing band it
+    // A slot planned by composition: which framing band it
     // sits in, what it depicts, what it started as, and whether the operator changed it.
     // An axis slot carries none of these.
     band: planBandSchema.nullable().optional(),
@@ -368,8 +368,7 @@ export type Plan = z.infer<typeof planSchema>;
  * The dataset's status/caption breakdown (datasetItemsRepo.summary) — the Targets
  * screen's dataset inset reads `total` for the image count. There is no byte size or
  * zip name here: the zip itself is only built once `POST /train` actually runs, so a
- * pre-flight "size" would be invented rather than observed
- * (specs/003-wrapper-ui/spec.md "Flagged divergences" — Targets).
+ * pre-flight "size" would be invented rather than observed.
  */
 const itemSummarySchema = z.object({
   total: z.number().int(),

@@ -24,14 +24,14 @@ import { builtinAxesCatalog, normalizeAxesCatalog } from "../wizard/plan-model";
 
 /** Training families that own per-model trigger / caption prompts (mirrors FAMILIES). */
 // Mirrors the checkpoint catalog: a family with no checkpoint cannot be trained,
-// so it gets no prompt slot (specs/005-choose-training-family).
+// so it gets no prompt slot.
 export const TRAINING_FAMILIES = ["sdxl", "flux", "krea"] as const;
 export type TrainingFamily = (typeof TRAINING_FAMILIES)[number];
 
 /**
  * Studio defaults the Settings UI can edit, plus `save_every`, seeded from the API only
  * so an older stored row still round-trips. Image size is not a setting: dataset images
- * use the family's training resolution (specs/010-redesign FR-015).
+ * use the family's training resolution.
  */
 export type GenerationDefaultsDraft = Record<
   | "edit_model"

@@ -18,7 +18,7 @@ export const SIGN_IN_EXPIRED = "SIGN_IN_EXPIRED";
 
 /**
  * Sets up an authenticator app: a QR code, the key to type by hand, and a code to
- * confirm (specs/013-two-factor-sign-in). Used at first sign-in, in first-time setup and
+ * confirm. Used at first sign-in, in first-time setup and
  * in Settings when moving to a new phone; the caller passes the two calls for its case.
  * It renders no card, so it can sit inside a sign-in card or a Settings card.
  */

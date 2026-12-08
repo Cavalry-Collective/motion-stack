@@ -275,7 +275,7 @@ const EMPTY_SETTINGS_DRAFT: SettingsDraft = {
  * PATCH. The password change stays its own immediate action, so Access carries its
  * own button and no page-level Save.
  *
- * Sections follow specs/010-redesign FR-027. RunPod endpoint ids live under
+ * RunPod endpoint ids live under
  * Connections → RunPod, since an open-source install brings its own RunPod account and
  * needs somewhere to point it without a redeploy; what runs on them is Workers.
  */
@@ -448,8 +448,7 @@ export function SettingsForm() {
     if (!currentPassword) return currentPasswordRef.current?.focus();
     if (errors.next) return nextPasswordRef.current?.focus();
     if (errors.confirm) return confirmPasswordRef.current?.focus();
-    // Changing the password signs out every other session (specs/013-two-factor-sign-in
-    // US4); the dialog says so before it happens.
+    // Changing the password signs out every other session; the dialog says so before it happens.
     if (
       !(await confirm({
         title: t("settings.password_confirm"),

@@ -12,7 +12,7 @@ import { PlanFigure } from "./PlanFigure";
 /**
  * The gallery every Plan mini-step shares: the planned images in their three bands,
  * each a placeholder figure with its caption. Only the controls around it change from
- * step to step, so the operator never reorients (specs/009-plan-composition).
+ * step to step, so the operator never reorients.
  *
  * Built on the review grid's own Tile, so Images reads as the same wall of tiles once
  * renders replace the figures.

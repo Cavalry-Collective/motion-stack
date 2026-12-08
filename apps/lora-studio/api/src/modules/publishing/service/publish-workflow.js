@@ -4,8 +4,7 @@ import { finalFile } from "../../training/domain/train-job.js";
 import { PublishUnsupportedError } from "../domain/publisher-port.js";
 
 /**
- * POST /workflows/:id/publish — one `publish` job per destination
- * (specs/002-wrapper-api/spec.md "Deliver").
+ * POST /workflows/:id/publish — one `publish` job per destination.
  *
  * Unlike train/preview these jobs run **in-process**, to completion, inside the request:
  * a publish is an HTTP call to a model site, not GPU work, so there is no RunPod request

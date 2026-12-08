@@ -124,7 +124,7 @@ class TestPinCompatibility:
 
 class TestPreviewFloorIsNotOverSized:
     """The preview pin is sized for the largest family in *ordinary* use, not for the
-    largest requirement any load path could produce (spec 008, FR-017a).
+    largest requirement any load path could produce.
 
     A FLUX or Krea checkpoint supplied by URL cannot be split, so its text encoder stays
     resident and it needs 42.39 GiB against the repo path's 33.54. Sizing the pin for that
@@ -168,8 +168,8 @@ class TestUnattachableCardsAreNeverOffered:
 
     `PATCH /v1/endpoints/<id>` answers HTTP 400 when `gpuTypeIds` contains a MIG partition
     and rejects the whole request — so one unattachable name costs every other class in
-    the list, and the failure gives no clue which entry caused it (observed 2026-08-13,
-    spec 008; found by bisecting one class at a time).
+    the list, and the failure gives no clue which entry caused it (found by bisecting one class
+    at a time).
     """
 
     def test_no_mig_partition_is_ever_eligible(self):

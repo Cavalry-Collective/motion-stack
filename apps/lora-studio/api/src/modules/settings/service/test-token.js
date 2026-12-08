@@ -1,6 +1,5 @@
 /**
- * POST /settings/tokens/:name/test — the Settings screen's "Test" button
- * (specs/002-wrapper-api/spec.md "Settings").
+ * POST /settings/tokens/:name/test — the Settings screen's "Test" button.
  *
  * A thin use case on purpose: which URL each provider is probed with is adapter knowledge
  * (../repo/rest-token-tests.js), and whether that adapter is the real one or the stub is a

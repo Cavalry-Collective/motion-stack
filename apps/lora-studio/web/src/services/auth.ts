@@ -3,8 +3,7 @@ import { z } from "zod";
 import { WRITE_TIMEOUT_MS, apiRequest } from "./http";
 
 /**
- * Mirrors the backend's auth module (apps/lora-studio/api/src/modules/auth/controller/routes.js;
- * specs/013-two-factor-sign-in). Sign-in is two steps: the password, then a code from
+ * Mirrors the backend's auth module (apps/lora-studio/api/src/modules/auth/controller/routes.js). Sign-in is two steps: the password, then a code from
  * the authenticator, or enrolment when there is none yet. The cookies are httpOnly, so
  * nothing here touches storage.
  */

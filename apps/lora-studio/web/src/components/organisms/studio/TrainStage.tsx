@@ -88,7 +88,7 @@ export type TrainStageProps = {
 };
 
 /**
- * The Train stage (specs/010-redesign US3, design/studio-redesign.html → Train): one
+ * The Train stage: one
  * checkpoint per LoRA chosen from its family, its time estimate, live progress and Stop,
  * and once trained, the Test section (FR-017 to FR-020).
  */

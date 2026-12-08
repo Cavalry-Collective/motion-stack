@@ -6,7 +6,7 @@ import { loadCredentials, newRecoveryCodes, requireCurrentSignIn, requirePasswor
 // Enrolling an authenticator is two calls: start issues a new key, kept pending;
 // confirm checks a code from it and only then makes it the key that signs in. Sign-in
 // enrolment is for an account with no authenticator yet. Re-enrolment, from Settings,
-// asks for the password and a current code first (specs/013-two-factor-sign-in US5).
+// asks for the password and a current code first.
 
 const alreadyEnrolled = () =>
   conflict("TWO_FACTOR_ALREADY_ENROLLED", "Two-step sign-in is already set up. Enter a code to sign in.");

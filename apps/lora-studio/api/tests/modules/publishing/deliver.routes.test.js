@@ -9,7 +9,7 @@ import { addLegacyTarget, buildTestApp, uploadFile, signIn } from "../../helpers
 
 // Controller-ring contract test for the Deliver step: deliverables, the Gemini listing
 // draft, and publish. In test mode the publishers are stubs that succeed with fake URLs
-// (specs/002-wrapper-api/spec.md "test-mode"); the two real adapters are exercised
+//; the two real adapters are exercised
 // directly at the bottom of this file, because neither destination has a public write API
 // (same spec, "Learnings").
 
@@ -56,7 +56,7 @@ async function seedDeliverableWorkflow({ checkpointIds = ["sdxl-1.0"], train = t
   });
 
   // The first through the API; any more the way a LoRA from before one checkpoint per
-  // LoRA holds them (specs/010-redesign R6).
+  // LoRA holds them.
   const [first, ...more] = checkpointIds;
   await authed({
     method: "POST",
@@ -228,8 +228,7 @@ test("publish refuses a workflow with nothing trained, and an unvalidatable list
 });
 
 test("both production publishers report PUBLISH_UNSUPPORTED with the manual upload page", async () => {
-  // Neither destination has a documented write API (specs/002-wrapper-api/spec.md
-  // "Learnings"). That is a classified, permanent failure — never a retry — and the
+  // Neither destination has a documented write API. That is a classified, permanent failure — never a retry — and the
   // adapters say so rather than pretending to have published.
   for (const publisher of [makeCivitaiPublisher(), makeTensorartPublisher()]) {
     await assert.rejects(

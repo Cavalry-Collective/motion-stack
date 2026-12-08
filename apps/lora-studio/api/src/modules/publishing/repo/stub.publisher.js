@@ -1,6 +1,5 @@
 // The test-mode PublisherPort adapter (../domain/publisher-port.js): no network, no
-// account, no upload (specs/002-wrapper-api/spec.md "test-mode" — "publishers succeed with
-// fake URLs"). It records what it was asked to publish so a test can assert the listing
+// account, no upload. It records what it was asked to publish so a test can assert the listing
 // and files that would have travelled, and answers with a deterministic fake URL.
 //
 // It succeeds where the real adapters fail on purpose: the wizard's *own* publish flow —

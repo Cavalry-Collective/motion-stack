@@ -75,7 +75,7 @@ export function makeRestRunpod({ env, settingsRepo, tokenCipher, fetchImpl = fet
       }
       // RunPod's own words go into the message so the one log line for this failure says
       // why. A 409 on /run is RunPod refusing the job outright, seen when the endpoint's
-      // worker limit is 0 (specs/011-reliable-generation R3).
+      // worker limit is 0.
       const reason = await readReason(response);
       if (isSubmission && response.status === 409) {
         throw badGateway("RUNPOD_SUBMIT_REFUSED", `RunPod refused the job (409)${reason}`);

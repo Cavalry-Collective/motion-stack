@@ -104,7 +104,7 @@ function studioViewReducer(view: StudioView, action: StudioViewAction): StudioVi
 export type StudioHandoff = { workflow: WorkflowDetail; focus: string | null };
 
 /**
- * The frame every studio stage renders in (specs/010-redesign FR-001, FR-002): it loads
+ * The frame every studio stage renders in: it loads
  * the LoRA, keeps the address on a stage the LoRA has reached, works out which step of
  * the stage to show, and draws the stage rail and the context line around the board.
  *

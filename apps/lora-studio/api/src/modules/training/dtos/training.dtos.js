@@ -64,7 +64,7 @@ const outputNameSchema = z
 export const createTargetSchema = z
   .object({
     // Optional: omitted, the target starts from the base checkpoint of the family the
-    // workflow chose at Start (specs/005-choose-training-family).
+    // workflow chose at Start.
     checkpoint_id: z.string().min(1).optional(),
     // Derived from the checkpoint when absent; accepted explicitly so a caller can pin a
     // family for a checkpoint added to the catalog later.
@@ -110,7 +110,7 @@ const optionalHttpsUrl = (message) =>
     .nullish()
     .transform(blankAsNull);
 
-// Settings → Checkpoints (specs/014-checkpoint-catalogue). PUT replaces the whole entry,
+// Settings → Checkpoints. PUT replaces the whole entry,
 // so create and update share the fields; only create names the id, which never changes.
 // "Exactly one source" and "downloads are https" are domain rules
 // (checkpointSourceProblem), so the download URL is only a trimmed string here.

@@ -7,8 +7,6 @@ import { asValue } from "awilix";
 import { buildApp } from "../../../src/app.js";
 import { buildTestApp, testEnv, signIn } from "../../helpers/harness.js";
 
-// specs/010-redesign US3 scenarios 4–5, FR-019, contracts/api.md "prompt-suggestions".
-
 const app = await buildTestApp();
 after(() => app.close());
 const login = async (target) =>

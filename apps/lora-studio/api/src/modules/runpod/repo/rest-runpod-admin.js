@@ -8,7 +8,7 @@ import { makeResolveRunpodApiKey } from "./runpod-api-key.js";
 //   GET   api.runpod.io/v2/serverless/{id}                  -> {..., workers: {max, min}}
 //     verified on production (2026-12-04); rest.runpod.io, used before, no longer resolves
 //   PATCH api.runpod.io/v2/serverless/{id} {workers: {max}}
-//     from RunPod's reference, so every change is read back (specs/011-reliable-generation R1)
+//     from RunPod's reference, so every change is read back
 //   GET   api.runpod.io/v2/serverless/{id}/workers          -> {workers: [...], summary}
 //     verified on production (2026-10-25); no uptime field, so `startedAt` carries it
 //   POST  api.runpod.ai/v2/{id}/purge-queue             -> {removed, status}

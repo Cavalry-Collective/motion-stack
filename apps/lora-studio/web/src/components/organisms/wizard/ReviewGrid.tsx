@@ -55,7 +55,7 @@ export function ReviewGrid({ workflow, applyWorkflow, setSaveState, locked }: Wi
   const expandStarted = useRef(false);
 
   const planSlots = workflow.plan?.slots ?? [];
-  // A composed plan (specs/009-plan-composition) keeps its three bands here, so the
+  // A composed plan keeps its three bands here, so the
   // tiles sit where the operator left them on Composition and Instructions.
   const composed = isComposedPlan(workflow.plan);
   const instructionBySlotId = new Map(

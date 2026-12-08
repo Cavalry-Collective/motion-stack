@@ -23,8 +23,7 @@ export function makeUpdateWorkflow({ workflowsRepo, datasetItemsRepo, plansRepo 
 
     // Captions are written in the family's form (tags for SDXL, prose for Flux and Krea),
     // so the family may change freely until the first caption exists and never after:
-    // moving it then would silently invalidate a captioned dataset (specs/010-redesign
-    // FR-009). No training target can exist yet either, since Train follows captioning.
+    // moving it then would silently invalidate a captioned dataset. No training target can exist yet either, since Train follows captioning.
     if (patch.family != null && existing.family != null && patch.family !== existing.family) {
       const { captioned } = await datasetItemsRepo.summary(workflowId);
       if (captioned > 0) {
@@ -36,7 +35,7 @@ export function makeUpdateWorkflow({ workflowsRepo, datasetItemsRepo, plansRepo 
     }
 
     // The plan is drafted for the LoRA's type, so the type is free to change on Subject
-    // and fixed once Dataset has drafted a plan from it (specs/010-redesign FR-006).
+    // and fixed once Dataset has drafted a plan from it.
     if (patch.type != null && patch.type !== existing.type && (await plansRepo.findByWorkflow(workflowId))) {
       throw conflict(
         "WORKFLOW_TYPE_SET",

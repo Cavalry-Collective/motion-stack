@@ -7,7 +7,7 @@ import { changePasswordSchema, tokenNameSchema, updateSettingsSchema } from "../
  * Zod DTO, invokes one use case, and maps the result out.
  *
  * PATCH is the spec's chosen partial-update verb for this API
- * (specs/002-wrapper-api/spec.md "API"), which is the project-wide decision
+ *, which is the project-wide decision
  * apps/lora-studio/api/CLAUDE.md "Methods" requires before PATCH may be used.
  */
 export function settingsRoutes({ env, getSettings, updateSettings, changePassword, testToken }) {

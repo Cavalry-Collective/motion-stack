@@ -620,7 +620,7 @@ class TestGatedRepoRefusal:
 
     Both FLUX checkpoints are gated. Before this, an unaccepted licence surfaced as the
     handler's generic `render_failed`, which points an operator at the card instead of at
-    the token (spec 008, FR-019).
+    the token.
     """
 
     class FakeResponse:

@@ -53,8 +53,7 @@ const JOB_TYPE_KEY: Record<string, MessageKey> = {
 };
 
 /**
- * Settings → Workers (specs/010-redesign FR-028, design/studio-redesign.html → Settings →
- * Workers): every GPU worker per pool, with the pool's maximum, queue and the actions an
+ * Settings → Workers: every GPU worker per pool, with the pool's maximum, queue and the actions an
  * operator needs when a pool is wedged. Polls while the section is open.
  */
 export function WorkersSection() {

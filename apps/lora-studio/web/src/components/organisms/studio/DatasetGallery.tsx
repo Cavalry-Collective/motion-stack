@@ -60,7 +60,7 @@ export function DatasetGallery({
   const unbanded = entries.filter((entry) => !entry.slot?.band);
   return (
     // Each band's label sits beside its row, so all three rows fit in view while the
-    // slider moves tiles between them (PlanGallery, specs/009-plan-composition).
+    // slider moves tiles between them (PlanGallery).
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
       {groupSlotsByBand(entries.flatMap((entry) => (entry.slot ? [entry.slot] : []))).map((group) => (
         <section

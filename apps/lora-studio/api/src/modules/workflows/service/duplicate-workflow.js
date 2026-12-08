@@ -2,7 +2,7 @@ import { notFound } from "../../../shared/utils/errors.js";
 import { nextVersionName, versionStem } from "../domain/workflow.js";
 
 /**
- * Duplicate as v2 (specs/010-redesign FR-023, contracts/api.md): a new LoRA with the same
+ * Duplicate as v2: a new LoRA with the same
  * references, family, plan and planner instructions, named for the next free version.
  * Never the dataset items, so the copy's Dataset starts from its plan.
  *

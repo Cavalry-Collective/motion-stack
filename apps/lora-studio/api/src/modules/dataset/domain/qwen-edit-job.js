@@ -12,7 +12,7 @@ import { buildUploadTarget } from "../../storage/domain/upload-token-port.js";
  *
  * The first four are the official Qwen/Qwen-Image-Edit-2511 weights, differing only in
  * how the transformer is quantised — and that choice is what decides which GPUs the
- * endpoint can rent (specs/007-dataset-start-latency):
+ * endpoint can rent:
  * - fp8:  20.7 GiB resident, needs compute capability 8.9 — excludes all of Ampere
  * - int8: same 20.7 GiB, needs 8.0 — adds A40, A6000, A100
  * - nf4:  10.5 GiB, needs 6.0 — fits a 24 GB card, widest pool
@@ -33,7 +33,7 @@ export const EDIT_MODELS = [
   // source's face more closely. The 4-step file took 11 s but changed body proportions.
   "qwen-image-edit-2511-int8-lightning-8step",
   "qwen-image-edit-2511-int8-lightning-4step",
-  // FLUX family (specs/007-dataset-start-latency, candidates 4 and 5). Both repos are
+  // FLUX family. Both repos are
   // gated and carry a non-commercial licence, which constrains using their output as
   // training data. Kontext is the instruction-edit model; Krea is text-to-image and is
   // carried so its inability to serve this step is observed rather than assumed.
@@ -126,7 +126,7 @@ export function buildItemOutputName(versionNumber) {
  * worker draws one and echoes the effective value back, and that echo is what lands on
  * the item version — so a run stays reproducible without the backend owning a RNG.
  *
- * The size is a square of the family's training resolution (specs/010-redesign R5): the
+ * The size is a square of the family's training resolution: the
  * worker keeps the source photo's aspect ratio at that pixel budget when asked for a
  * square, and the trainer buckets by aspect itself, so image size is not a setting.
  *

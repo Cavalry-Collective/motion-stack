@@ -27,8 +27,7 @@ const envSchema = z.object({
   // Signs the session cookie and derives the token-encryption key.
   SESSION_SECRET: z.string().min(32),
   // Seeds settings.password_hash on first boot only; login always checks the hash.
-  // Unset, a fresh install asks its first visitor to set the password
-  // (specs/013-two-factor-sign-in).
+  // Unset, a fresh install asks its first visitor to set the password.
   APP_PASSWORD: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.string().min(8).optional(),

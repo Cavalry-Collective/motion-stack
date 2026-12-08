@@ -47,7 +47,7 @@ const FINISHED_KEY: Record<Action, MessageKey> = {
 
 /**
  * Settings → Access: two-step sign-in is always on, so this shows its state and offers
- * the two changes the owner can make (specs/013-two-factor-sign-in US5). Both ask for
+ * the two changes the owner can make. Both ask for
  * the password and a current code first, and both sign out every other device.
  */
 export function TwoFactorSection() {

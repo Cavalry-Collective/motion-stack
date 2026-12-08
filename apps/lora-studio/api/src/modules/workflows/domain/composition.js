@@ -1,4 +1,4 @@
-// A character dataset planned by composition (specs/009-plan-composition): a fixed number
+// A character dataset planned by composition: a fixed number
 // of images for the training family, split across three framings by one Focus position,
 // each image a slot with structured attributes the operator can tune. Pure — no I/O.
 //

@@ -10,8 +10,7 @@ import { deriveFileSigKey, pathnameSigValid } from "../../../shared/utils/file-s
  * *authenticated* route) or a session-less RunPod worker / publish destination (a `sig`
  * query param valid for the exact pathname requested — storagePort.url(locator,
  * { signed: true }), ../../../shared/utils/file-sig.js). Either is sufficient; neither
- * applies to the vercel-blob adapter's already-public CDN URLs
- * (specs/002-wrapper-api/spec.md "chunk B scope").
+ * applies to the vercel-blob adapter's already-public CDN URLs.
  */
 export function filesRoutes({ storagePort, env, readSessionEpoch }) {
   const fileSigKey = deriveFileSigKey(env.SESSION_SECRET);

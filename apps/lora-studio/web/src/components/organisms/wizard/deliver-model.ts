@@ -12,8 +12,7 @@ import type { Publish } from "@/services/publishing";
  * detail string (publisher-port.js `PublishUnsupportedError.toDetail()`):
  * `"PUBLISH_UNSUPPORTED: <message> Upload manually at <manualUrl> (API reference: <docsUrl>)."`
  * Parsed back apart so the Deliver screen can render the manual-upload link rather
- * than just the raw sentence (specs/003-wrapper-ui/spec.md "the PUBLISH_UNSUPPORTED
- * reality").
+ * than just the raw sentence.
  */
 export type PublishUnsupportedDetail = { message: string; manualUrl: string; docsUrl: string | null };
 

@@ -20,7 +20,7 @@ const PRESS = [
 ].join(" ");
 
 /**
- * Ten one-time recovery codes, shown once (specs/013-two-factor-sign-in). Continue
+ * Ten one-time recovery codes, shown once. Continue
  * stays disabled until the owner says they saved them, because the server keeps only
  * hashes and cannot show them again. Until then the page says so, and a reload or a
  * closed tab gets the browser's leave prompt.

@@ -3,7 +3,7 @@ import { checkpointSourceProblem } from "../domain/checkpoints.js";
 import { FAMILY_DEFAULTS, enabledFamilies } from "../domain/training-params.js";
 
 /**
- * The checkpoint catalogue's use cases (specs/014-checkpoint-catalogue): the Train
+ * The checkpoint catalogue's use cases: the Train
  * stage's read, and Settings → Checkpoints' list, create, update and delete. Built
  * together because they share one lookup and one base rule.
  *

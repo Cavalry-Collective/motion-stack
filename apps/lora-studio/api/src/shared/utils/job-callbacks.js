@@ -25,7 +25,7 @@ export const BLOB_API_PATH = "/internal/v1/blob";
 /**
  * RunPod posts the job result here. The job id and its webhook secret ride in the query
  * string because RunPod sends the worker's payload as the body and offers no way to add
- * headers of our own (specs/002-wrapper-api/spec.md "Jobs & callbacks").
+ * headers of our own.
  *
  * @param {string} baseUrl APP_BASE_URL
  * @param {{ id: string, webhookSecret: string }} job

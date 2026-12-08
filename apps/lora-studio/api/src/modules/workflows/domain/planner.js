@@ -29,8 +29,7 @@ export const MAX_DATASET_SIZE = 50;
 /**
  * Canonical coverage axes: “What should intentionally vary while the target
  * concept stays constant?” Order = recommend rank; the recommended ones are
- * pre-selected. The six axis-planned types use the researched catalogue in
- * specs/010-redesign/research.md → R13, sources included; each default set plans 24
+ * pre-selected. The six axis-planned types use a researched catalogue; each default set plans 24
  * images, and every value is one concrete thing rather than a category, so the planner
  * never has to invent a person or a place per slot.
  *

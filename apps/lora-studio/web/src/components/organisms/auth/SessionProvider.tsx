@@ -15,7 +15,7 @@ import type { SignInStatus } from "@/services/auth";
  * THE SESSION GUARD (apps/lora-studio/web/CLAUDE.md "Session & auth UX"). One status check at
  * boot, shared by every guard so a page load asks once. Besides signed in or out it
  * says whether the studio still needs first-time setup, and whether a sign-in stopped
- * between the password and the code (specs/013-two-factor-sign-in).
+ * between the password and the code.
  *
  * It is a UX shortcut and never the authorisation boundary — the backend decides what
  * a cookie is worth, and `services/http.ts` handles the 401 when it decides against

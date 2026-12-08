@@ -1,7 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
-// Per-job secrets gate the webhook and progress callbacks instead of the session
-// (specs/002-wrapper-api/spec.md "Data model" — jobs.webhook_secret / progress_secret).
+// Per-job secrets gate the webhook and progress callbacks instead of the session.
 
 /** @param {number} [bytes] */
 export function randomSecret(bytes = 24) {

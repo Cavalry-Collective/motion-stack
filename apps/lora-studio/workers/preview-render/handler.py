@@ -373,7 +373,7 @@ def access_refusal_message(exc: BaseException, checkpoint: str) -> str | None:
     Both FLUX checkpoints are gated, so a token that has not accepted their licence fails
     here rather than at submit — and it fails identically to a CUDA fault unless it is
     named. Without this the job comes back as the handler's generic fallback, which sends
-    an operator looking at the GPU instead of at the token (spec 008, FR-019).
+    an operator looking at the GPU instead of at the token.
 
     Classified by HTTP status rather than by `except GatedRepoError`: `huggingface_hub` is
     a runtime dependency the test environment does not install, so importing its error

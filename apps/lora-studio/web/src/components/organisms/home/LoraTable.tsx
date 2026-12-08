@@ -60,8 +60,7 @@ const CLOCK_MS = 30_000;
 const REFRESHING_DELAY_MS = 300;
 
 /**
- * Home's LoRA table (specs/010-redesign US5, FR-024 to FR-026; design/studio-redesign.html
- * → Home): every LoRA with its thumbnail, name and trigger word, type, model, what it is
+ * Home's LoRA table: every LoRA with its thumbnail, name and trigger word, type, model, what it is
  * doing now, and when it changed, with search and an All / In progress / Published
  * filter. Every action is in the row's menu. Activity comes from the jobs list the
  * header already polls (store/jobs.tsx), so Home adds no poll of its own.

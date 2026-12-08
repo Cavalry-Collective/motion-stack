@@ -1,5 +1,4 @@
-// Caption styles and prompt/compose rules (specs/002-wrapper-api/spec.md "chunk B
-// scope"; design/wizard-captions.html "Caption style" select). Type-specific
+// Caption styles and prompt/compose rules. Type-specific
 // guidance follows public LoRA training practice: caption what should stay
 // *flexible*; leave what the LoRA should own uncaptioned. Pure — no I/O.
 
@@ -209,7 +208,7 @@ export function captionTypeGuidance({ type, defaults }) {
  *
  * Keyed on the family the workflow trains, which is chosen at the Start step — the
  * caption has to match the architecture that will learn from it, and Targets is four
- * steps too late to ask (specs/005-choose-training-family).
+ * steps too late to ask.
  *
  * @param {{
  *   family: "sdxl" | "flux" | "krea",

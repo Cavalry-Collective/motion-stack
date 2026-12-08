@@ -28,7 +28,7 @@ import { useJobsInFlight } from "@/store/jobs";
 
 /**
  * The topbar's "N jobs running" light (design/workflows.html). Polling, not
- * websockets (specs/003-wrapper-ui/spec.md "Out of scope").
+ * websockets.
  *
  * One row per *job*, not per workflow: a workflow can have several in flight, and
  * stopping the one that is stuck should not kill the rest (review round 19). Each row

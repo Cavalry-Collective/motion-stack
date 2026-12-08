@@ -41,7 +41,7 @@ export const updateSettingsSchema = z
         edit_model: z.enum(EDIT_MODEL_VALUES).optional(),
         // Superseded and ignored, still accepted so an older client or stored row can be
         // re-saved without a 400: dataset images now take the family's training
-        // resolution (specs/010-redesign R5), and save_every lives in the per-family
+        // resolution, and save_every lives in the per-family
         // recipes below.
         image_size: z.string().optional(),
         dataset_size: z.number().int().positive().optional(),

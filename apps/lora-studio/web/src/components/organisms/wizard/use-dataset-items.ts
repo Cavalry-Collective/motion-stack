@@ -11,7 +11,7 @@ import { isAnyItemGenerating } from "./dataset-model";
 /**
  * The dataset's live view for Review, Upload and Captions: the items plus the jobs
  * that explain the ones still working. Polling, not websockets
- * (specs/003-wrapper-ui/spec.md "Out of scope") — and only while something is
+ * — and only while something is
  * actually in flight, so an idle dataset costs one request per visit.
  */
 export const DATASET_POLL_INTERVAL_MS = 3_000;

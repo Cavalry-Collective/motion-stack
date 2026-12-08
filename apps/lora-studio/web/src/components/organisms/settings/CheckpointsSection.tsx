@@ -67,7 +67,7 @@ function transitionStyle(name: string): CSSProperties {
 }
 
 /**
- * Settings → Checkpoints (specs/014-checkpoint-catalogue): the base checkpoints this
+ * Settings → Checkpoints: the base checkpoints this
  * instance trains on, grouped by family. Changes save at once, outside the page's Save
  * bar, like Workers.
  */

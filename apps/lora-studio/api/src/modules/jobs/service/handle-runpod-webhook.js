@@ -7,8 +7,7 @@ import { extractWorkerError, formatWorkerError } from "../domain/webhook.js";
 
 /**
  * POST /internal/v1/webhooks/runpod?job=<id>&secret=<webhook_secret> — the only way a GPU
- * result enters the system. Gated by the job's own webhook secret instead of the session
- * (specs/002-wrapper-api/spec.md "Jobs & callbacks").
+ * result enters the system. Gated by the job's own webhook secret instead of the session.
  *
  * RunPod retries a webhook up to twice more, and a worker's result must never be applied
  * twice, so the transition is a conditional update inside one transaction: the first

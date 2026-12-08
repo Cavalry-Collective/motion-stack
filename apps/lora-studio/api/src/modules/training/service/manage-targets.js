@@ -7,7 +7,7 @@ import {
 } from "../domain/training-params.js";
 
 /**
- * Targets CRUD under a workflow (specs/002-wrapper-api/spec.md "Targets & runs"). Four
+ * Targets CRUD under a workflow. Four
  * tiny use cases that share one guard, so they are built together rather than as four
  * files repeating the same lookup.
  *
@@ -59,8 +59,7 @@ export function makeManageTargets({
 
       // The workflow's family is chosen at Start and everything downstream — the caption
       // form above all — is written for it. So the checkpoint is optional here: leave it
-      // out and the target starts from that family's base model
-      // (specs/005-choose-training-family, FR-009).
+      // out and the target starts from that family's base model.
       const baseFamily = workflow.family ?? family;
       const resolvedId = checkpointId ?? (baseFamily ? (await checkpointsRepo.findBase(baseFamily))?.id : undefined);
       if (!resolvedId) {
@@ -97,7 +96,7 @@ export function makeManageTargets({
         );
       }
 
-      // One checkpoint per LoRA (specs/010-redesign R6, FR-017): choosing another before
+      // One checkpoint per LoRA: choosing another before
       // training replaces the choice, so switching is one action. A run that trained, or
       // is training, holds the choice: swapping would orphan its files. A stopped or
       // failed run left none, so it frees the choice again (US3 scenario 3).

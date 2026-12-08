@@ -3,7 +3,7 @@ import { paginate } from "../../../shared/utils/pagination.js";
 import { isTerminal } from "../../jobs/domain/job.js";
 
 /**
- * The Runs sub-step's three use cases (specs/002-wrapper-api/spec.md "Targets & runs"):
+ * The Runs sub-step's three use cases:
  * list, terminate, requeue. Grouped like ./manage-targets.js — they share one lookup and
  * none is big enough to earn its own file.
  */

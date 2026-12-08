@@ -1,7 +1,7 @@
 exports.shorthands = undefined;
 
 /**
- * Two-step sign-in and first-time setup (specs/013-two-factor-sign-in).
+ * Two-step sign-in and first-time setup.
  *
  * Additive only, so it is safe to apply while the release before it still runs: that
  * code names its settings columns explicitly and always writes a password hash.

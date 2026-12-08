@@ -4,7 +4,7 @@ import type { Plan, PlanBand, PlanSlot, SlotAttributeField, SlotAttributes } fro
 import { PLAN_BANDS } from "@/services/workflows";
 
 /**
- * The Plan screen's pure rules for a plan composed by recipe (specs/009-plan-composition):
+ * The Plan screen's pure rules for a plan composed by recipe:
  * which attributes a band varies, how a slot is captioned, which figure parts draw it,
  * and when the instructions are owed. No React, no I/O. The backend owns the counts and
  * the slot list (composition.js); this file only reads what it sends.

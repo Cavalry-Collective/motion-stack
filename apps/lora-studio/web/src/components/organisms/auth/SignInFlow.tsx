@@ -39,7 +39,7 @@ const TITLE_KEY: Record<Step["name"], MessageKey | null> = {
 };
 
 /**
- * Sign-in, two steps (specs/013-two-factor-sign-in): the password, then a code from the
+ * Sign-in, two steps: the password, then a code from the
  * authenticator. An account with no authenticator yet enrols one instead and leaves
  * with its recovery codes. A reload between the steps resumes at the second, because
  * the session check says where the visitor stands.

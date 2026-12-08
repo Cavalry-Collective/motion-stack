@@ -1,6 +1,6 @@
 // Checkpoint rules — pure, no I/O (apps/lora-studio/api/CLAUDE.md "Domain"). The catalogue itself
 // lives in each instance's database and is edited in Settings → Checkpoints
-// (specs/014-checkpoint-catalogue). A target stores the id it picked plus the display name
+//. A target stores the id it picked plus the display name
 // it was shown, so a later catalogue edit never rewrites history on an existing target.
 //
 // `baseCheckpointOf` builds what the worker receives verbatim as `base_checkpoint`

@@ -11,7 +11,7 @@ import type { StudioStage } from "@/lib/routes";
 export type StudioRouteHandle = { stage: StudioStage };
 
 /**
- * `/w/:id/<stage>` — one screen per stage (specs/010-redesign FR-001). Which stage comes
+ * `/w/:id/<stage>` — one screen per stage. Which stage comes
  * off the matched route's `handle`, declared beside its path in src/router.tsx. The shell
  * and each stage are keyed on the LoRA, so moving to another LoRA starts the screen
  * afresh, from that LoRA's stored copy when there is one.

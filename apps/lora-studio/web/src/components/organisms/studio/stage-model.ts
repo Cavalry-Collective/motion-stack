@@ -9,8 +9,7 @@ import type { WizardProgress } from "../wizard/wizard-model";
 import { DESTINATION_SITES } from "./DestinationHandoff";
 
 /**
- * The studio's four stages over the wizard's step model (specs/010-redesign research
- * R1). The backend keeps its `current_step` values; this file is the one place that
+ * The studio's four stages over the wizard's step model. The backend keeps its `current_step` values; this file is the one place that
  * says which stage each step belongs to, so the rail, the stage guard and the legacy
  * redirects agree.
  *

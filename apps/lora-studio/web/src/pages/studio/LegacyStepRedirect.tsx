@@ -8,8 +8,7 @@ export type WizardRouteHandle = { segment: WizardSegment };
 
 
 /**
- * A wizard step address (`/w/:id/<step>`) from before the studio (specs/010-redesign
- * FR-004). It lands on the step's stage with the step in `?step=`, so old links and
+ * A wizard step address (`/w/:id/<step>`) from before the studio. It lands on the step's stage with the step in `?step=`, so old links and
  * every board's `routes.wizardStep` call open the right board. A new LoRA has no id
  * yet and lands on the new-LoRA screen.
  */

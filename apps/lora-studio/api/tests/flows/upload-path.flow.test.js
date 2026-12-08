@@ -167,7 +167,7 @@ test("Upload path: create, upload, caption, train, deliver", async (t) => {
     });
     assert.equal(sdxl.statusCode, 201);
     // A second target is what a LoRA from before one-checkpoint-per-LoRA holds; training,
-    // preview and deliver still serve each of them (specs/010-redesign R6).
+    // preview and deliver still serve each of them.
     const krea = await addLegacyTarget(app, { workflowId: workflow.id, workflowName: workflow.name, checkpointId: "flux-1-krea-dev" });
     workflow.targets = [sdxl.json(), krea];
   });

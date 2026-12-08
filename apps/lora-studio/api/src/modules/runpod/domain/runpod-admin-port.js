@@ -1,7 +1,7 @@
 // The RunPod account/endpoint-management port — distinct from RunpodPort
 // (./runpod-port.js), which only ever submits and tracks Serverless jobs. This one
 // manages an endpoint's workers: how many it may rent, which ones it holds, and its
-// queue (Settings → Workers, specs/010-redesign FR-028; and the manual "drain, wait,
+// queue (Settings → Workers; and the manual "drain, wait,
 // restore" playbook in apps/lora-studio/workers/README.md "Deployment pitfalls").
 //
 // @typedef {Object} EndpointWorker
@@ -20,8 +20,7 @@
 // @property {(endpointId: string) => Promise<{ removed: number }>} purgeQueue
 //   Drops every job still waiting in the queue; running jobs are untouched.
 // @property {boolean} canTerminateWorker
-//   False until a per-worker terminate is proven on RunPod (specs/010-redesign research
-//   R11). Until then an operator stops workers per pool, by draining.
+//   False until a per-worker terminate is proven on RunPod. Until then an operator stops workers per pool, by draining.
 
 /** RunPod's worker statuses, as this app names them. */
 export const WORKER_STATUSES = ["running", "idle", "initializing", "throttled", "unhealthy"];

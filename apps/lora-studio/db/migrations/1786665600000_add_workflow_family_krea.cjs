@@ -5,7 +5,7 @@
 // `1785816800000_add_workflow_training_family` added the workflow column later and froze
 // its own copy of the list at sdxl/flux. Nothing compared them.
 //
-// Spec 008 makes that drift a live 500: the Start-step DTO validates `family` against
+// That drift is a live 500: the Start-step DTO validates `family` against
 // `FAMILIES` from `training/domain/training-params.js`, which now reads sdxl/flux/krea, so
 // the API accepts a Krea workflow and Postgres then rejects the insert. An operator cannot
 // start a Krea workflow at all — and family is a Start-step decision, so no Krea target or

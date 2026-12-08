@@ -1,4 +1,4 @@
-// The sign-in credentials on the settings singleton (specs/013-two-factor-sign-in).
+// The sign-in credentials on the settings singleton.
 // Parameterised SQL only. Every write that must happen once is a conditional UPDATE, so
 // two requests racing for it cannot both win.
 

@@ -8,7 +8,7 @@ import {
 
 /**
  * POST /workflows/:id/prompt-suggestions — one test prompt in the LoRA's family style,
- * drawn from its own captions (specs/010-redesign research R7). A short structured call
+ * drawn from its own captions. A short structured call
  * on the fast tier, like the trigger-word generator.
  */
 export function makeSuggestPrompt({ workflowsRepo, datasetItemsRepo, geminiPort }) {

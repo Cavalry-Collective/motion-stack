@@ -128,7 +128,7 @@ describe("getWorkflow", () => {
       sourceReferencePosition: null,
       changes: [],
       // An axis plan carries no composition; the fields default so one screen's slot
-      // type serves both flows (specs/009-plan-composition).
+      // type serves both flows.
       band: null,
       attributes: null,
       defaults: null,

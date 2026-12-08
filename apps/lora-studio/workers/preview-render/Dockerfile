@@ -46,7 +46,7 @@ RUN pip install --no-cache-dir -r /requirements.txt hf_transfer
 # points at this worker's own container disk — so the gated FLUX token is a runtime env
 # var, not a build secret. No endpoint mounts a network volume any more, because mounting
 # one pins the endpoint to a single datacenter and that pin is what left this endpoint
-# unable to rent a GPU at all (specs/008). Each cold worker therefore re-downloads; that
+# unable to rent a GPU at all. Each cold worker therefore re-downloads; that
 # cost is measured and accepted. `test_no_dockerfile_bakes_model_weights` enforces this.
 # Do not add a snapshot_download/hf_hub_download build step here.
 

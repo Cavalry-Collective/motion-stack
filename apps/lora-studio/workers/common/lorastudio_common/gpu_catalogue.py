@@ -31,7 +31,7 @@ class GpuSpec:
     # partitions are catalogued because the availability API reports them and a pin
     # naming one has to be explainable — but `PATCH /v1/endpoints/<id>` answers HTTP 400
     # and rejects the *whole* request when one is present, taking every other class in
-    # the list down with it (observed 2026-08-13, spec 008). Kept out of `eligible_*`
+    # the list down with it (observed 2026-08-13). Kept out of `eligible_*`
     # so a pin built from this module is one the API will actually take.
     attachable: bool = True
 
@@ -123,7 +123,7 @@ def eligible_gpu_type_ids(*, min_vram_gib: float, min_compute_capability: float)
 
     It is **not** a lever, whatever the order suggests. A list sent to
     `PATCH /v1/endpoints/<id>` price-ordered came back stored in a different order
-    entirely (observed 2026-08-13, spec 008), so rent priority is the provider's to decide
+    entirely (observed 2026-08-13), so rent priority is the provider's to decide
     and sorting here cannot buy a cheaper card. Cost is controlled by which classes are in
     the list, not by their order.
     """
