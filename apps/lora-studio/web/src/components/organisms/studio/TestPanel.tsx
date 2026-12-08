@@ -519,6 +519,12 @@ function BatchActivity({ batch }: { batch: PreviewBatch }) {
   );
 }
 
+/** The prompts a batch ran with. The Test panel sends one per batch; an older batch may carry several. */
+function batchPrompts(batch: PreviewBatch): string[] {
+  const prompts = batch.request.renders.map((render) => render.prompt?.trim()).filter(Boolean) as string[];
+  return [...new Set(prompts)];
+}
+
 function tilesOf(batch: PreviewBatch): RenderTile[] {
   if (isBatchGenerating(batch)) {
     return batch.request.renders.map((render, index) => ({
@@ -730,6 +736,14 @@ function RenderGrid({
                 </Button>
               )}
             </div>
+            {batchPrompts(batch).map((batchPrompt) => (
+              <p
+                key={batchPrompt}
+                className="m-[0px] whitespace-pre-wrap text-caption text-muted-foreground [overflow-wrap:anywhere]"
+              >
+                {batchPrompt}
+              </p>
+            ))}
             {errorFor(batch.id)}
             <TileGrid>
               {tiles.map((tile, position) => {

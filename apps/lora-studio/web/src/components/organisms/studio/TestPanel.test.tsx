@@ -108,7 +108,7 @@ describe("TestPanel", () => {
         targetId: "target-1",
         status: "succeeded",
         createdAt: new Date().toISOString(),
-        request: { renders: [] },
+        request: { renders: [{ prompt: "ava_lora, 1person, beach at dusk", lora_weight: 0.8 }] },
         results: { renders: [{ pathname: "r1.png", url: "/r1.png", seed: 4121, lora_weight: 0.8 }] },
       },
     ];
@@ -117,6 +117,9 @@ describe("TestPanel", () => {
     // Until the browser has its snapshot, the grid keeps the batches it had.
     expect(screen.queryByText("seed 4121 · 0.80")).toBe(null);
     expect(await screen.findByText("seed 4121 · 0.80")).toBeTruthy();
+    // Each batch says which prompt made it, so a result can be traced back and reused.
+    const finished = screen.getByRole("group", { name: /^Renders from / });
+    expect(within(finished).getByText("ava_lora, 1person, beach at dusk")).toBeTruthy();
   });
 
   it("writes a prompt from the creator's own description of the image", async () => {
