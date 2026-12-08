@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
 import { Card } from "@/components/atoms/Card";
 import { Skeleton } from "@/components/atoms/Skeleton";
@@ -59,11 +60,12 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PageHeader
         title={t("review_stage.title")}
+        description={ready && trained && target ? <Badge>{target.checkpointDisplay ?? target.checkpointId}</Badge> : null}
         className="mb-0"
         actions={
           ready && trained ? (
             <div className="grid justify-items-end gap-1">
-              <Button variant="primary" busy={continuing} onClick={() => void continueToPublish()}>
+              <Button busy={continuing} onClick={() => void continueToPublish()}>
                 {continuing ? t("train.continuing") : t("review_stage.continue")}
               </Button>
               {continueError ? (

@@ -49,6 +49,8 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await page.getByRole("button", { name: "Continue to review" }).click();
     await expect(page).toHaveURL(`/w/${id}/test`);
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
+    // The page leads with the prompt and Render; the render count sits behind Advanced.
+    await page.getByRole("button", { name: "Advanced" }).click();
     await page.getByRole("combobox", { name: "Renders" }).selectOption("1");
     await page.getByRole("button", { name: /^Render 1/ }).click();
     await completeOpenJobs(page.request, id, 1);

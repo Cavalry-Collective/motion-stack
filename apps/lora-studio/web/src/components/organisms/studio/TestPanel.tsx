@@ -2,7 +2,6 @@ import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 
-import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
 import { Card } from "@/components/atoms/Card";
 import { Chip } from "@/components/atoms/Chip";
@@ -17,7 +16,6 @@ import { Dropzone } from "@/components/molecules/Dropzone";
 import { Disclosure } from "@/components/molecules/Disclosure";
 import { ErrorState } from "@/components/molecules/ErrorState";
 import { Field } from "@/components/molecules/Field";
-import { SectionHead } from "@/components/molecules/SectionHead";
 import { SkeletonTiles } from "@/components/molecules/SkeletonGroup";
 import { Tile, TileGrid, tileTone } from "@/components/molecules/Tile";
 import { t, tCount } from "@/i18n";
@@ -83,10 +81,10 @@ const SIZES = ["1024x1024", "896x1152", "1152x896"] as const;
 const SHOWN_RENDERS = 24;
 
 /**
- * Test your LoRA (design/studio-redesign.html `testCard`, FR-019, FR-020): the one Test
- * section of the Review stage. A prompt in the family's style with suggestions and
- * one-click ideas, the weight and the render count up front, sampler settings behind
- * Advanced, and the newest renders labelled with their seed and weight.
+ * The test form of the Review stage. One prompt box in the family's style, with one
+ * button that suggests a prompt or rewrites the creator's own words, one-click ideas
+ * and Render. The weight, render count, reference photo and sampler settings sit behind
+ * Advanced. The newest renders show with their seed and weight.
  */
 export function TestPanel({
   workflowId,
@@ -103,7 +101,8 @@ export function TestPanel({
   const tags = target.family === "sdxl";
   const defaults = RENDER_DEFAULTS[target.family];
   const [prompt, setPrompt] = useState(triggerWord ?? "");
-  const [description, setDescription] = useState("");
+  // The last prompt the app wrote, so the box can tell it apart from the creator's own words.
+  const [suggested, setSuggested] = useState(triggerWord ?? "");
   const [reference, setReference] = useState<ReferenceImage | null>(null);
   const [weight, setWeight] = useState(0.8);
   const [count, setCount] = useState<number>(4);
@@ -117,8 +116,8 @@ export function TestPanel({
   const [busy, setBusy] = useState<
     "writing" | "suggesting" | "idea" | "rendering" | null
   >(null);
-  // Which action failed decides where its message sits: under the prompt for Suggest
-  // and the ideas, beside Render for a render.
+  // Which action failed decides where its message sits: under the prompt for the prompt
+  // button and the ideas, beside Render for a render.
   const [error, setError] = useState<{
     cause: unknown;
     fallback: MessageKey;
@@ -149,15 +148,20 @@ export function TestPanel({
   if (!promptRestored && status === "ready") {
     setPromptRestored(true);
     const lastPrompt = targetBatches[0]?.request.renders[0]?.prompt;
-    if (lastPrompt) setPrompt(lastPrompt);
+    if (lastPrompt) {
+      setPrompt(lastPrompt);
+      setSuggested(lastPrompt);
+    }
   }
 
-  const canWritePrompt =
-    busy === null && (description.trim() !== "" || reference !== null);
+  // One button serves the prompt box: it suggests a prompt until the creator writes their
+  // own words or adds a reference photo, then rewrites those in the model's style.
+  const ownWords = prompt.trim() !== "" && prompt !== suggested;
+  const rewrites = ownWords || reference !== null;
 
   function writePrompt() {
     void suggest("writing", {
-      description: description.trim() || undefined,
+      description: ownWords ? prompt.trim() : undefined,
       reference_image: reference
         ? { data: reference.data, content_type: reference.contentType }
         : undefined,
@@ -187,7 +191,9 @@ export function TestPanel({
     setBusy(from);
     setError(null);
     try {
-      setPrompt(await suggestPrompt(workflowId, input));
+      const next = await suggestPrompt(workflowId, input);
+      setPrompt(next);
+      setSuggested(next);
     } catch (cause) {
       setError({
         cause,
@@ -239,39 +245,113 @@ export function TestPanel({
 
   return (
     <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <SectionHead
-        as="h2"
-        title={t("test.title")}
-        trail={<Badge>{target.checkpointDisplay ?? target.checkpointId}</Badge>}
-      />
-
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-        <Label htmlFor="test-description">{t("test.describe_label")}</Label>
-        {/* A phone stacks the box over its button, so the box gets the card's full width. */}
+        <div className="flex items-baseline justify-between gap-2">
+          <Label htmlFor="test-prompt">{t("test.prompt")}</Label>
+          <span className="font-mono text-caption text-muted-foreground">
+            {tags ? t("test.style_tags") : t("test.style_prose")}
+          </span>
+        </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
           <Textarea
-            id="test-description"
-            rows={2}
-            value={description}
-            placeholder={t("test.describe_placeholder")}
-            className="max-sm:min-h-[calc(var(--control-height)*2)] sm:flex-1"
-            onChange={(event) => setDescription(event.target.value)}
+            id="test-prompt"
+            rows={4}
+            value={prompt}
+            placeholder={t("test.prompt_placeholder")}
+            className={cn("sm:flex-1", tags && "font-mono")}
+            onChange={(event) => setPrompt(event.target.value)}
             onKeyDown={(event) => {
-              // ⌘/Ctrl+Enter writes the prompt; a plain Enter stays a new line.
-              if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey))
-                return;
+              // ⌘/Ctrl+Enter renders; a plain Enter stays a new line.
+              if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
               event.preventDefault();
-              if (canWritePrompt)
-                void suggest("writing", { description: description.trim() });
+              if (busy === null && prompt.trim()) void render();
             }}
           />
           <Button
-            busy={busy === "writing"}
-            disabled={!canWritePrompt && busy !== "writing"}
-            onClick={writePrompt}
+            busy={busy === "writing" || busy === "suggesting"}
+            disabled={busy !== null && busy !== "writing" && busy !== "suggesting"}
+            onClick={rewrites ? writePrompt : () => void suggest("suggesting")}
           >
-            {t("test.write_prompt")}
+            {rewrites ? t("test.rewrite") : t("test.suggest")}
           </Button>
+        </div>
+        <div
+          role="group"
+          aria-label={t("test.ideas")}
+          className="flex flex-wrap gap-1 pt-1"
+        >
+          {IDEAS.map(({ idea, label }) => (
+            <Chip
+              key={idea}
+              disabled={busy !== null}
+              onClick={() => void suggest("idea", { idea })}
+            >
+              {t(label)}
+            </Chip>
+          ))}
+        </div>
+        {error?.at === "suggest" ? (
+          <ActionError
+            error={error.cause}
+            fallbackKey={error.fallback}
+            onRetry={error.retry}
+          />
+        ) : null}
+      </div>
+
+      <div className="grid gap-2">
+        <Button
+          ref={renderButton}
+          variant="primary"
+          className="w-full sm:w-auto sm:justify-self-start"
+          busy={busy === "rendering"}
+          disabled={(busy !== null && busy !== "rendering") || !prompt.trim()}
+          onClick={() => void render()}
+        >
+          {t("test.render", {
+            count,
+            time: formatMinutes(estimate.seconds),
+          })}
+        </Button>
+        {error?.at === "render" ? (
+          <ActionError
+            error={error.cause}
+            fallbackKey={error.fallback}
+            onRetry={error.retry}
+          />
+        ) : null}
+      </div>
+
+      <Disclosure summary={t("test.advanced")} defaultOpen={reference !== null}>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="grid gap-1">
+            <div className="flex items-baseline justify-between">
+              <Label id="test-weight">{t("test.weight")}</Label>
+              <span className="text-caption text-muted-foreground tabular-nums">
+                {weight.toFixed(2)}
+              </span>
+            </div>
+            <Slider
+              min={0}
+              max={1.2}
+              step={0.05}
+              value={weight}
+              onValueChange={setWeight}
+              aria-labelledby="test-weight"
+            />
+          </div>
+          <Field label={t("test.renders")}>
+            <Select
+              value={String(count)}
+              onChange={(event) => setCount(Number(event.target.value))}
+            >
+              {RENDER_COUNTS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
         {reference ? (
           <div className="flex items-center gap-2">
@@ -299,87 +379,6 @@ export function TestPanel({
             onFiles={(files) => void chooseReference(files)}
           />
         )}
-      </div>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <Label htmlFor="test-prompt">{t("test.prompt")}</Label>
-          <span className="font-mono text-caption text-muted-foreground">
-            {tags ? t("test.style_tags") : t("test.style_prose")}
-          </span>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-          <Textarea
-            id="test-prompt"
-            rows={4}
-            value={prompt}
-            className={cn("sm:flex-1", tags && "font-mono")}
-            onChange={(event) => setPrompt(event.target.value)}
-          />
-          <Button
-            busy={busy === "suggesting"}
-            disabled={busy !== null && busy !== "suggesting"}
-            onClick={() => void suggest("suggesting")}
-          >
-            {t("test.suggest")}
-          </Button>
-        </div>
-        <div
-          role="group"
-          aria-label={t("test.ideas")}
-          className="flex flex-wrap gap-1 pt-1"
-        >
-          {IDEAS.map(({ idea, label }) => (
-            <Chip
-              key={idea}
-              disabled={busy !== null}
-              onClick={() => void suggest("idea", { idea })}
-            >
-              {t(label)}
-            </Chip>
-          ))}
-        </div>
-        {error?.at === "suggest" ? (
-          <ActionError
-            error={error.cause}
-            fallbackKey={error.fallback}
-            onRetry={error.retry}
-          />
-        ) : null}
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="grid gap-1">
-          <div className="flex items-baseline justify-between">
-            <Label id="test-weight">{t("test.weight")}</Label>
-            <span className="text-caption text-muted-foreground tabular-nums">
-              {weight.toFixed(2)}
-            </span>
-          </div>
-          <Slider
-            min={0}
-            max={1.2}
-            step={0.05}
-            value={weight}
-            onValueChange={setWeight}
-            aria-labelledby="test-weight"
-          />
-        </div>
-        <Field label={t("test.renders")}>
-          <Select
-            value={String(count)}
-            onChange={(event) => setCount(Number(event.target.value))}
-          >
-            {RENDER_COUNTS.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
-
-      <Disclosure summary={t("test.advanced")}>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={t("test.steps")}>
             <Input
@@ -443,28 +442,6 @@ export function TestPanel({
           </Field>
         </div>
       </Disclosure>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Secondary: the stage's one primary action is in its header (FR-030). */}
-        <Button
-          ref={renderButton}
-          busy={busy === "rendering"}
-          disabled={(busy !== null && busy !== "rendering") || !prompt.trim()}
-          onClick={() => void render()}
-        >
-          {t("test.render", {
-            count,
-            time: formatMinutes(estimate.seconds),
-          })}
-        </Button>
-        {error?.at === "render" ? (
-          <ActionError
-            error={error.cause}
-            fallbackKey={error.fallback}
-            onRetry={error.retry}
-          />
-        ) : null}
-      </div>
 
       {status === "loading" ? (
         <SkeletonTiles count={4} />

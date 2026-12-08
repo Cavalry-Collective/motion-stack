@@ -57,11 +57,12 @@ describe("TestPanel", () => {
     await waitFor(() => expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLInputElement).value).toMatch(/^ava_lora .*night/));
   });
 
-  it("renders at the chosen weight with sampler settings behind Advanced, and labels each result", async () => {
+  it("renders at the chosen weight with the weight, count and sampler settings behind Advanced, and labels each result", async () => {
     const user = userEvent.setup();
     vi.mocked(createPreview).mockRejectedValueOnce(new Error("offline")).mockResolvedValue({} as PreviewBatch);
     const { rerender } = render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
     expect(screen.queryByRole("spinbutton", { name: "Steps" })).toBe(null);
+    expect(screen.queryByRole("combobox", { name: "Renders" })).toBe(null);
 
     await user.click(screen.getByRole("button", { name: /^Render 4/ }));
     const failure = await screen.findByRole("alert");
@@ -79,6 +80,7 @@ describe("TestPanel", () => {
 
     await user.click(screen.getByRole("button", { name: "Advanced" }));
     expect(screen.getByRole("spinbutton", { name: "Steps" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Renders" })).toBeTruthy();
 
     // While a batch waits, its own heading says where the GPU worker is, in the place the
     // image count takes once done. A random seed is not known yet, so its tile names the weight.
@@ -122,40 +124,43 @@ describe("TestPanel", () => {
     expect(within(finished).getByText("ava_lora, 1person, beach at dusk")).toBeTruthy();
   });
 
-  it("writes a prompt from the creator's own description of the image", async () => {
+  it("one prompt button suggests a prompt, then rewrites the creator's own words", async () => {
     const user = userEvent.setup();
     let answer: (prompt: string) => void = () => {};
-    vi.mocked(suggestPrompt).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    vi.mocked(suggestPrompt).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
-    const write = screen.getByRole("button", { name: "Write prompt" });
-    expect(write.matches(":disabled")).toBe(true);
+    const prompt = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement;
+    // There is one prompt box and one button for it, never two competing ones.
+    expect(screen.queryByRole("button", { name: "Rewrite" })).toBe(null);
 
-    await user.type(screen.getByRole("textbox", { name: "Describe the image" }), "standing in a park at dusk{Meta>}{Enter}{/Meta}");
-    expect(suggestPrompt).toHaveBeenCalledWith("wf-1", { description: "standing in a park at dusk", reference_image: undefined });
+    // Untouched, the box holds only the trigger word, so the button suggests.
+    const suggest = screen.getByRole("button", { name: "Suggest" });
+    await user.click(suggest);
+    expect(suggestPrompt).toHaveBeenCalledWith("wf-1", {});
     // Only the control that started the work spins; the others keep their words.
-    expect(screen.getAllByRole("button").filter((button) => button.getAttribute("aria-busy") === "true")).toEqual([write]);
-    expect(screen.getByRole("button", { name: "Suggest" }).matches(":disabled")).toBe(true);
+    expect(screen.getAllByRole("button").filter((button) => button.getAttribute("aria-busy") === "true")).toEqual([suggest]);
+    expect(screen.getByRole("button", { name: /^Render 4/ }).matches(":disabled")).toBe(true);
     answer("ava_lora, 1person, standing, park, dusk, street light");
-    await waitFor(() =>
-      expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement).value).toBe(
-        "ava_lora, 1person, standing, park, dusk, street light",
-      ),
-    );
-  });
+    await waitFor(() => expect(prompt.value).toBe("ava_lora, 1person, standing, park, dusk, street light"));
+    expect(screen.getByRole("button", { name: "Suggest" })).toBeTruthy();
 
-  it("writes a prompt from a reference image, tweaked by the description", async () => {
-    const user = userEvent.setup();
-    vi.mocked(suggestPrompt).mockResolvedValue("ava_lora, 1person, sitting, cafe, window light, night");
-    render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
+    // Once the creator writes their own words, the same button rewrites them.
+    vi.mocked(suggestPrompt).mockResolvedValueOnce("ava_lora, 1person, sitting, cafe, night");
+    await user.clear(prompt);
+    await user.type(prompt, "sitting in a cafe at night");
+    await user.click(screen.getByRole("button", { name: "Rewrite" }));
+    expect(suggestPrompt).toHaveBeenLastCalledWith("wf-1", { description: "sitting in a cafe at night", reference_image: undefined });
+    await waitFor(() => expect(prompt.value).toBe("ava_lora, 1person, sitting, cafe, night"));
+    expect(screen.getByRole("button", { name: "Suggest" })).toBeTruthy();
 
+    // A reference photo sits behind Advanced; with one, the button writes from it.
+    vi.mocked(suggestPrompt).mockResolvedValueOnce("ava_lora, 1person, sitting, window light");
+    await user.click(screen.getByRole("button", { name: "Advanced" }));
     await user.upload(screen.getByLabelText("Reference image (optional)"), new File(["photo"], "pose.jpg", { type: "image/jpeg" }));
     expect(await screen.findByRole("img", { name: "Reference image" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Write prompt" }).matches(":disabled")).toBe(false);
-
-    await user.type(screen.getByRole("textbox", { name: "Describe the image" }), "make it night");
-    await user.click(screen.getByRole("button", { name: "Write prompt" }));
-    expect(suggestPrompt).toHaveBeenCalledWith("wf-1", {
-      description: "make it night",
+    await user.click(screen.getByRole("button", { name: "Rewrite" }));
+    expect(suggestPrompt).toHaveBeenLastCalledWith("wf-1", {
+      description: undefined,
       reference_image: { data: "cGhvdG8=", content_type: "image/jpeg" },
     });
 
@@ -235,7 +240,7 @@ describe("TestPanel", () => {
     // The confirm names what goes: the image count and the batch's time, as its header does.
     await user.click(screen.getByRole("button", { name: `Delete batch from ${finishedDate}` }));
     const confirmBatch = await screen.findByRole("alertdialog", { name: `Delete 1 image from ${finishedDate}?` });
-    expect(within(confirmBatch).getByText("They are removed from Test. You can't undo this.")).toBeTruthy();
+    expect(within(confirmBatch).getByText("They are removed from Review. You can't undo this.")).toBeTruthy();
     await user.click(within(confirmBatch).getByRole("button", { name: "Delete batch" }));
     expect(deletePreviewBatch).toHaveBeenCalledWith("wf-1", "batch-2");
     await waitFor(() => expect(screen.queryByRole("button", { name: "Delete image 2, seed 12" })).toBe(null));
