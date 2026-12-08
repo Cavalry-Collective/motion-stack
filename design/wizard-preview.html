@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<div class="wizard-bar">
+  <div class="wizard-bar-inner">
+    <div class="wf-context">
+      <h1 class="wf-name"><a href="workflows.html">Mei — character v1</a></h1>
+      <span class="badge info">Character</span>
+      <span class="badge">me1char</span>
+      <span class="trail">
+        <span class="saved-state"><span class="dot" aria-hidden="true"></span>Saved</span>
+        <button class="btn btn--danger btn--sm" type="button">Start over</button>
+      </span>
+    </div>
+
+    <nav class="stepper" aria-label="Wizard steps">
+      <a class="done" href="wizard-start.html"><span class="step-n">✓ 01</span><span class="step-t">Start</span></a>
+      <a class="done" href="wizard-source.html"><span class="step-n">✓ 02</span><span class="step-t">Dataset</span></a>
+      <a class="done" href="wizard-targets.html"><span class="step-n">✓ 03</span><span class="step-t">Train</span></a>
+      <a href="wizard-preview.html" aria-current="step"><span class="step-n">04</span><span class="step-t">Preview</span></a>
+      <a href="wizard-deliver.html"><span class="step-n">05</span><span class="step-t">Deliver</span></a>
+    </nav>
+    <p class="stepper-compact">Step 4 of 5 · Preview</p>
+  </div>
+</div>
+
+<main id="main" class="page">
+
+  <div class="page-header">
+    <h2 class="page-title">Preview</h2>
+    <div class="page-actions">
+      <span class="caption">Test the trained LoRA before publishing</span>
+    </div>
+  </div>
+
+  <div class="stack-4">
+
+      <section class="card stack">
+        <div class="section-head">
+          <h3 class="section-title">Test prompt</h3>
+          <span class="trail row">
+            <span class="chip" aria-pressed="true">SDXL 1.0</span>
+            <span class="chip">FLUX.1 Krea dev</span>
+          </span>
+        </div>
+
+        <div class="field">
+          <label class="label" for="pv-prompt">Prompt</label>
+          <textarea class="textarea" id="pv-prompt" rows="2">me1char, RAW photo, portrait, three-quarter view, soft smile, neutral studio backdrop, 85mm</textarea>
+        </div>
+
+        <div class="row">
+          <div class="field" style="flex:1 1 12rem">
+            <label class="label" for="pv-weight">LoRA weight</label>
+            <div class="row">
+              <input type="range" id="pv-weight" min="0" max="1.5" step="0.05" value="0.8" style="flex:1 1 6rem">
+              <input class="input input--sm num" type="number" value="0.8" step="0.05" aria-label="LoRA weight value" style="width:4.5rem">
+            </div>
+          </div>
+          <div class="field" style="flex:0 0 6rem">
+            <label class="label" for="pv-batch">Renders</label>
+            <input class="input input--sm" id="pv-batch" type="number" value="4">
+          </div>
+        </div>
+
+        <details class="disclosure">
+          <summary>Advanced</summary>
+          <div class="disclosure-body">
+            <div class="grid-2">
+              <div class="field"><label class="label" for="pv-cfg">CFG</label><input class="input input--sm" id="pv-cfg" type="number" value="5.0" step="0.1"></div>
+              <div class="field"><label class="label" for="pv-steps">Steps</label><input class="input input--sm" id="pv-steps" type="number" value="28"></div>
+              <div class="field"><label class="label" for="pv-w">Width</label><input class="input input--sm" id="pv-w" type="number" value="1024"></div>
+              <div class="field"><label class="label" for="pv-h">Height</label><input class="input input--sm" id="pv-h" type="number" value="1024"></div>
+            </div>
+            <div class="field">
+              <label class="label" for="pv-sampler">Sampler</label>
+              <select class="select select--sm" id="pv-sampler"><option selected>dpmpp_2m / karras</option><option>euler / simple</option></select>
+            </div>
+            <div class="field">
+              <label class="label" for="pv-neg">Negative prompt</label>
+              <textarea class="textarea" id="pv-neg" rows="2">blurry, deformed, extra fingers, watermark, text</textarea>
+            </div>
+            <div class="field">
+              <label class="label" for="pv-seed">Seed</label>
+              <div class="row">
+                <input class="input input--sm input--mono" id="pv-seed" type="text" value="7520667659399" style="flex:1 1 8rem">
+                <button class="btn btn--sm" type="button">Randomize</button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="row-between">
+          <span class="caption">4 renders · ~40 s · $0.03</span>
+          <span class="trail"><button class="btn btn--primary" type="button">Generate previews</button></span>
+        </div>
+      </section>
+
+      <section class="card stack">
+        <div class="section-head">
+          <h3 class="section-title">Weight sweep</h3>
+          <span class="trail caption">Same prompt, same seed · SDXL 1.0</span>
+        </div>
+        <div class="tile-grid">
+          <div class="item-tile">
+            <span class="thumb" role="img" aria-label="Weight 0.6 render, placeholder"><span>w 0.6</span></span>
+            <span class="item-meta caption">0.6 — identity soft</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Weight 0.8 render, placeholder"><span>w 0.8</span></span>
+            <span class="item-meta caption">0.8 — recommended</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--c" role="img" aria-label="Weight 1.0 render, placeholder"><span>w 1.0</span></span>
+            <span class="item-meta caption">1.0 — style bleeds</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card stack">
+        <div class="section-head">
+          <h3 class="section-title">Renders</h3>
+          <span class="trail caption">Batch 3 · SDXL 1.0 · w 0.8 · <span class="mono">rp-c22f10</span></span>
+        </div>
+        <div class="tile-grid">
+          <div class="item-tile">
+            <span class="thumb" role="img" aria-label="Preview render 1, placeholder"><span>P1</span></span>
+            <span class="item-meta caption">studio portrait</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Preview render 2, placeholder"><span>P2</span></span>
+            <span class="item-meta caption">full body · denim jacket</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--c" role="img" aria-label="Preview render 3, placeholder"><span>P3</span></span>
+            <span class="item-meta caption">profile left · window light</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Preview render 4, placeholder"><span>P4</span></span>
+            <span class="item-meta caption">night street · neon</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--c" role="img" aria-label="Preview render 5, placeholder"><span>P5</span></span>
+            <span class="item-meta caption">sundress · beach</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb skeleton" role="img" aria-label="Preview render 6 generating"><span>P6</span></span>
+            <span class="item-meta"><span class="badge info">Generating</span></span>
+            <span class="progress" role="img" aria-label="34 percent"><i style="width:34%"></i></span>
+          </div>
+        </div>
+      </section>
+
+      <div class="banner">
+        <p>Identity holds and the style flexes? Continue to <strong>Deliver</strong>. Seeing drift or stiffness — go back to <strong>Train</strong> and adjust epochs or network dim; the dataset is unchanged.</p>
+      </div>
+
+  </div>
+
+  <div class="actionbar">
+    <span class="trail">
+      <a class="btn" href="wizard-train.html">Back</a>
+      <a class="btn" href="wizard-deliver.html">Next</a>
+    </span>
+  </div>
+
+</main>
+</body>
+</html>

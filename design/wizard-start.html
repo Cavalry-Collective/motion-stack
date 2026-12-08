@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<div class="wizard-bar">
+  <div class="wizard-bar-inner">
+    <div class="wf-context">
+      <h1 class="wf-name"><a href="workflows.html">Mei — character v1</a></h1>
+      <span class="badge info">Character</span>
+      <span class="trail">
+        <span class="saved-state"><span class="dot" aria-hidden="true"></span>Saved</span>
+      </span>
+    </div>
+
+    <nav class="stepper" aria-label="Wizard steps">
+      <a href="wizard-start.html" aria-current="step"><span class="step-n">01</span><span class="step-t">Start</span></a>
+      <a href="wizard-source.html"><span class="step-n">02</span><span class="step-t">Dataset</span></a>
+      <a href="wizard-targets.html"><span class="step-n">03</span><span class="step-t">Train</span></a>
+      <a href="wizard-preview.html"><span class="step-n">04</span><span class="step-t">Preview</span></a>
+      <a href="wizard-deliver.html"><span class="step-n">05</span><span class="step-t">Deliver</span></a>
+    </nav>
+    <p class="stepper-compact">Step 1 of 5 · Start</p>
+  </div>
+</div>
+
+<main id="main" class="page page--narrow">
+
+  <div class="page-header">
+    <h2 class="page-title">Start</h2>
+  </div>
+
+  <section class="card stack">
+    <div class="field">
+      <label class="label" for="wf-name">Name</label>
+      <input class="input" id="wf-name" type="text" value="Mei — character v1">
+    </div>
+
+    <div class="field" style="max-width:14rem">
+      <label class="label" for="trigger">Trigger word</label>
+      <input class="input input--mono" id="trigger" type="text" value="me1char">
+      <p class="help">Goes first in every caption and is how the LoRA is called.</p>
+    </div>
+
+    <fieldset style="border:none; padding:0; margin:0">
+      <legend class="label" style="padding:0 0 var(--space-2)">What the LoRA is for</legend>
+      <div class="type-picker">
+        <label class="type-option" data-selected>
+          <span class="type-head"><input type="radio" name="wf-type" checked> Character</span>
+          <span class="caption">A specific person or identity</span>
+        </label>
+        <label class="type-option">
+          <span class="type-head"><input type="radio" name="wf-type"> Clothing</span>
+          <span class="caption">Garments and accessories</span>
+        </label>
+        <label class="type-option">
+          <span class="type-head"><input type="radio" name="wf-type"> Expression</span>
+          <span class="caption">Happy, angry, surprised</span>
+        </label>
+        <label class="type-option">
+          <span class="type-head"><input type="radio" name="wf-type"> Pose</span>
+          <span class="caption">Standing, sitting, running, pointing</span>
+        </label>
+        <label class="type-option">
+          <span class="type-head"><input type="radio" name="wf-type"> Camera angle</span>
+          <span class="caption">Close-up, wide, overhead, low angle</span>
+        </label>
+        <label class="type-option">
+          <span class="type-head"><input type="radio" name="wf-type"> Object</span>
+          <span class="caption">Laptop, sword, guitar, camera</span>
+        </label>
+        <label class="type-option">
+          <span class="type-head"><input type="radio" name="wf-type"> Location</span>
+          <span class="caption">Office, beach, café, spaceship</span>
+        </label>
+      </div>
+    </fieldset>
+    <div class="field">
+      <label class="label" for="wf-desc">Description <span class="muted">(optional)</span></label>
+      <textarea class="textarea" id="wf-desc" rows="2">Photoreal woman, late 20s. Studio portraits for a recurring character.</textarea>
+      <p class="help">Used to plan the dataset and to draft the published listing.</p>
+    </div>
+  </section>
+
+  <div class="actionbar">
+    <span class="trail">
+      <a class="btn" href="workflows.html">Cancel</a>
+      <a class="btn btn--primary" href="wizard-source.html">Next</a>
+    </span>
+  </div>
+
+</main>
+</body>
+</html>

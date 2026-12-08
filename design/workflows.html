@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflows · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<main id="main" class="page">
+
+  <div class="page-header">
+    <h1 class="page-title">Workflows</h1>
+    <div class="page-actions">
+      <a class="btn btn--primary" href="wizard-start.html">New workflow</a>
+    </div>
+  </div>
+
+  <div class="table-wrap table-wrap--menus">
+    <div class="table-scroll">
+      <table class="data">
+        <thead>
+          <tr><th>Name</th><th>Type</th><th>Progress</th><th>Updated</th><th></th></tr>
+        </thead>
+        <tbody>
+
+          <tr>
+            <td><a href="wizard-train.html">Mei — character v1</a><span class="subrow mono">me1char</span></td>
+            <td>Character</td>
+            <td>
+              <span class="mini-stepper" role="img" aria-label="Step 3 of 5, Train">
+                <i class="on"></i><i class="on"></i><i class="cur"></i><i></i><i></i>
+              </span>
+              <span class="subrow">Train · SDXL epoch 4 of 10</span>
+            </td>
+            <td>6 min ago</td>
+            <td class="right"><button class="btn btn--sm" type="button" aria-label="More actions">⋯</button></td>
+          </tr>
+
+          <tr>
+            <td><a href="wizard-deliver.html">Neon alley — location v2</a><span class="subrow mono">n30nalley</span></td>
+            <td>Location</td>
+            <td>
+              <span class="mini-stepper" role="img" aria-label="Step 5 of 5, Deliver">
+                <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="cur"></i>
+              </span>
+              <span class="subrow">Deliver · not published</span>
+            </td>
+            <td>1 hour ago</td>
+            <td class="right"><button class="btn btn--sm" type="button" aria-label="More actions">⋯</button></td>
+          </tr>
+
+          <tr>
+            <td><a href="wizard-captions.html">Shoot 04 — clothing</a><span class="subrow mono">sh0t04</span></td>
+            <td>Clothing</td>
+            <td>
+              <span class="mini-stepper" role="img" aria-label="Step 2 of 5, Dataset">
+                <i class="on"></i><i class="cur"></i><i></i><i></i><i></i>
+              </span>
+              <span class="subrow">Dataset · 39 of 42 captioned</span>
+            </td>
+            <td>Yesterday at 6:12 pm</td>
+            <td class="right"><button class="btn btn--sm" type="button" aria-label="More actions">⋯</button></td>
+          </tr>
+
+          <tr>
+            <td><a href="wizard-start.html">Mei — expressions</a><span class="subrow muted">no trigger word</span></td>
+            <td>Expression</td>
+            <td>
+              <span class="mini-stepper" role="img" aria-label="Step 1 of 5, Start">
+                <i class="cur"></i><i></i><i></i><i></i><i></i>
+              </span>
+              <span class="subrow">Start · not filled in</span>
+            </td>
+            <td>Jul 24, 2026</td>
+            <td class="right"><button class="btn btn--sm" type="button" aria-label="More actions">⋯</button></td>
+          </tr>
+
+          <tr>
+            <td><a href="wizard-deliver.html">Mei — character v0</a><span class="subrow mono">me1char_v0</span></td>
+            <td>Character</td>
+            <td>
+              <span class="mini-stepper" role="img" aria-label="Complete, 5 of 5">
+                <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+              </span>
+              <span class="subrow">Delivered · civitai.com · tensor.art</span>
+            </td>
+            <td>Jul 21, 2026</td>
+            <td class="right menu-anchor">
+              <button class="btn btn--sm" type="button" aria-label="More actions" aria-expanded="true">⋯</button>
+              <div class="menu-pop" style="right:0; top:calc(100% + var(--space-1)); min-width:11rem" role="menu">
+                <button class="menu-item" type="button" role="menuitem">Terminate jobs</button>
+                <button class="menu-item" type="button" role="menuitem" style="color:var(--color-danger)">Delete workflow</button>
+              </div>
+            </td>
+          </tr>
+
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+</body>
+</html>

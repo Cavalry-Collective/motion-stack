@@ -1,0 +1,166 @@
+import { z } from "zod";
+
+import { toBrowserFileUrl } from "./file-url";
+import { apiRequest } from "./http";
+import type { Family } from "./training";
+
+/**
+ * Mirrors the backend's preview route group (apps/lora-studio/api/src/modules/preview) — the
+ * Preview screen's weight-sweep and test-grid batches.
+ */
+
+export const MAX_RENDERS = 12;
+
+/** Mirrors preview-job.js SAMPLERS — sdxl's five, flux/krea flowmatch. */
+export const SAMPLERS: Record<Family, readonly string[]> = {
+  sdxl: ["euler", "euler_a", "dpmpp_2m", "dpmpp_2m_karras", "ddim"],
+  flux: ["flowmatch"],
+  krea: ["flowmatch"],
+};
+
+export type PreviewRenderRequest = {
+  prompt: string;
+  negative?: string;
+  lora_weight?: number;
+  seed?: number;
+  cfg?: number;
+  steps?: number;
+  sampler?: string;
+  width?: number;
+  height?: number;
+};
+
+const requestRenderSchema = z
+  .object({
+    prompt: z.string(),
+    negative: z.string().optional(),
+    lora_weight: z.number().optional(),
+    seed: z.number().optional(),
+    cfg: z.number().optional(),
+    steps: z.number().optional(),
+    sampler: z.string().optional(),
+    width: z.number().optional(),
+    height: z.number().optional(),
+  })
+  .passthrough();
+
+const resultRenderSchema = z.object({
+  pathname: z.string(),
+  seed: z.union([z.number(), z.string()]).nullable().optional(),
+  lora_weight: z.number().nullable().optional(),
+  url: z.string().transform(toBrowserFileUrl),
+});
+
+export type PreviewResultRender = z.infer<typeof resultRenderSchema>;
+
+/** `results` is null until the job lands, `{error}` on failure, or the worker's echo
+ * otherwise (handle-runpod-webhook.js `applyPreviewFailure` / the plain success path). */
+const resultsSchema = z
+  .object({
+    renders: z.array(resultRenderSchema).optional(),
+    timings: z.record(z.string(), z.number()).optional(),
+    error: z.string().optional(),
+  })
+  .passthrough()
+  .nullable();
+
+export const PREVIEW_BATCH_STATUSES = ["queued", "running", "succeeded", "failed", "terminated"] as const;
+
+export type PreviewBatchStatus = (typeof PREVIEW_BATCH_STATUSES)[number];
+
+const previewBatchSchema = z.object({
+  id: z.string(),
+  workflowId: z.string(),
+  targetId: z.string(),
+  request: z.object({ renders: z.array(requestRenderSchema), run_id: z.string().optional() }),
+  results: resultsSchema,
+  status: z.enum(PREVIEW_BATCH_STATUSES),
+  jobId: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type PreviewBatch = z.infer<typeof previewBatchSchema>;
+
+const previewListSchema = z.object({
+  data: z.array(previewBatchSchema),
+  page: z.number().int(),
+  recordsPerPage: z.number().int(),
+  totalRecords: z.number().int(),
+});
+
+/**
+ * POST /workflows/:id/previews — one job for the whole batch (weight sweep + test
+ * grid composed together client-side, ./preview-model.ts `composeBatch`). 409s with
+ * `NO_TRAINED_LORA` when the target has no successful run yet.
+ */
+export function createPreview(
+  workflowId: string,
+  body: { target_id: string; renders: PreviewRenderRequest[] },
+): Promise<PreviewBatch> {
+  return apiRequest(`/workflows/${encodeURIComponent(workflowId)}/previews`, {
+    method: "POST",
+    body,
+    schema: previewBatchSchema,
+  });
+}
+
+/** Newest batch first (preview-batches.repo.js `listByWorkflow`). */
+export function listPreviews(
+  workflowId: string,
+  options: { targetId?: string; signal?: AbortSignal } = {},
+): Promise<PreviewBatch[]> {
+  const query = new URLSearchParams({ recordsPerPage: "200" });
+  if (options.targetId) query.set("target_id", options.targetId);
+
+  return apiRequest(`/workflows/${encodeURIComponent(workflowId)}/previews?${query}`, {
+    schema: previewListSchema,
+    signal: options.signal,
+  }).then((list) => list.data);
+}
+
+/**
+ * DELETE /workflows/:id/previews/:batchId — the whole batch. 409s with
+ * `PREVIEW_BATCH_RUNNING` while its job is queued or running.
+ */
+export function deletePreviewBatch(workflowId: string, batchId: string): Promise<void> {
+  return apiRequest(
+    `/workflows/${encodeURIComponent(workflowId)}/previews/${encodeURIComponent(batchId)}`,
+    { method: "DELETE" },
+  );
+}
+
+/**
+ * DELETE /workflows/:id/previews/:batchId/renders?pathname= — one finished render, named
+ * by its stored pathname. The backend deletes the batch with its last render.
+ */
+export function deletePreviewRender(workflowId: string, batchId: string, pathname: string): Promise<void> {
+  const query = new URLSearchParams({ pathname });
+  return apiRequest(
+    `/workflows/${encodeURIComponent(workflowId)}/previews/${encodeURIComponent(batchId)}/renders?${query}`,
+    { method: "DELETE" },
+  );
+}
+
+const promptSuggestionSchema = z.object({ prompt: z.string() });
+
+/**
+ * POST /workflows/:id/prompt-suggestions — one test prompt in the LoRA's family style,
+ * led by its trigger word (suggest-prompt.js). `idea` is a short label such as "Night";
+ * `description` is the creator's own plain-words description of the image.
+ */
+export function suggestPrompt(
+  workflowId: string,
+  input: {
+    idea?: string;
+    description?: string;
+    /** A reference photo whose pose, framing and setting the prompt copies. Base64, no data: prefix. */
+    reference_image?: { data: string; content_type: string };
+  } = {},
+): Promise<string> {
+  return apiRequest(`/workflows/${encodeURIComponent(workflowId)}/prompt-suggestions`, {
+    method: "POST",
+    body: input,
+    schema: promptSuggestionSchema,
+  }).then((response) => response.prompt);
+}

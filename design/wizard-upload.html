@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dataset · Upload · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<div class="wizard-bar">
+  <div class="wizard-bar-inner">
+    <div class="wf-context">
+      <h1 class="wf-name"><a href="workflows.html">Shoot 04 — clothing</a></h1>
+      <span class="badge info">Clothing</span>
+      <span class="badge">sh0t04</span>
+      <span class="trail">
+        <span class="saved-state"><span class="dot" aria-hidden="true"></span>Saved</span>
+        <button class="btn btn--danger btn--sm" type="button">Start over</button>
+      </span>
+    </div>
+
+    <nav class="stepper" aria-label="Wizard steps">
+      <a class="done" href="wizard-start.html"><span class="step-n">✓ 01</span><span class="step-t">Start</span></a>
+      <a href="wizard-source.html" aria-current="step"><span class="step-n">02</span><span class="step-t">Dataset</span></a>
+      <a href="wizard-targets.html"><span class="step-n">03</span><span class="step-t">Train</span></a>
+      <a href="wizard-preview.html"><span class="step-n">04</span><span class="step-t">Preview</span></a>
+      <a href="wizard-deliver.html"><span class="step-n">05</span><span class="step-t">Deliver</span></a>
+    </nav>
+    <p class="stepper-compact">Step 2 of 5 · Dataset — Upload</p>
+  </div>
+</div>
+
+<main id="main" class="page">
+
+  <div class="substep-layout">
+  <nav class="substepper" aria-label="Dataset steps">
+    <p class="sub-label">Dataset</p>
+    <div class="sub-steps">
+      <a class="done" href="wizard-source.html"><span class="v-dot" aria-hidden="true">✓</span>Source</a>
+      <a href="wizard-upload.html" aria-current="step"><span class="v-dot" aria-hidden="true">2</span>Upload</a>
+      <a href="wizard-captions.html"><span class="v-dot" aria-hidden="true">3</span>Captions</a>
+    </div>
+  </nav>
+
+  <div class="substep-content substep-content--narrow">
+
+  <div class="page-header">
+    <h2 class="page-title">Upload</h2>
+    <div class="page-actions">
+      <span class="caption num">42 images · 168 MB</span>
+    </div>
+  </div>
+
+  <div class="stack-4">
+
+      <section class="card stack">
+        <div class="dropzone">
+          <strong>Drop images here</strong>
+          <span class="caption">10–200 images · JPG or PNG · up to 20 MB each</span>
+          <button class="btn btn--primary" type="button">Browse files</button>
+        </div>
+      </section>
+
+      <section class="card stack">
+        <div class="section-head">
+          <h3 class="section-title">Uploaded</h3>
+          <span class="trail row">
+            <span class="caption num">42 · 168 MB</span>
+            <button class="btn btn--sm" type="button">Remove all</button>
+          </span>
+        </div>
+
+        <div class="tile-grid">
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Image 01, placeholder"><span>01</span></span>
+            <span class="item-meta caption mono">shoot04_0001.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--c" role="img" aria-label="Image 02, placeholder"><span>02</span></span>
+            <span class="item-meta caption mono">shoot04_0002.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb" role="img" aria-label="Image 03, placeholder"><span>03</span></span>
+            <span class="item-meta caption mono">shoot04_0003.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Image 04, placeholder"><span>04</span></span>
+            <span class="item-meta caption mono">shoot04_0004.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--c" role="img" aria-label="Image 05, placeholder"><span>05</span></span>
+            <span class="item-meta caption mono">shoot04_0005.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb" role="img" aria-label="Image 06, placeholder"><span>06</span></span>
+            <span class="item-meta caption mono">shoot04_0006.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Image 07, placeholder"><span>07</span></span>
+            <span class="item-meta caption mono">shoot04_0007.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--c" role="img" aria-label="Image 08, placeholder"><span>08</span></span>
+            <span class="item-meta caption mono">shoot04_0008.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb" role="img" aria-label="Image 09, placeholder"><span>09</span></span>
+            <span class="item-meta caption mono">shoot04_0009.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Image 10, placeholder"><span>10</span></span>
+            <span class="item-meta caption mono">shoot04_0010.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--c" role="img" aria-label="Image 11, placeholder"><span>11</span></span>
+            <span class="item-meta caption mono">shoot04_0011.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb" role="img" aria-label="Image 12, placeholder"><span>12</span></span>
+            <span class="item-meta caption mono">shoot04_0012.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Image 13, placeholder"><span>13</span></span>
+            <span class="item-meta caption mono">shoot04_0013.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--c" role="img" aria-label="Image 14, placeholder"><span>14</span></span>
+            <span class="item-meta caption mono">shoot04_0014.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb" role="img" aria-label="Image 15, placeholder"><span>15</span></span>
+            <span class="item-meta caption mono">shoot04_0015.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Image 16, placeholder"><span>16</span></span>
+            <span class="item-meta caption mono">shoot04_0016.jpg</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb skeleton" role="img" aria-label="Image 17 uploading"><span>17</span></span>
+            <span class="item-meta"><span class="badge info">Uploading</span></span>
+            <span class="progress" role="img" aria-label="45 percent"><i style="width:45%"></i></span>
+          </div>
+        </div>
+        <p class="caption" style="margin:0">Showing 17 of 42</p>
+      </section>
+
+  </div>
+
+  <div class="actionbar">
+    <span class="trail">
+      <a class="btn" href="wizard-source.html">Back</a>
+      <a class="btn" href="wizard-captions.html">Next</a>
+    </span>
+  </div>
+
+  </div>
+  </div>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dataset · Source · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<div class="wizard-bar">
+  <div class="wizard-bar-inner">
+    <div class="wf-context">
+      <h1 class="wf-name"><a href="workflows.html">Mei — character v1</a></h1>
+      <span class="badge info">Character</span>
+      <span class="badge">me1char</span>
+      <span class="trail">
+        <span class="saved-state"><span class="dot" aria-hidden="true"></span>Saved</span>
+        <button class="btn btn--danger btn--sm" type="button">Start over</button>
+      </span>
+    </div>
+
+    <nav class="stepper" aria-label="Wizard steps">
+      <a class="done" href="wizard-start.html"><span class="step-n">✓ 01</span><span class="step-t">Start</span></a>
+      <a href="wizard-source.html" aria-current="step"><span class="step-n">02</span><span class="step-t">Dataset</span></a>
+      <a href="wizard-targets.html"><span class="step-n">03</span><span class="step-t">Train</span></a>
+      <a href="wizard-preview.html"><span class="step-n">04</span><span class="step-t">Preview</span></a>
+      <a href="wizard-deliver.html"><span class="step-n">05</span><span class="step-t">Deliver</span></a>
+    </nav>
+    <p class="stepper-compact">Step 2 of 5 · Dataset — Source</p>
+  </div>
+</div>
+
+<main id="main" class="page">
+
+  <div class="substep-layout">
+  <nav class="substepper" aria-label="Dataset steps">
+    <p class="sub-label">Dataset</p>
+    <div class="sub-steps">
+      <a href="wizard-source.html" aria-current="step"><span class="v-dot" aria-hidden="true">1</span>Source</a>
+      <a href="wizard-references.html"><span class="v-dot" aria-hidden="true">2</span>References</a>
+      <a href="wizard-plan.html"><span class="v-dot" aria-hidden="true">3</span>Plan</a>
+      <a href="wizard-review.html"><span class="v-dot" aria-hidden="true">4</span>Review</a>
+    </div>
+  </nav>
+
+  <div class="substep-content substep-content--narrow">
+
+  <div class="page-header">
+    <h2 class="page-title">Source</h2>
+    <div class="page-actions">
+      <span class="caption">Sets the sub-steps that follow</span>
+    </div>
+  </div>
+
+  <div class="stack-4">
+
+    <section class="card stack">
+      <fieldset style="border:none; padding:0; margin:0">
+        <legend class="label" style="padding:0 0 var(--space-2)">Where the images come from</legend>
+        <div class="type-picker">
+          <label class="type-option" data-selected>
+            <span class="type-head"><input type="radio" name="wf-source" checked> Dataset expand</span>
+            <span class="caption">Up to 4 references → Gemini plans the coverage → Qwen edit renders the set</span>
+            <span class="caption">Runs References → Plan → Review</span>
+          </label>
+          <a class="type-option" href="wizard-upload.html" style="text-decoration:none; color:inherit">
+            <span class="type-head"><input type="radio" name="wf-source"> Upload full dataset</span>
+            <span class="caption">Bring your own 10–200 images and caption them with Gemini</span>
+            <span class="caption">Runs Upload → Captions</span>
+          </a>
+        </div>
+      </fieldset>
+    </section>
+
+    <div class="banner">
+      <p>Switching source after images exist keeps both sets — nothing is deleted until you remove it yourself.</p>
+    </div>
+
+  </div>
+
+  <div class="actionbar">
+    <span class="trail">
+      <a class="btn" href="wizard-start.html">Back</a>
+      <a class="btn" href="wizard-references.html">Next</a>
+    </span>
+  </div>
+
+  </div>
+  </div>
+
+</main>
+</body>
+</html>

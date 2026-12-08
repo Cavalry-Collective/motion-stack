@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LoRA Studio</title>
+    <meta name="description" content="Reference photo to LoRA training pipeline." />
+    <!-- Render-blocking on purpose: src/main.tsx is a module and therefore deferred, so
+         without this the page paints light before the stored scheme is applied and every
+         dark-scheme load starts with a white flash (specs/006 story 2). -->
+    <script src="/theme-init.js"></script>
+    <!-- The fonts are self-hosted (src/styles/globals.css @font-face). Preloading the
+         sign-in screen's weights fetches them alongside the bundle, so the first screen
+         draws in the brand fonts instead of swapping from the fallback. -->
+    <link rel="preload" href="/fonts/space-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

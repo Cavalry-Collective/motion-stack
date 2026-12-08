@@ -1,0 +1,11 @@
+# Everything needed to lint and test the workers on a laptop or in CI — no CUDA, no
+# model downloads. GPU dependencies live in each worker's own requirements.txt and are
+# installed only inside its image.
+pytest==9.1.1
+ruff==0.16.0
+requests==2.34.2
+PyYAML==6.0.3
+# Already in every worker image via diffusers. Listed here too because the one path that
+# rescues a mis-sized Qwen result is pure PIL, and it shipped broken precisely because
+# nothing on a laptop could execute it.
+pillow==12.3.0

@@ -1,0 +1,30 @@
+name: worker-limits
+
+# Reads each RunPod pool's worker limit once a day and fails when one is below what the
+# pool is meant to have. GitHub emails the owner about a failed scheduled run, which is
+# the alert (specs/011-reliable-generation R6). Read-only: it never changes a limit.
+
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Self-test the check
+        run: python3 apps/lora-studio/workers/scripts/check_worker_limits.py --self-test
+      - name: Check every pool's worker limit
+        env:
+          RUNPOD_API_KEY: ${{ secrets.RUNPOD_API_KEY }}
+          # Endpoint ids are not secret, so a repository variable is enough; a secret of the
+          # same name also works.
+          RUNPOD_ENDPOINT_QWEN_EDIT: ${{ vars.RUNPOD_ENDPOINT_QWEN_EDIT || secrets.RUNPOD_ENDPOINT_QWEN_EDIT }}
+          RUNPOD_ENDPOINT_LORA_TRAIN: ${{ vars.RUNPOD_ENDPOINT_LORA_TRAIN || secrets.RUNPOD_ENDPOINT_LORA_TRAIN }}
+          RUNPOD_ENDPOINT_PREVIEW: ${{ vars.RUNPOD_ENDPOINT_PREVIEW || secrets.RUNPOD_ENDPOINT_PREVIEW }}
+        run: python3 apps/lora-studio/workers/scripts/check_worker_limits.py

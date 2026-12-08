@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Train · Targets · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<div class="wizard-bar">
+  <div class="wizard-bar-inner">
+    <div class="wf-context">
+      <h1 class="wf-name"><a href="workflows.html">Mei — character v1</a></h1>
+      <span class="badge info">Character</span>
+      <span class="badge">me1char</span>
+      <span class="trail">
+        <span class="saved-state"><span class="dot" aria-hidden="true"></span>Saved</span>
+        <button class="btn btn--danger btn--sm" type="button">Start over</button>
+      </span>
+    </div>
+
+    <nav class="stepper" aria-label="Wizard steps">
+      <a class="done" href="wizard-start.html"><span class="step-n">✓ 01</span><span class="step-t">Start</span></a>
+      <a class="done" href="wizard-source.html"><span class="step-n">✓ 02</span><span class="step-t">Dataset</span></a>
+      <a href="wizard-targets.html" aria-current="step"><span class="step-n">03</span><span class="step-t">Train</span></a>
+      <a href="wizard-preview.html"><span class="step-n">04</span><span class="step-t">Preview</span></a>
+      <a href="wizard-deliver.html"><span class="step-n">05</span><span class="step-t">Deliver</span></a>
+    </nav>
+    <p class="stepper-compact">Step 3 of 5 · Train — Targets</p>
+  </div>
+</div>
+
+<main id="main" class="page">
+
+  <div class="substep-layout">
+  <nav class="substepper" aria-label="Train steps">
+    <p class="sub-label">Train</p>
+    <div class="sub-steps">
+      <a href="wizard-targets.html" aria-current="step"><span class="v-dot" aria-hidden="true">1</span>Targets</a>
+      <a href="wizard-train.html"><span class="v-dot" aria-hidden="true">2</span>Runs</a>
+    </div>
+  </nav>
+
+  <div class="substep-content substep-content--narrow">
+
+  <div class="page-header">
+    <h2 class="page-title">Targets</h2>
+    <div class="page-actions">
+      <span class="caption num">2 targets · ~70 min · $1.22</span>
+    </div>
+  </div>
+
+  <div class="stack-4">
+
+    <section class="card stack">
+      <div class="inset row-between">
+        <span><strong class="num">30</strong> <span class="caption">images</span></span>
+        <span><strong class="num">1024 × 1024</strong></span>
+        <span class="mono">mei_character_v1_dataset.zip</span>
+        <span class="caption">41 MB</span>
+      </div>
+
+    </section>
+
+    <!-- One LoRA per target. The same dataset trains all of them. -->
+    <section class="card stack">
+      <div class="section-head">
+        <h3 class="section-title">Train for</h3>
+        <span class="trail row">
+          <select class="select select--sm" style="width:auto" aria-label="Target to add">
+            <option selected>Add a target…</option>
+            <option>Example SDXL checkpoint A</option>
+            <option>Example SDXL checkpoint B</option>
+            <option>FLUX.1 dev</option>
+            <option>Qwen-Image 2509</option>
+          </select>
+          <button class="btn btn--sm" type="button">Add</button>
+        </span>
+      </div>
+      <p class="help" style="margin:0">One LoRA per target · a LoRA only loads on its own architecture.</p>
+
+      <div class="lora-row">
+        <div class="lora-head">
+          <span class="lora-name">SDXL 1.0 base</span>
+          <span class="trail row">
+            <span class="badge">SDXL</span>
+            <button class="btn btn--ghost btn--sm" type="button" aria-label="Remove target">✕</button>
+          </span>
+        </div>
+        <div class="field">
+          <label class="label" for="t1">Checkpoint</label>
+          <select class="select select--sm" id="t1">
+            <option selected>SDXL 1.0 base — sdxl_base_1.0.safetensors</option>
+            <option>Example SDXL checkpoint A — example_sdxl_a.safetensors</option>
+            <option>Example SDXL checkpoint B — example_sdxl_b.safetensors</option>
+            <option>Example SDXL checkpoint C — example_sdxl_c.safetensors</option>
+            <option>FLUX.1 dev — flux1-dev.safetensors</option>
+            <option>FLUX.1 Krea dev — flux1-krea-dev.safetensors</option>
+            <option>Qwen-Image 2509</option>
+          </select>
+        </div>
+        <span class="caption">Output <span class="mono">mei_character_v1_sdxl.safetensors</span> · ~22 min · $0.28</span>
+        <details class="disclosure">
+          <summary>Advanced</summary>
+          <div class="disclosure-body">
+            <div class="grid-2">
+              <div class="field"><label class="label" for="a-epochs">Epochs</label><input class="input input--sm" id="a-epochs" type="number" value="10"></div>
+              <div class="field"><label class="label" for="a-repeats">Repeats</label><input class="input input--sm" id="a-repeats" type="number" value="8"></div>
+              <div class="field"><label class="label" for="a-steps">Total steps</label><input class="input input--sm" id="a-steps" type="number" value="2400" readonly></div>
+              <div class="field"><label class="label" for="a-lr">Learning rate</label><input class="input input--sm input--mono" id="a-lr" type="text" value="1e-4"></div>
+            </div>
+            <div class="grid-2">
+              <div class="field"><label class="label" for="a-dim">Network dim</label><input class="input input--sm" id="a-dim" type="number" value="32"></div>
+              <div class="field"><label class="label" for="a-alpha">Alpha</label><input class="input input--sm" id="a-alpha" type="number" value="16"></div>
+              <div class="field"><label class="label" for="a-res">Resolution</label><input class="input input--sm" id="a-res" type="number" value="1024"></div>
+              <div class="field"><label class="label" for="a-batch">Batch size</label><input class="input input--sm" id="a-batch" type="number" value="2"></div>
+            </div>
+            <div class="grid-2">
+              <div class="field"><label class="label" for="a-sched">LR scheduler</label><select class="select select--sm" id="a-sched"><option selected>cosine</option><option>constant</option></select></div>
+              <div class="field"><label class="label" for="a-optim">Optimizer</label><select class="select select--sm" id="a-optim"><option selected>AdamW8bit</option><option>Prodigy</option></select></div>
+              <div class="field"><label class="label" for="a-prec">Precision</label><select class="select select--sm" id="a-prec"><option selected>bf16</option><option>fp16</option></select></div>
+              <div class="field"><label class="label" for="a-save">Save every</label><input class="input input--sm" id="a-save" type="number" value="2"></div>
+            </div>
+            <div class="field">
+              <label class="label" for="a-sample">Sample prompt</label>
+              <textarea class="textarea" id="a-sample" rows="2">me1char, RAW photo, portrait, three-quarter view, soft smile</textarea>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="lora-row">
+        <div class="lora-head">
+          <span class="lora-name">FLUX.1 Krea dev</span>
+          <span class="trail row">
+            <span class="badge">Flux</span>
+            <button class="btn btn--ghost btn--sm" type="button" aria-label="Remove target">✕</button>
+          </span>
+        </div>
+        <div class="field">
+          <label class="label" for="t2">Checkpoint</label>
+          <select class="select select--sm" id="t2">
+            <option>SDXL 1.0 base — sdxl_base_1.0.safetensors</option>
+            <option>Example SDXL checkpoint A — example_sdxl_a.safetensors</option>
+            <option>Example SDXL checkpoint B — example_sdxl_b.safetensors</option>
+            <option>FLUX.1 dev — flux1-dev.safetensors</option>
+            <option selected>FLUX.1 Krea dev — flux1-krea-dev.safetensors</option>
+            <option>Qwen-Image 2509</option>
+          </select>
+        </div>
+        <span class="caption">Output <span class="mono">mei_character_v1_flux-krea.safetensors</span> · ~48 min · $0.94</span>
+        <details class="disclosure">
+          <summary>Advanced</summary>
+          <div class="disclosure-body">
+            <div class="grid-2">
+              <div class="field"><label class="label" for="b-epochs">Epochs</label><input class="input input--sm" id="b-epochs" type="number" value="8"></div>
+              <div class="field"><label class="label" for="b-repeats">Repeats</label><input class="input input--sm" id="b-repeats" type="number" value="6"></div>
+              <div class="field"><label class="label" for="b-steps">Total steps</label><input class="input input--sm" id="b-steps" type="number" value="1440" readonly></div>
+              <div class="field"><label class="label" for="b-lr">Learning rate</label><input class="input input--sm input--mono" id="b-lr" type="text" value="5e-5"></div>
+            </div>
+            <div class="grid-2">
+              <div class="field"><label class="label" for="b-dim">Network dim</label><input class="input input--sm" id="b-dim" type="number" value="16"></div>
+              <div class="field"><label class="label" for="b-alpha">Alpha</label><input class="input input--sm" id="b-alpha" type="number" value="16"></div>
+              <div class="field"><label class="label" for="b-res">Resolution</label><input class="input input--sm" id="b-res" type="number" value="1024"></div>
+              <div class="field"><label class="label" for="b-batch">Batch size</label><input class="input input--sm" id="b-batch" type="number" value="1"></div>
+            </div>
+            <div class="grid-2">
+              <div class="field"><label class="label" for="b-sched">LR scheduler</label><select class="select select--sm" id="b-sched"><option selected>constant</option><option>cosine</option></select></div>
+              <div class="field"><label class="label" for="b-optim">Optimizer</label><select class="select select--sm" id="b-optim"><option selected>AdamW8bit</option><option>Prodigy</option></select></div>
+              <div class="field"><label class="label" for="b-prec">Precision</label><select class="select select--sm" id="b-prec"><option selected>bf16</option><option>fp8</option></select></div>
+              <div class="field"><label class="label" for="b-save">Save every</label><input class="input input--sm" id="b-save" type="number" value="2"></div>
+            </div>
+            <div class="field">
+              <label class="label" for="b-sample">Sample prompt</label>
+              <textarea class="textarea" id="b-sample" rows="2">me1char, photo of a woman, three-quarter view, soft smile, studio backdrop</textarea>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="row-between">
+        <span class="caption">2 targets · ~70 min · $1.22</span>
+        <span class="trail"><a class="btn btn--primary" href="wizard-train.html">Queue 2 trainings</a></span>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="actionbar">
+    <span class="trail">
+      <a class="btn" href="wizard-review.html">Back</a>
+      <a class="btn" href="wizard-train.html">Next</a>
+    </span>
+  </div>
+
+  </div>
+  </div>
+
+</main>
+</body>
+</html>

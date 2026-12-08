@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dataset · Captions · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<div class="wizard-bar">
+  <div class="wizard-bar-inner">
+    <div class="wf-context">
+      <h1 class="wf-name"><a href="workflows.html">Shoot 04 — clothing</a></h1>
+      <span class="badge info">Clothing</span>
+      <span class="badge">sh0t04</span>
+      <span class="trail">
+        <span class="saved-state"><span class="dot" aria-hidden="true"></span>Saved</span>
+        <button class="btn btn--danger btn--sm" type="button">Start over</button>
+      </span>
+    </div>
+
+    <nav class="stepper" aria-label="Wizard steps">
+      <a class="done" href="wizard-start.html"><span class="step-n">✓ 01</span><span class="step-t">Start</span></a>
+      <a href="wizard-source.html" aria-current="step"><span class="step-n">02</span><span class="step-t">Dataset</span></a>
+      <a href="wizard-targets.html"><span class="step-n">03</span><span class="step-t">Train</span></a>
+      <a href="wizard-preview.html"><span class="step-n">04</span><span class="step-t">Preview</span></a>
+      <a href="wizard-deliver.html"><span class="step-n">05</span><span class="step-t">Deliver</span></a>
+    </nav>
+    <p class="stepper-compact">Step 2 of 5 · Dataset — Captions</p>
+  </div>
+</div>
+
+<main id="main" class="page">
+
+  <div class="substep-layout">
+  <nav class="substepper" aria-label="Dataset steps">
+    <p class="sub-label">Dataset</p>
+    <div class="sub-steps">
+      <a class="done" href="wizard-source.html"><span class="v-dot" aria-hidden="true">✓</span>Source</a>
+      <a class="done" href="wizard-upload.html"><span class="v-dot" aria-hidden="true">✓</span>Upload</a>
+      <a href="wizard-captions.html" aria-current="step"><span class="v-dot" aria-hidden="true">3</span>Captions</a>
+    </div>
+  </nav>
+
+  <div class="substep-content">
+
+  <div class="page-header">
+    <h2 class="page-title">Captions</h2>
+    <div class="page-actions">
+      <span class="caption num">39 captioned · 2 captioning · 1 missing</span>
+    </div>
+  </div>
+
+  <div class="split split--drawer">
+    <div class="stack-4">
+
+      <section class="card stack">
+        <div class="section-head">
+          <h3 class="section-title">Caption with Gemini</h3>
+          <span class="trail caption num">42 images</span>
+        </div>
+
+        <div class="row-between">
+          <span class="row">
+            <select class="select select--sm" style="width:auto" aria-label="Caption style">
+              <option selected>Natural language</option>
+              <option>Danbooru tags</option>
+              <option>Trigger word only</option>
+            </select>
+            <select class="select select--sm" style="width:auto" aria-label="Scope">
+              <option selected>All 42 images</option>
+              <option>Missing captions (1)</option>
+            </select>
+          </span>
+          <span class="trail"><button class="btn btn--primary btn--sm" type="button">Caption all</button></span>
+        </div>
+
+        <details class="disclosure">
+          <summary>Advanced</summary>
+          <div class="disclosure-body">
+            <div class="field">
+              <label class="label" for="cap-model">Caption model</label>
+              <select class="select select--sm" id="cap-model">
+                <option selected>gemini-2.5-pro</option>
+                <option>gemini-2.5-flash</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="cap-prompt">Caption instruction</label>
+              <textarea class="textarea" id="cap-prompt" rows="3">Describe the garment, the camera angle and the lighting. Do not name the person. Start with the trigger word.</textarea>
+            </div>
+            <label class="check-row"><input type="checkbox" checked> <span>Keep the trigger word first</span></label>
+            <label class="check-row"><input type="checkbox"> <span>Overwrite captions I have edited</span></label>
+          </div>
+        </details>
+      </section>
+
+      <section class="stack">
+        <div class="section-head">
+          <span class="row">
+            <span class="chip" aria-pressed="true">All 42</span>
+            <span class="chip">Missing 1</span>
+          </span>
+          <span class="trail caption">39 captioned · 2 captioning · 1 missing</span>
+        </div>
+
+        <div class="tile-grid">
+          <a class="item-tile item-tile--selected" href="#item-drawer" aria-current="true">
+            <span class="thumb" role="img" aria-label="Image 01, placeholder"><span>01</span></span>
+            <span class="item-meta caption">sh0t04, a woman in a silk…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="Image 02, placeholder"><span>02</span></span>
+            <span class="item-meta caption">sh0t04, three-quarter view…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="Image 03, placeholder"><span>03</span></span>
+            <span class="item-meta caption">sh0t04, close detail of the…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="Image 04, placeholder"><span>04</span></span>
+            <span class="item-meta caption">sh0t04, full length, standing…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="Image 05, placeholder"><span>05</span></span>
+            <span class="item-meta caption">sh0t04, back view, draped…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="Image 06, placeholder"><span>06</span></span>
+            <span class="item-meta caption">sh0t04, seated, fabric folds…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="Image 07, placeholder"><span>07</span></span>
+            <span class="item-meta caption">sh0t04, low angle, hem…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="Image 08, placeholder"><span>08</span></span>
+            <span class="item-meta caption">sh0t04, sleeve detail…</span>
+          </a>
+
+          <div class="item-tile">
+            <span class="thumb skeleton" role="img" aria-label="Image 09 captioning"><span>09</span></span>
+            <span class="item-meta"><span class="badge info">Captioning</span></span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb skeleton" role="img" aria-label="Image 10 captioning"><span>10</span></span>
+            <span class="item-meta"><span class="badge info">Captioning</span></span>
+          </div>
+
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="Image 11, no caption"><span>11</span></span>
+            <span class="item-meta"><span class="badge warn">No caption</span></span>
+          </a>
+
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="Image 12, placeholder"><span>12</span></span>
+            <span class="item-meta caption">sh0t04, overhead, collar…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="Image 13, placeholder"><span>13</span></span>
+            <span class="item-meta caption">sh0t04, walking, motion…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="Image 14, placeholder"><span>14</span></span>
+            <span class="item-meta caption">sh0t04, studio grey, full…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="Image 15, placeholder"><span>15</span></span>
+            <span class="item-meta caption">sh0t04, side profile, belt…</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="Image 16, placeholder"><span>16</span></span>
+            <span class="item-meta caption">sh0t04, seated on stool…</span>
+          </a>
+        </div>
+      </section>
+
+    </div>
+
+    <aside class="panel panel--drawer" id="item-drawer" aria-labelledby="drawer-title">
+      <div class="panel-head">
+        <h2 id="drawer-title">Image 01</h2>
+        <span class="trail"><button class="btn btn--ghost btn--sm" type="button" aria-label="Close">✕</button></span>
+      </div>
+
+      <span class="thumb" style="height:15rem" role="img" aria-label="Image 01, placeholder"><span>01</span></span>
+      <p class="caption" style="margin:0"><span class="mono">shoot04_0001.jpg</span> · 2048 × 2732 · 4.1 MB</p>
+
+      <div class="field">
+        <label class="label" for="cap">Caption</label>
+        <textarea class="textarea" id="cap" rows="4">sh0t04, a woman in a silk wrap dress, three-quarter view, soft studio light, plain grey backdrop, full length</textarea>
+      </div>
+
+      <div class="row">
+        <button class="btn btn--sm" type="button">Regenerate</button>
+        <button class="btn btn--sm" type="button">Clear</button>
+        <button class="btn btn--sm btn--danger" type="button">Remove</button>
+      </div>
+
+      <div class="field">
+        <span class="label">Tags</span>
+        <div class="row">
+          <span class="chip">silk <span class="x" aria-hidden="true">✕</span></span>
+          <span class="chip">wrap dress <span class="x" aria-hidden="true">✕</span></span>
+          <span class="chip">three-quarter <span class="x" aria-hidden="true">✕</span></span>
+          <span class="chip">studio <span class="x" aria-hidden="true">✕</span></span>
+        </div>
+        <input class="input input--sm" type="text" placeholder="Add a tag" aria-label="Add a tag">
+      </div>
+    </aside>
+  </div>
+
+  <div class="actionbar">
+    <span class="trail">
+      <a class="btn" href="wizard-upload.html">Back</a>
+      <a class="btn" href="wizard-targets.html">Next</a>
+    </span>
+  </div>
+
+  </div>
+  </div>
+
+</main>
+</body>
+</html>

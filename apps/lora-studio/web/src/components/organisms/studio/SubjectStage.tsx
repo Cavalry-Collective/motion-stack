@@ -1,0 +1,906 @@
+import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
+
+import { Badge } from "@/components/atoms/Badge";
+import { Button } from "@/components/atoms/Button";
+import { Card } from "@/components/atoms/Card";
+import { ErrorText } from "@/components/atoms/ErrorText";
+import { Input } from "@/components/atoms/Input";
+import { Label } from "@/components/atoms/Label";
+import { ProgressBar } from "@/components/atoms/ProgressBar";
+import { ActionError } from "@/components/molecules/ActionError";
+import { useConfirm } from "@/components/molecules/ConfirmDialog";
+import { Dropzone } from "@/components/molecules/Dropzone";
+import { ErrorState } from "@/components/molecules/ErrorState";
+import { Field } from "@/components/molecules/Field";
+import { OptionCard, OptionGrid } from "@/components/molecules/OptionCard";
+import { SectionHead } from "@/components/molecules/SectionHead";
+import { SegmentedControl } from "@/components/molecules/SegmentedControl";
+import { SkeletonTiles } from "@/components/molecules/SkeletonGroup";
+import { Tile, TileGrid, tileTone } from "@/components/molecules/Tile";
+import { PageHeader } from "@/components/templates/Page";
+import { t, tCount } from "@/i18n";
+import type { MessageKey } from "@/i18n";
+import { errorCorrelationId, errorMessage } from "@/lib/error-message";
+import { useNavigationState, useRouter } from "@/lib/navigation";
+import { routes } from "@/lib/routes";
+import { workflowFamilyLabel, workflowTypeLabel } from "@/lib/workflow-labels";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MEGABYTES, deleteItem, runCaptions, uploadItems } from "@/services/dataset";
+import {
+  MAX_REFERENCES,
+  WORKFLOW_FAMILIES,
+  WORKFLOW_TYPES,
+  addReference,
+  createWorkflow,
+  removeReference,
+  updateWorkflow,
+} from "@/services/workflows";
+import type {
+  Reference,
+  SourceMode,
+  UpdateWorkflowInput,
+  Workflow,
+  WorkflowDetail,
+  WorkflowFamily,
+  WorkflowType,
+} from "@/services/workflows";
+
+import type { SaveState } from "../wizard/WizardShell";
+import { useDatasetItems } from "../wizard/use-dataset-items";
+import { StageMainAction } from "./StageMainAction";
+import type { StudioHandoff } from "./StudioShell";
+import {
+  MAX_UPLOADED_IMAGES,
+  continueBlocker,
+  isTriggerFollowing,
+  isTriggerWordValid,
+  nextStepFor,
+  sortReferenceFiles,
+  subjectLocks,
+  triggerFor,
+} from "./subject-model";
+import type { ContinueBlocker } from "./subject-model";
+import { useImageUploads } from "./use-image-uploads";
+
+const TYPE_CAPTION_KEY: Record<WorkflowType, MessageKey> = {
+  character: "type.character_caption",
+  clothing: "type.clothing_caption",
+  expression: "type.expression_caption",
+  pose: "type.pose_caption",
+  camera_angle: "type.camera_angle_caption",
+  object: "type.object_caption",
+  location: "type.location_caption",
+};
+
+const REFERENCE_TYPES = "image/png,image/jpeg";
+const UPLOAD_TYPES = "image/png,image/jpeg,image/webp";
+
+/** Field names double as focus keys across the new-LoRA hand-off. */
+const NAME_FIELD = "lora-name";
+const TRIGGER_FIELD = "lora-trigger";
+
+export type SubjectStageProps = {
+  /** Null on the new-LoRA screen, before the first save creates it. */
+  workflow: WorkflowDetail | null;
+  refresh: () => Promise<void>;
+  applyWorkflow: (updated: Workflow) => void;
+  setSaveState: (state: SaveState) => void;
+};
+
+/**
+ * Where a failure is shown: next to the control that caused it, so the message is not
+ * a banner at the foot of the page. `name` sits under the name and trigger fields,
+ * `details` at the end of the first card, `images` under the photos, `continue` under
+ * the primary action.
+ */
+type ErrorPlace = "name" | "details" | "images" | "continue";
+
+type StageError = {
+  cause: unknown;
+  fallback: MessageKey;
+  place: ErrorPlace;
+  /** The action Try again re-runs; the stage maps it to its current handler. */
+  retry?: "create" | "continue";
+};
+
+/**
+ * The Subject stage (specs/010-redesign US1, design/studio-redesign.html → Subject):
+ * everything the dataset is built from, on one screen with one primary action. Each
+ * field saves as it changes. On the new-LoRA screen the first save — leaving the name
+ * field with a name in it, or adding a photo — creates the LoRA and moves the address
+ * to it.
+ */
+// Character is the type the planner, captions and training have been tuned and tested on;
+// the others work but have had far less use, so the picker says so.
+const PROVEN_TYPES: ReadonlySet<WorkflowType> = new Set(["character"]);
+
+export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }: SubjectStageProps) {
+  const router = useRouter();
+  const handoff = useNavigationState<StudioHandoff>();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const imagesRef = useRef<HTMLDivElement>(null);
+  // Set when the creator presses Browse files straight from the name field. The name's
+  // blur would otherwise create the LoRA and move the address while the file picker is
+  // open, and the chosen files would land on a screen that is gone; the pick creates it.
+  const pickingFile = useRef(false);
+  const ids = useId();
+  const blockerId = `${ids}-blocker`;
+  const typeLockId = `${ids}-type-lock`;
+  const familyLockId = `${ids}-family-lock`;
+  const sourceLockId = `${ids}-source-lock`;
+
+  const [name, setName] = useState(workflow?.name ?? "");
+  const [nameFrom, setNameFrom] = useState(workflow?.name ?? "");
+  // A rename made elsewhere (the studio header, another tab) replaces the field's text.
+  if (workflow && workflow.name !== nameFrom) {
+    setNameFrom(workflow.name);
+    setName(workflow.name);
+  }
+  const [typedTrigger, setTypedTrigger] = useState(workflow?.triggerWord ?? "");
+  const [triggerTouched, setTriggerTouched] = useState(
+    workflow ? !isTriggerFollowing(workflow.name, workflow.triggerWord) : false,
+  );
+  const [triggerInvalid, setTriggerInvalid] = useState(false);
+  const [type, setType] = useState<WorkflowType>(workflow?.type ?? "character");
+  const [family, setFamily] = useState<WorkflowFamily>(workflow?.family ?? "sdxl");
+  const [sourceMode, setSourceMode] = useState<SourceMode>(workflow?.sourceMode ?? "dataset_expand");
+  const [creating, setCreating] = useState(false);
+  const [continuing, setContinuing] = useState(false);
+  // Set by the photo components while a batch is out. Continue pressed meanwhile waits
+  // for it instead of reporting the photos it is still sending as missing.
+  const [uploading, setUploading] = useState(false);
+  const [waitingForUpload, setWaitingForUpload] = useState(false);
+  const [error, setError] = useState<StageError | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+
+  const trigger = triggerFor(name.trim(), typedTrigger, triggerTouched);
+  // Only a one-token trigger word is ever sent; the field says why another is not.
+  const savableTrigger = isTriggerWordValid(trigger.trim()) ? trigger.trim() : "";
+  const locks = workflow
+    ? subjectLocks(workflow)
+    : { type: false, family: false, source: false, images: false };
+
+  // What the screen shows right now, for the edits made while a create is in flight.
+  const latest = useRef({ name, trigger: savableTrigger, type, family, sourceMode });
+  useEffect(() => {
+    latest.current = { name, trigger: savableTrigger, type, family, sourceMode };
+  });
+
+  const focusKey = handoff?.focus ?? null;
+  useEffect(() => {
+    if (focusKey) rootRef.current?.querySelector<HTMLElement>(`[name="${focusKey}"]`)?.focus();
+  }, [focusKey]);
+
+  async function save(patch: UpdateWorkflowInput, place: ErrorPlace, fallback: MessageKey = "start.save_error"): Promise<boolean> {
+    if (!workflow) return true;
+    setSaveState("saving");
+    setError(null);
+    try {
+      applyWorkflow(await updateWorkflow(workflow.id, patch));
+      setSaveState("saved");
+      return true;
+    } catch (cause) {
+      // The message sits beside the control, so the header does not repeat it.
+      setSaveState("idle");
+      setError({ cause, fallback, place });
+      return false;
+    }
+  }
+
+  /**
+   * Creates the LoRA, saves what changed while the create was out, runs `beforeMove`
+   * (the photos that prompted the create) and moves the address to the new LoRA.
+   */
+  async function create(trimmedName: string, beforeMove?: (workflowId: string) => Promise<Reference[]>) {
+    setCreating(true);
+    setSaveState("saving");
+    setError(null);
+    const sent = { name: trimmedName, trigger: savableTrigger, type, family };
+    let created: Workflow;
+    try {
+      created = await createWorkflow({
+        name: sent.name,
+        type: sent.type,
+        family: sent.family,
+        trigger_word: sent.trigger || null,
+        description: null,
+      });
+    } catch (cause) {
+      setCreating(false);
+      setSaveState("idle");
+      setError({ cause, fallback: "subject.create_error", place: "name", retry: "create" });
+      return;
+    }
+
+    // Anything changed while the create was out is saved before the address moves,
+    // because the screen at the new address starts from what the server holds.
+    const now = latest.current;
+    const patch: UpdateWorkflowInput = { source_mode: now.sourceMode };
+    if (now.type !== sent.type) patch.type = now.type;
+    if (now.family !== sent.family) patch.family = now.family;
+    if (now.name.trim() && now.name.trim() !== sent.name) patch.name = now.name.trim();
+    if (now.trigger && now.trigger !== sent.trigger) patch.trigger_word = now.trigger;
+    let saved = created;
+    try {
+      saved = await updateWorkflow(created.id, patch);
+      setSaveState("saved");
+    } catch {
+      // The LoRA exists either way; the indicator says the last edit did not land.
+      setSaveState("error");
+    }
+    const references = beforeMove ? await beforeMove(created.id) : [];
+
+    const active = document.activeElement;
+    const focus =
+      active instanceof HTMLElement && rootRef.current?.contains(active) ? active.getAttribute("name") : null;
+    const state: StudioHandoff = {
+      workflow: {
+        ...saved,
+        references,
+        plan: null,
+        itemSummary: { total: 0, captioned: 0, byStatus: {} },
+        trained: false,
+        publishedOn: [],
+      },
+      focus,
+    };
+    router.replace(routes.studioStage(created.id, "subject"), { state });
+  }
+
+  function handleNameBlur() {
+    const trimmed = name.trim();
+    if (!workflow) {
+      const picking = pickingFile.current;
+      pickingFile.current = false;
+      if (trimmed && !creating && !picking) void create(trimmed);
+      return;
+    }
+    if (!trimmed) {
+      setName(workflow.name);
+      return;
+    }
+    if (trimmed === workflow.name) return;
+    const patch: UpdateWorkflowInput = { name: trimmed };
+    // A following trigger word moves with the name; one the creator typed stays.
+    if (!triggerTouched && savableTrigger) patch.trigger_word = savableTrigger;
+    void save(patch, "name");
+  }
+
+  function handleTriggerBlur() {
+    const typed = typedTrigger.trim();
+    // Clearing the field hands the trigger word back to the name.
+    if (!typed) setTriggerTouched(false);
+    if (typed && !isTriggerWordValid(typed)) {
+      setTriggerInvalid(true);
+      return;
+    }
+    setTriggerInvalid(false);
+    const word = triggerFor(name.trim(), typed, typed.length > 0);
+    if (workflow && word && word !== workflow.triggerWord) void save({ trigger_word: word }, "name");
+  }
+
+  async function choose<T>(next: T, current: T, apply: (value: T) => void, patch: UpdateWorkflowInput, place: ErrorPlace) {
+    apply(next);
+    if (!(await save(patch, place))) apply(current);
+  }
+
+  const referenceCount = workflow?.references.length ?? 0;
+  const uploadedCount = workflow?.itemSummary.total ?? 0;
+  // While photos are on their way, the count they will change is not yet known.
+  const blocker = uploading
+    ? null
+    : continueBlocker({ name, trigger: trigger.trim(), sourceMode, referenceCount, uploadedCount });
+
+  /** Takes the creator to what Continue is missing, and says it aloud. */
+  function showBlocker(missing: ContinueBlocker) {
+    setAnnouncement(missing.message);
+    const root = rootRef.current;
+    const target =
+      missing.field === "images"
+        ? (root?.querySelector<HTMLElement>('input[type="file"]:not(:disabled)') ?? imagesRef.current)
+        : root?.querySelector<HTMLElement>(`[name="${missing.field === "name" ? NAME_FIELD : TRIGGER_FIELD}"]`);
+    target?.scrollIntoView?.({ block: "center" });
+    target?.focus({ preventScroll: true });
+  }
+
+  async function handleContinue() {
+    setSaveState("idle");
+    if (uploading) {
+      setWaitingForUpload(true);
+      return;
+    }
+    if (blocker) {
+      showBlocker(blocker);
+      return;
+    }
+    if (!workflow) return;
+    const step = nextStepFor(sourceMode);
+    const continuedBefore = locks.images;
+    setContinuing(true);
+    setError(null);
+    try {
+      const patch: UpdateWorkflowInput = { current_step: step };
+      if (savableTrigger && savableTrigger !== workflow.triggerWord) patch.trigger_word = savableTrigger;
+      if (family !== workflow.family) patch.family = family;
+      applyWorkflow(await updateWorkflow(workflow.id, patch));
+      // Captions carry the trigger word, so they start only once it is saved (FR-014).
+      if (sourceMode === "upload_dataset" && !continuedBefore) {
+        await runCaptions(workflow.id, { style: "natural_language", scope: "missing", overwrite_edited: false });
+      }
+      router.push(routes.studioStage(workflow.id, "dataset"), { viewTransition: true });
+    } catch (cause) {
+      setContinuing(false);
+      setError({ cause, fallback: "subject.continue_error", place: "continue", retry: "continue" });
+    }
+  }
+
+  // The handler from the latest render, which sees the refreshed LoRA.
+  const continueNow = useRef(handleContinue);
+  useEffect(() => {
+    continueNow.current = handleContinue;
+  });
+
+  // The LoRA as it was when the batch went out. `refresh` only asks the shell to
+  // reload, so the photos that landed show up in a later `workflow` than this one.
+  const workflowBeforeUpload = useRef(workflow);
+  function trackUpload(active: boolean) {
+    if (active) workflowBeforeUpload.current = workflow;
+    setUploading(active);
+  }
+
+  // Runs the Continue pressed during an upload once the batch has landed and the
+  // reloaded LoRA has arrived, so the check sees the photos that were on their way. A
+  // failed upload stops here: its message is already under the photos.
+  useEffect(() => {
+    if (!waitingForUpload || uploading) return;
+    const failed = error?.place === "images";
+    if (!failed && workflow === workflowBeforeUpload.current) return;
+    setWaitingForUpload(false);
+    if (!failed) void continueNow.current();
+  }, [waitingForUpload, uploading, error?.place, workflow]);
+
+  function createWithReferences(sendReferences: (workflowId: string) => Promise<Reference[]>) {
+    const trimmed = name.trim();
+    return trimmed && !creating ? create(trimmed, sendReferences) : Promise.resolve();
+  }
+
+  const retryActions = {
+    create: () => void create(name.trim()),
+    continue: () => void handleContinue(),
+  };
+  function errorAt(place: ErrorPlace, align: "start" | "end" = "start") {
+    if (error?.place !== place) return null;
+    return (
+      <ActionError
+        error={error.cause}
+        fallbackKey={error.fallback}
+        onRetry={error.retry ? retryActions[error.retry] : undefined}
+        align={align}
+      />
+    );
+  }
+
+  const continueLabel = waitingForUpload
+    ? t("subject.waiting_upload")
+    : continuing
+      ? sourceMode === "upload_dataset" && !locks.images
+        ? t("subject.captioning")
+        : t("subject.continuing")
+      : t("subject.continue");
+
+  return (
+    <div ref={rootRef} className="grid gap-4">
+      <PageHeader
+        title={t("subject.title")}
+        className="mb-0"
+        actions={
+          <StageMainAction>
+          <div className="grid justify-items-end gap-1 max-lg:justify-items-stretch">
+            <div className="flex flex-wrap items-center justify-end gap-3 max-lg:*:flex-1">
+              {blocker ? (
+                // Not shown: Continue takes the creator to what is missing. Screen readers still hear it.
+                <span id={blockerId} className="sr-only">
+                  {blocker.message}
+                </span>
+              ) : null}
+              <Button
+                variant="primary"
+                busy={continuing || waitingForUpload}
+                aria-describedby={blocker ? blockerId : undefined}
+                onClick={() => void handleContinue()}
+              >
+                {continueLabel}
+              </Button>
+            </div>
+            {errorAt("continue", "end")}
+            <span role="status" className="sr-only">
+              {announcement}
+            </span>
+          </div>
+          </StageMainAction>
+        }
+      />
+
+      <Card className="grid gap-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t("start.name_label")}>
+            <Input
+              name={NAME_FIELD}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              onBlur={handleNameBlur}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </Field>
+          <Field label={t("subject.trigger_label")} error={triggerInvalid ? t("subject.trigger_invalid") : undefined}>
+            <Input
+              name={TRIGGER_FIELD}
+              value={trigger}
+              invalid={triggerInvalid}
+              className="font-mono"
+              spellCheck={false}
+              onChange={(event) => {
+                const next = event.target.value;
+                setTypedTrigger(next);
+                setTriggerTouched(true);
+                if (triggerInvalid && (!next.trim() || isTriggerWordValid(next.trim()))) setTriggerInvalid(false);
+              }}
+              onBlur={handleTriggerBlur}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </Field>
+        </div>
+        {errorAt("name")}
+
+        <fieldset className="m-0 grid gap-2 border-0 p-0" aria-describedby={locks.type ? typeLockId : undefined}>
+          {/* asChild keeps the fieldset's real <legend>; Label supplies the shared label type.
+              mb-2: a legend is not a grid item, so the fieldset's gap does not reach it. */}
+          <Label asChild className="mb-2 p-0">
+            <legend>{t("subject.type_label")}</legend>
+          </Label>
+          {locks.type ? <LockReason id={typeLockId}>{t("subject.locked_type")}</LockReason> : null}
+          <OptionGrid className="grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
+            {WORKFLOW_TYPES.map((candidate) => (
+              <OptionCard
+                key={candidate}
+                name="lora-type"
+                title={workflowTypeLabel(candidate)}
+                captions={[t(TYPE_CAPTION_KEY[candidate])]}
+                badge={PROVEN_TYPES.has(candidate) ? undefined : t("subject.type_experimental")}
+                checked={type === candidate}
+                disabled={locks.type}
+                onChange={() => void choose(candidate, type, setType, { type: candidate }, "details")}
+              />
+            ))}
+          </OptionGrid>
+        </fieldset>
+
+        <div className="grid justify-items-start gap-2">
+          <Label asChild>
+            <span>{t("subject.family_label")}</span>
+          </Label>
+          {locks.family ? (
+            <LockReason id={familyLockId}>
+              {t("subject.locked_family", { family: workflowFamilyLabel(family) })}
+            </LockReason>
+          ) : null}
+          <SegmentedControl
+            label={t("subject.family_label")}
+            aria-describedby={locks.family ? familyLockId : undefined}
+            options={WORKFLOW_FAMILIES.map((candidate) => ({
+              value: candidate,
+              label: workflowFamilyLabel(candidate),
+            }))}
+            value={family}
+            disabled={locks.family}
+            onValueChange={(next) => void choose(next, family, setFamily, { family: next }, "details")}
+          />
+        </div>
+        {errorAt("details")}
+      </Card>
+
+      <Card asChild className="grid gap-3">
+        <section
+          ref={imagesRef}
+          onPointerDownCapture={(event) => {
+            const target = event.target;
+            if (
+              !workflow &&
+              target instanceof HTMLInputElement &&
+              target.type === "file" &&
+              document.activeElement?.getAttribute("name") === NAME_FIELD
+            ) {
+              pickingFile.current = true;
+            }
+          }}
+        >
+          {/* gap-2: the lock note sits as close under its heading as the other notes do under their labels. */}
+          <div className="grid gap-2">
+            <SectionHead
+              as="h2"
+              title={sourceMode === "upload_dataset" ? t("subject.dataset_title") : t("subject.references_title")}
+              trail={
+                <SegmentedControl
+                  size="sm"
+                  label={t("subject.source_label")}
+                  aria-describedby={locks.source ? sourceLockId : undefined}
+                  options={[
+                    { value: "dataset_expand", label: t("subject.source_references") },
+                    { value: "upload_dataset", label: t("subject.source_upload") },
+                  ]}
+                  value={sourceMode}
+                  disabled={locks.source}
+                  onValueChange={(next) =>
+                    void choose<SourceMode>(next, sourceMode, setSourceMode, { source_mode: next }, "images")
+                  }
+                />
+              }
+            />
+            {locks.source ? <LockReason id={sourceLockId}>{t("subject.locked_source")}</LockReason> : null}
+          </div>
+          {sourceMode === "upload_dataset" ? (
+            workflow ? (
+              <UploadedImages
+                workflowId={workflow.id}
+                count={uploadedCount}
+                locked={locks.images}
+                refresh={refresh}
+                setSaveState={setSaveState}
+                setError={setError}
+                setUploading={trackUpload}
+              />
+            ) : (
+              <UploadDrop
+                disabled
+                nameFirst={name.trim().length === 0}
+                busy={false}
+                count={0}
+                uploads={null}
+                onFiles={() => undefined}
+              />
+            )
+          ) : (
+            <ReferencePhotos
+              workflow={workflow}
+              locked={locks.images}
+              refresh={refresh}
+              setSaveState={setSaveState}
+              setError={setError}
+              setUploading={trackUpload}
+              canCreate={name.trim().length > 0}
+              creating={creating}
+              createWithReferences={createWithReferences}
+            />
+          )}
+          {errorAt("images")}
+        </section>
+      </Card>
+    </div>
+  );
+}
+
+/** Leads a greyed-out drop area's hint with what unlocks it. */
+function withNameFirst(nameFirst: boolean, hint: string): string {
+  return nameFirst ? `${t("subject.name_first")} · ${hint}` : hint;
+}
+
+/** Why a control is greyed out, so a rule does not read as a fault. */
+function LockReason({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} className="m-0 text-caption text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
+type ImagesProps = {
+  locked: boolean;
+  refresh: () => Promise<void>;
+  setSaveState: (state: SaveState) => void;
+  setError: (error: StageError | null) => void;
+  setUploading: (uploading: boolean) => void;
+};
+
+/** Up to four reference photos (FR-008); no slot is offered past the fourth. */
+function ReferencePhotos({
+  workflow,
+  locked,
+  refresh,
+  setSaveState,
+  setError,
+  setUploading,
+  canCreate,
+  creating,
+  createWithReferences,
+}: ImagesProps & {
+  workflow: WorkflowDetail | null;
+  /** The new-LoRA screen has a name, so a photo can create the LoRA. */
+  canCreate: boolean;
+  creating: boolean;
+  createWithReferences: (sendReferences: (workflowId: string) => Promise<Reference[]>) => Promise<void>;
+}) {
+  const { confirm } = useConfirm();
+  // On the new-LoRA screen the LoRA is created by the drop itself, so the target id is
+  // only known once the batch starts.
+  const target = useRef({ workflowId: workflow?.id ?? "", added: [] as Reference[] });
+  // A photo the upload answered for but the reloaded LoRA does not list yet. Its pending
+  // tile goes the moment its own request returns, while `refresh` only lands after the
+  // whole batch, so without this the tile blinks out in between.
+  const [landed, setLanded] = useState<Reference[]>([]);
+  const uploads = useImageUploads(async (file) => {
+    const reference = await addReference(target.current.workflowId, file);
+    target.current.added.push(reference);
+    setLanded((previous) => [...previous, reference]);
+    // Re-read as each photo lands, so the stage rail counts it before the batch ends.
+    if (workflow) void refresh();
+  });
+  const [refusals, setRefusals] = useState<string[]>([]);
+  const listed = workflow?.references ?? [];
+  const listedIds = new Set(listed.map((reference) => reference.id));
+  const references = [
+    ...listed,
+    ...landed.filter((reference) => !listedIds.has(reference.id) && (!workflow || reference.workflowId === workflow.id)),
+  ].sort((a, b) => a.position - b.position);
+  const slotsLeft = MAX_REFERENCES - references.length;
+  const nameFirst = !workflow && !canCreate;
+
+  async function send(workflowId: string, files: File[]): Promise<Reference[]> {
+    target.current = { workflowId, added: [] };
+    setSaveState("saving");
+    try {
+      await uploads.upload(files);
+      setSaveState("saved");
+    } catch (cause) {
+      setSaveState("idle");
+      setError({ cause, fallback: "references.upload_error", place: "images" });
+    }
+    return target.current.added;
+  }
+
+  async function handleFiles(fileList: FileList) {
+    if (slotsLeft <= 0) return;
+    const { accepted, refusals: refused } = sortReferenceFiles(Array.from(fileList));
+    setRefusals(refused);
+    setError(null);
+    const batch = accepted.slice(0, slotsLeft);
+    if (batch.length === 0) return;
+    setUploading(true);
+    try {
+      if (!workflow) {
+        await createWithReferences((workflowId) => send(workflowId, batch));
+        return;
+      }
+      await send(workflow.id, batch);
+      await refresh();
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleRemove(referenceId: string) {
+    if (!(await confirm({ title: t("references.remove_confirm") }))) return;
+    setSaveState("saving");
+    setError(null);
+    try {
+      await removeReference(referenceId);
+      setLanded((previous) => previous.filter((reference) => reference.id !== referenceId));
+      setSaveState("saved");
+      await refresh();
+    } catch (cause) {
+      setSaveState("idle");
+      setError({ cause, fallback: "references.remove_error", place: "images" });
+    }
+  }
+
+  return (
+    <>
+      {references.length > 0 || uploads.uploading ? (
+        <TileGrid size="sm">
+          {references.map((reference, index) => (
+            <Tile
+              key={reference.id}
+              ratio="portrait"
+              fit="contain"
+              // The grid-sized derivative, or the stored upload for a reference added
+              // before thumbnails existed (services/workflows.ts `referenceSchema`).
+              imageUrl={reference.thumbnailUrl ?? reference.url}
+              imageAlt={t("references.thumb_alt", { position: reference.position })}
+              tone={tileTone(index)}
+              // A photo uploaded on this visit replaced its pending tile, so it settles in.
+              arrived={landed.some((uploaded) => uploaded.id === reference.id)}
+              below={
+                locked ? null : (
+                  <span className="flex">
+                    <Button size="sm" variant="danger" onClick={() => void handleRemove(reference.id)}>
+                      {t("references.remove")}
+                    </Button>
+                  </span>
+                )
+              }
+            />
+          ))}
+          {uploads.pending.map((filename) => (
+            <PendingTile key={`pending-${filename}`} filename={filename} ratio="portrait" />
+          ))}
+        </TileGrid>
+      ) : null}
+      {slotsLeft > 0 && !locked ? (
+        <Dropzone
+          title={t("references.dropzone_title")}
+          hint={withNameFirst(nameFirst, tCount("references.slots_left", slotsLeft))}
+          browseLabel={uploads.uploading ? t("references.uploading") : t("references.browse")}
+          inputLabel={t("references.add_alt")}
+          accept={REFERENCE_TYPES}
+          multiple
+          disabled={nameFirst}
+          busy={uploads.uploading || creating}
+          onFiles={(files) => void handleFiles(files)}
+        />
+      ) : null}
+      {refusals.length > 0 ? (
+        <ErrorText>
+          {refusals.map((refusal) => (
+            <span key={refusal} className="block">
+              {refusal}
+            </span>
+          ))}
+        </ErrorText>
+      ) : null}
+    </>
+  );
+}
+
+/** The creator's own images, 10 to 200 (FR-008). Captioning starts at Continue. */
+function UploadedImages({ workflowId, count, locked, refresh, setSaveState, setError, setUploading }: ImagesProps & { workflowId: string; count: number }) {
+  const { status, items, error: loadError, reload } = useDatasetItems(workflowId);
+  const uploads = useImageUploads(async (file) => {
+    await uploadItems(workflowId, [file]);
+    // Re-read as each image lands, so the stage rail counts it before the batch ends.
+    void refresh();
+  });
+  const [rejected, setRejected] = useState<string | null>(null);
+
+  async function handleFiles(fileList: FileList) {
+    const files = Array.from(fileList);
+    const tooLarge = files.filter((file) => file.size > MAX_UPLOAD_BYTES);
+    const accepted = files
+      .filter((file) => file.size <= MAX_UPLOAD_BYTES)
+      .slice(0, Math.max(0, MAX_UPLOADED_IMAGES - count));
+    setError(null);
+    // Named before anything is sent: the route rejects the same file at the same limit,
+    // but only this says which file and what the limit is.
+    setRejected(
+      tooLarge.length > 0
+        ? t("upload.too_large_error", {
+            files: tooLarge.map((file) => file.name).join(", "),
+            limit: MAX_UPLOAD_MEGABYTES,
+          })
+        : null,
+    );
+    if (accepted.length > 0) {
+      setSaveState("saving");
+      setUploading(true);
+      try {
+        await uploads.upload(accepted);
+        // A refused file is named under the drop area, so the header does not repeat it.
+        setSaveState(tooLarge.length > 0 ? "idle" : "saved");
+      } catch (cause) {
+        setSaveState("idle");
+        setError({ cause, fallback: "upload.upload_error", place: "images" });
+      } finally {
+        reload();
+        await refresh();
+        setUploading(false);
+      }
+    }
+  }
+
+  async function handleRemove(itemId: string) {
+    setError(null);
+    try {
+      await deleteItem(itemId);
+      reload();
+      await refresh();
+    } catch (cause) {
+      setError({ cause, fallback: "upload.remove_error", place: "images" });
+    }
+  }
+
+  if (status === "loading") return <SkeletonTiles count={6} />;
+  if (status === "error") {
+    return (
+      <ErrorState title={errorMessage(loadError, "upload.load_error")} correlationId={errorCorrelationId(loadError)} onRetry={reload} />
+    );
+  }
+
+  return (
+    <>
+      {items.length > 0 || uploads.uploading ? (
+        <TileGrid size="sm">
+          {items.map((item, index) => (
+            <Tile
+              key={item.id}
+              imageUrl={item.url}
+              imageAlt={item.label ?? t("upload.untitled_image")}
+              tone={tileTone(index)}
+              below={
+                locked ? null : (
+                  <span className="flex">
+                    <Button size="sm" variant="danger" onClick={() => void handleRemove(item.id)}>
+                      {t("upload.remove")}
+                    </Button>
+                  </span>
+                )
+              }
+            />
+          ))}
+          {uploads.pending.map((filename) => (
+            <PendingTile key={`pending-${filename}`} filename={filename} ratio="square" />
+          ))}
+        </TileGrid>
+      ) : null}
+      {locked || count >= MAX_UPLOADED_IMAGES ? null : (
+        <UploadDrop disabled={false} nameFirst={false} busy={uploads.uploading} count={count} uploads={uploads} onFiles={(files) => void handleFiles(files)} />
+      )}
+      {rejected ? <ErrorText>{rejected}</ErrorText> : null}
+    </>
+  );
+}
+
+function UploadDrop({
+  disabled,
+  nameFirst,
+  busy,
+  count,
+  uploads,
+  onFiles,
+}: {
+  disabled: boolean;
+  /** The new-LoRA screen has no name yet, which is why the drop is greyed out. */
+  nameFirst: boolean;
+  busy: boolean;
+  count: number;
+  uploads: ReturnType<typeof useImageUploads> | null;
+  onFiles: (files: FileList) => void;
+}) {
+  return (
+    <Dropzone
+      title={t("upload.dropzone_title")}
+      hint={withNameFirst(nameFirst, t("upload.dropzone_hint", { limit: MAX_UPLOAD_MEGABYTES }))}
+      browseLabel={uploads?.uploading ? t("upload.uploading") : t("upload.browse")}
+      inputLabel={t("upload.browse")}
+      accept={UPLOAD_TYPES}
+      multiple
+      disabled={disabled}
+      busy={busy}
+      onFiles={onFiles}
+    >
+      {uploads?.uploading ? (
+        <ProgressBar
+          className="max-w-[calc(var(--spacing-6)*4)]"
+          value={(uploads.done / Math.max(uploads.total, 1)) * 100}
+          label={t("upload.batch_progress", { done: uploads.done, total: uploads.total })}
+        />
+      ) : (
+        <span className="text-caption text-muted-foreground tabular-nums">{tCount("upload.image_count", count)}</span>
+      )}
+    </Dropzone>
+  );
+}
+
+function PendingTile({ filename, ratio }: { filename: string; ratio: "portrait" | "square" }) {
+  return (
+    <Tile
+      ratio={ratio}
+      imageAlt={filename}
+      tone="empty"
+      busy
+      meta={<Badge intent="info">{t("upload.status_uploading")}</Badge>}
+      below={<span className="font-mono text-caption break-all">{filename}</span>}
+    />
+  );
+}

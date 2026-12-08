@@ -1,0 +1,17 @@
+# Image-only dependencies. torch/torchvision come from the RunPod base image — do not
+# pin them here or pip will pull a second multi-GB CUDA wheel over the top.
+# Versions are latest-at-authoring (2026-07-26); no build has run yet (Phase 4).
+runpod==1.11.0
+# Error monitoring (lorastudio_common.monitoring); off unless SENTRY_DSN is set.
+sentry-sdk==3.0.2
+requests==2.34.2
+diffusers==0.39.0
+transformers==5.14.1
+accelerate==1.14.0
+huggingface-hub==1.24.0
+safetensors==0.8.0
+pillow==12.3.0
+# diffusers routes load_lora_weights/set_adapters through peft.
+peft==0.19.1
+# FLUX's T5 tokenizer loads from a sentencepiece model.
+sentencepiece==0.2.2

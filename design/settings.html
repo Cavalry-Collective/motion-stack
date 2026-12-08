@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html">Workflows</a>
+    <a href="settings.html" aria-current="page">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<!-- Settings archetype: one group per surface, label-left / control-right. -->
+<main id="main" class="page">
+
+  <div class="page-header">
+    <h1 class="page-title">Settings</h1>
+  </div>
+
+  <section class="card stack">
+    <h2 class="section-title">API tokens</h2>
+
+    <div class="field" style="max-width:32rem">
+      <label class="label" for="runpod">RunPod API key</label>
+      <div class="row">
+        <input class="input input--mono" id="runpod" type="password" value="rp_live_9c41xxxxxxxx" style="flex:1 1 14rem">
+        <button class="btn" type="button">Test</button>
+      </div>
+      <p class="help"><span class="badge ok">Connected</span> 3 endpoints reachable</p>
+    </div>
+
+    <div class="field" style="max-width:32rem">
+      <label class="label" for="civitai">civitai.com token</label>
+      <div class="row">
+        <input class="input input--mono" id="civitai" type="password" value="civ_live_7f2a9bxxxx" style="flex:1 1 14rem">
+        <button class="btn" type="button">Test</button>
+      </div>
+      <p class="help"><span class="badge ok">Connected</span> as <strong>cavalry</strong></p>
+    </div>
+
+    <div class="field" style="max-width:32rem">
+      <label class="label" for="tensorart">tensor.art token</label>
+      <div class="row">
+        <input class="input input--mono" id="tensorart" type="password" placeholder="Not set" style="flex:1 1 14rem">
+        <button class="btn" type="button">Test</button>
+      </div>
+      <p class="help"><span class="badge">Not set</span> publishing to tensor.art is disabled</p>
+    </div>
+
+    <div class="field" style="max-width:32rem">
+      <label class="label" for="gemini">Gemini API key</label>
+      <div class="row">
+        <input class="input input--mono" id="gemini" type="password" value="AIzaSyxxxxxxxxxxxxxx" style="flex:1 1 14rem">
+        <button class="btn" type="button">Test</button>
+      </div>
+      <p class="help"><span class="badge ok">Connected</span> proposes and tweaks dataset plans</p>
+    </div>
+
+    <p class="caption" style="margin:0">Tokens are stored server-side and never returned to the browser.</p>
+  </section>
+
+  <section class="card stack section">
+    <h2 class="section-title">Endpoints</h2>
+    <div class="grid-2" style="max-width:40rem">
+      <div class="field">
+        <label class="label" for="ep-edit">Image edit &amp; dataset generation</label>
+        <input class="input input--mono" id="ep-edit" type="text" value="qwen-image-edit">
+      </div>
+      <div class="field">
+        <label class="label" for="ep-train">Training</label>
+        <input class="input input--mono" id="ep-train" type="text" value="lora-train">
+      </div>
+      <div class="field">
+        <label class="label" for="planner-model">Planner model</label>
+        <select class="select" id="planner-model">
+          <option selected>gemini-2.5-pro</option>
+          <option>gemini-2.5-flash</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <section class="card stack section">
+    <h2 class="section-title">Defaults</h2>
+    <div class="grid-2" style="max-width:40rem">
+      <div class="field">
+        <label class="label" for="def-model">Edit model</label>
+        <select class="select" id="def-model">
+          <option selected>qwen-image-edit-2509-fp8</option>
+          <option>qwen-image-edit-2509-bf16</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="def-size">Image size</label>
+        <select class="select" id="def-size"><option selected>1024 × 1024</option><option>896 × 896</option><option>1080 × 1440</option></select>
+      </div>
+      <div class="field">
+        <label class="label" for="def-slots">Dataset size</label>
+        <input class="input" id="def-slots" type="number" value="30">
+      </div>
+      <div class="field">
+        <label class="label" for="def-save">Save every N epochs</label>
+        <input class="input" id="def-save" type="number" value="2">
+      </div>
+    </div>
+  </section>
+
+  <section class="card stack section">
+    <h2 class="section-title">Access</h2>
+    <div class="grid-2" style="max-width:40rem">
+      <div class="field">
+        <label class="label" for="new-pw">New shared password</label>
+        <input class="input" id="new-pw" type="password" placeholder="••••••••">
+      </div>
+      <div class="field">
+        <label class="label" for="confirm-pw">Confirm</label>
+        <input class="input" id="confirm-pw" type="password" placeholder="••••••••">
+      </div>
+    </div>
+    <div class="row-between">
+      <button class="btn btn--danger" type="button">Sign out all sessions</button>
+      <span class="trail"><button class="btn" type="button">Change password</button></span>
+    </div>
+  </section>
+
+  <div class="actionbar">
+    <span class="trail">
+      <button class="btn" type="button">Cancel</button>
+      <button class="btn btn--primary" type="button">Save changes</button>
+    </span>
+  </div>
+
+</main>
+</body>
+</html>

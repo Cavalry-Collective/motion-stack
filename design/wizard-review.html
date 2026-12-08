@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dataset · Review · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<div class="wizard-bar">
+  <div class="wizard-bar-inner">
+    <div class="wf-context">
+      <h1 class="wf-name"><a href="workflows.html">Mei — character v1</a></h1>
+      <span class="badge info">Character</span>
+      <span class="badge">me1char</span>
+      <span class="trail">
+        <span class="saved-state"><span class="dot" aria-hidden="true"></span>Saved</span>
+        <button class="btn btn--danger btn--sm" type="button">Start over</button>
+      </span>
+    </div>
+
+    <nav class="stepper" aria-label="Wizard steps">
+      <a class="done" href="wizard-start.html"><span class="step-n">✓ 01</span><span class="step-t">Start</span></a>
+      <a href="wizard-source.html" aria-current="step"><span class="step-n">02</span><span class="step-t">Dataset</span></a>
+      <a href="wizard-targets.html"><span class="step-n">03</span><span class="step-t">Train</span></a>
+      <a href="wizard-preview.html"><span class="step-n">04</span><span class="step-t">Preview</span></a>
+      <a href="wizard-deliver.html"><span class="step-n">05</span><span class="step-t">Deliver</span></a>
+    </nav>
+    <p class="stepper-compact">Step 2 of 5 · Dataset — Review</p>
+  </div>
+</div>
+
+<main id="main" class="page">
+
+  <div class="substep-layout">
+  <nav class="substepper" aria-label="Dataset steps">
+    <p class="sub-label">Dataset</p>
+    <div class="sub-steps">
+      <a class="done" href="wizard-source.html"><span class="v-dot" aria-hidden="true">✓</span>Source</a>
+      <a class="done" href="wizard-references.html"><span class="v-dot" aria-hidden="true">✓</span>References</a>
+      <a class="done" href="wizard-plan.html"><span class="v-dot" aria-hidden="true">✓</span>Plan</a>
+      <a href="wizard-review.html" aria-current="step"><span class="v-dot" aria-hidden="true">4</span>Review</a>
+    </div>
+  </nav>
+
+  <div class="substep-content">
+
+  <div class="page-header">
+    <h2 class="page-title">Review</h2>
+    <div class="page-actions">
+      <span class="caption num">27 done · 2 generating · 1 failed</span>
+    </div>
+  </div>
+
+  <div class="split split--drawer">
+    <div class="stack-4">
+
+      <section class="stack">
+        <div class="section-head">
+          <span class="row">
+            <span class="chip" aria-pressed="true">All 30</span>
+            <span class="chip">Failed 1</span>
+          </span>
+          <span class="trail caption">27 done · 2 generating · 1 failed</span>
+        </div>
+
+        <div class="tile-grid">
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="S01, placeholder"><span>S01</span></span>
+            <span class="item-meta caption">Front · neutral</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="S02, placeholder"><span>S02</span></span>
+            <span class="item-meta caption">Front · smile</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="S03, placeholder"><span>S03</span></span>
+            <span class="item-meta caption">Front · laughing</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="S04, placeholder"><span>S04</span></span>
+            <span class="item-meta caption">Front · serious</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="S05, placeholder"><span>S05</span></span>
+            <span class="item-meta caption">Front · surprised</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="S06, placeholder"><span>S06</span></span>
+            <span class="item-meta caption">¾ left · neutral</span>
+          </a>
+          <a class="item-tile item-tile--selected" href="#item-drawer" aria-current="true">
+            <span class="thumb thumb--b" role="img" aria-label="S07, placeholder"><span>S07</span></span>
+            <span class="item-meta caption">¾ left · smile <span class="badge">v2</span></span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="S08, placeholder"><span>S08</span></span>
+            <span class="item-meta caption">¾ left · laughing</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="S09, placeholder"><span>S09</span></span>
+            <span class="item-meta caption">¾ left · serious</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="S10, placeholder"><span>S10</span></span>
+            <span class="item-meta caption">¾ left · surprised</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="S11, placeholder"><span>S11</span></span>
+            <span class="item-meta caption">¾ right · neutral</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="S12, placeholder"><span>S12</span></span>
+            <span class="item-meta caption">¾ right · smile</span>
+          </a>
+
+          <div class="item-tile">
+            <span class="thumb skeleton" role="img" aria-label="S13 generating"><span>S13</span></span>
+            <span class="item-meta"><span class="badge info">Generating</span></span>
+            <span class="progress" role="img" aria-label="62 percent"><i style="width:62%"></i></span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb skeleton" role="img" aria-label="S14 generating"><span>S14</span></span>
+            <span class="item-meta"><span class="badge info">Generating</span></span>
+            <span class="progress" role="img" aria-label="18 percent"><i style="width:18%"></i></span>
+          </div>
+
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" style="background:var(--color-danger-subtle)" role="img" aria-label="S15 failed"><span>S15</span></span>
+            <span class="item-meta"><span class="badge bad">Failed</span></span>
+            <span class="caption" style="color:var(--color-danger)">Out of memory</span>
+          </a>
+
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="S16, placeholder"><span>S16</span></span>
+            <span class="item-meta caption">Profile L · neutral</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="S17, placeholder"><span>S17</span></span>
+            <span class="item-meta caption">Profile L · smile</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="S18, placeholder"><span>S18</span></span>
+            <span class="item-meta caption">Profile L · laughing</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="S19, placeholder"><span>S19</span></span>
+            <span class="item-meta caption">Profile L · serious</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="S20, placeholder"><span>S20</span></span>
+            <span class="item-meta caption">Profile L · surprised</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="S21, placeholder"><span>S21</span></span>
+            <span class="item-meta caption">Profile R · neutral</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="S22, placeholder"><span>S22</span></span>
+            <span class="item-meta caption">Profile R · smile</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="S23, placeholder"><span>S23</span></span>
+            <span class="item-meta caption">Profile R · laughing</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="S24, placeholder"><span>S24</span></span>
+            <span class="item-meta caption">Profile R · serious</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="S25, placeholder"><span>S25</span></span>
+            <span class="item-meta caption">Profile R · surprised</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="S26, placeholder"><span>S26</span></span>
+            <span class="item-meta caption">Low · neutral</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="S27, placeholder"><span>S27</span></span>
+            <span class="item-meta caption">Low · smile</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--b" role="img" aria-label="S28, placeholder"><span>S28</span></span>
+            <span class="item-meta caption">Low · laughing</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb" role="img" aria-label="S29, placeholder"><span>S29</span></span>
+            <span class="item-meta caption">Low · serious</span>
+          </a>
+          <a class="item-tile" href="#item-drawer">
+            <span class="thumb thumb--c" role="img" aria-label="S30, placeholder"><span>S30</span></span>
+            <span class="item-meta caption">Low · surprised</span>
+          </a>
+        </div>
+      </section>
+
+    </div>
+
+    <aside class="panel panel--drawer" id="item-drawer" aria-labelledby="drawer-title">
+      <div class="panel-head">
+        <h2 id="drawer-title">S07 · ¾ left · smile</h2>
+        <span class="trail"><button class="btn btn--ghost btn--sm" type="button" aria-label="Close">✕</button></span>
+      </div>
+
+      <span class="thumb thumb--b" style="height:15rem" role="img" aria-label="S07 current render, placeholder"><span>S07 · v2</span></span>
+      <p class="caption" style="margin:0">6 min ago · <span class="mono">rp-91be44</span></p>
+
+      <div class="field">
+        <label class="label" for="item-pos">Edit instruction</label>
+        <textarea class="textarea" id="item-pos" rows="3">turn her head three-quarters to her left, soft closed-lip smile, relaxed brows, shoulders angled away from camera</textarea>
+      </div>
+
+      <div class="field">
+        <label class="label" for="item-caption">Caption</label>
+        <textarea class="textarea" id="item-caption" rows="2">me1char, three-quarter view from her left, soft smile, plain grey backdrop</textarea>
+      </div>
+
+      <div class="row">
+        <button class="btn btn--sm" type="button">Regenerate</button>
+        <button class="btn btn--sm" type="button">Download</button>
+        <button class="btn btn--sm btn--danger" type="button">Remove</button>
+      </div>
+
+      <details class="disclosure">
+        <summary>Advanced</summary>
+        <div class="disclosure-body">
+          <div class="field">
+            <label class="label" for="i-src">Source reference</label>
+            <select class="select select--sm" id="i-src">
+              <option selected>Ref 1 — front</option>
+              <option>Ref 2 — ¾ left</option>
+              <option>Ref 3 — profile</option>
+            </select>
+          </div>
+          <div class="grid-2">
+            <div class="field"><label class="label" for="i-cfg">CFG</label><input class="input input--sm" id="i-cfg" type="number" value="4.0" step="0.1"></div>
+            <div class="field"><label class="label" for="i-steps">Steps</label><input class="input input--sm" id="i-steps" type="number" value="28"></div>
+          </div>
+          <div class="field">
+            <label class="label" for="i-seed">Seed</label>
+            <div class="row">
+              <input class="input input--sm input--mono" id="i-seed" type="text" value="7520667659352" style="flex:1 1 8rem">
+              <button class="btn btn--sm" type="button">Randomize</button>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <hr class="rule">
+
+      <div class="stack-2">
+        <h3 class="label">Versions</h3>
+        <div class="version-list">
+          <div class="version current">
+            <div class="version-head"><strong>v2</strong><span class="badge ok">Current</span></div>
+            <span class="muted">6 min ago · <span class="mono">rp-91be44</span></span>
+          </div>
+          <div class="version">
+            <div class="version-head"><strong>v1</strong>
+              <span class="trail"><button class="btn btn--sm" type="button">Revert</button></span></div>
+            <span class="muted">24 min ago · <span class="mono">rp-8d0177</span></span>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="actionbar">
+    <span class="trail">
+      <a class="btn" href="wizard-plan.html">Back</a>
+      <a class="btn" href="wizard-targets.html">Next</a>
+    </span>
+  </div>
+
+  </div>
+  </div>
+
+</main>
+</body>
+</html>

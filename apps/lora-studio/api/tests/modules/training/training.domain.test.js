@@ -1,0 +1,275 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+
+import {
+  baseCheckpointOf,
+  CHECKPOINT_FAMILIES,
+  checkpointSourceProblem,
+  withDownloadToken,
+} from "../../../src/modules/training/domain/checkpoints.js";
+import {
+  captionWithTrigger,
+  imageExtension,
+  imageStem,
+  MAX_DATASET_IMAGES,
+  selectTrainableItems,
+} from "../../../src/modules/training/domain/dataset-zip.js";
+import { buildFinalSamples, finalFile, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
+import {
+  buildOutputName,
+  FAMILIES,
+  FAMILY_DEFAULTS,
+  mergeParams,
+  paramsFromSettings,
+  resolveSteps,
+  TRAINING_PARAM_KEYS,
+} from "../../../src/modules/training/domain/training-params.js";
+
+// Domain-ring unit tests: pure rules, no mocks, no I/O (apps/lora-studio/api/CLAUDE.md "Testing
+// the rings").
+
+/** Domain failures carry a stable `code`; the message is prose and is not asserted on. */
+const failsWith = (code) => (error) => error.code === code;
+
+const generated = (overrides = {}) => ({
+  id: randomUUID(),
+  status: "generated",
+  caption: "me1char, portrait",
+  currentVersionId: randomUUID(),
+  ...overrides,
+});
+
+test("the trigger word leads every caption, and is never doubled", () => {
+  assert.equal(
+    captionWithTrigger({ triggerWord: "me1char", caption: "portrait, soft light" }),
+    "me1char, portrait, soft light",
+  );
+  assert.equal(
+    captionWithTrigger({ triggerWord: "me1char", caption: "me1char, portrait" }),
+    "me1char, portrait",
+    "a caption already written trigger-first is left exactly as typed",
+  );
+  assert.equal(
+    captionWithTrigger({ triggerWord: "me1char", caption: "ME1CHAR portrait" }),
+    "ME1CHAR portrait",
+    "the leading-token check is case-insensitive",
+  );
+  assert.equal(
+    captionWithTrigger({ triggerWord: "me1char", caption: "me1character in a coat" }),
+    "me1char, me1character in a coat",
+    "a longer word that merely starts with the trigger is not the trigger",
+  );
+});
+
+test("image stems are zero-padded and extensions are limited to what the worker accepts", () => {
+  assert.equal(imageStem(0), "000");
+  assert.equal(imageStem(29), "029");
+  assert.equal(imageExtension("workflows/w1/items/s1/v1.PNG"), ".png");
+  assert.equal(imageExtension("https://blob.test/a/b/v2.jpeg?download=1"), ".jpeg");
+  assert.throws(() => imageExtension("workflows/w1/items/s1/v1.webp"), failsWith("DATASET_IMAGE_UNSUPPORTED"));
+});
+
+test("a dataset is only trainable with enough captioned, generated images", () => {
+  const ten = Array.from({ length: 10 }, () => generated());
+  assert.equal(selectTrainableItems(ten).length, 10);
+
+  assert.throws(
+    () => selectTrainableItems(Array.from({ length: 9 }, () => generated())),
+    failsWith("DATASET_TOO_SMALL"),
+  );
+  assert.throws(
+    () => selectTrainableItems(Array.from({ length: MAX_DATASET_IMAGES + 1 }, () => generated())),
+    failsWith("DATASET_TOO_LARGE"),
+  );
+  assert.throws(
+    () => selectTrainableItems([...ten.slice(1), generated({ caption: "   " })]),
+    failsWith("DATASET_NOT_CAPTIONED"),
+  );
+
+  // Items still generating, or failed, simply do not count towards the floor.
+  const withPending = [...ten, generated({ status: "generating", caption: null })];
+  assert.equal(selectTrainableItems(withPending).length, 10);
+});
+
+test("family defaults are the ones Settings shows, and a patch keeps the rest", () => {
+  for (const family of FAMILIES) {
+    const params = FAMILY_DEFAULTS[family];
+    assert.equal(
+      params.alpha,
+      params.network_dim,
+      `${family}: alpha below dim scales the learning rate down behind the operator's back`,
+    );
+    assert.equal(params.scheduler, "constant", `${family}: a short run has no tail to decay over`);
+    assert.equal(params.lr, 1e-4);
+  }
+
+  for (const family of ["sdxl", "flux", "krea"]) {
+    assert.equal(
+      FAMILY_DEFAULTS[family].network_dim,
+      16,
+      `${family}: a single character is a low-rank concept`,
+    );
+  }
+
+  // ~100 optimiser steps per image at the recommended dataset size, which is the band the
+  // ai-toolkit guidance puts a character LoRA in.
+  const perImage =
+    (FAMILY_DEFAULTS.sdxl.repeats * FAMILY_DEFAULTS.sdxl.epochs) / FAMILY_DEFAULTS.sdxl.batch_size;
+  assert.ok(perImage >= 80 && perImage <= 200, `steps per image was ${perImage}`);
+
+  const merged = mergeParams("sdxl", { epochs: 12 }, { ...FAMILY_DEFAULTS.sdxl, lr: 2e-4 });
+  assert.equal(merged.epochs, 12);
+  assert.equal(merged.lr, 2e-4, "a previously-saved value survives a patch that does not name it");
+  assert.equal(merged.network_dim, FAMILY_DEFAULTS.sdxl.network_dim);
+});
+
+test("a target's recipe comes from Settings, falling back to the house default", () => {
+  assert.deepEqual(paramsFromSettings("sdxl", null), FAMILY_DEFAULTS.sdxl);
+  assert.deepEqual(paramsFromSettings("sdxl", {}), FAMILY_DEFAULTS.sdxl);
+
+  const edited = paramsFromSettings("sdxl", {
+    training_params_sdxl: { epochs: 20, network_dim: 32, sample_prompt: "a photo of zkx" },
+  });
+  assert.equal(edited.epochs, 20);
+  assert.equal(edited.network_dim, 32);
+  assert.equal(edited.sample_prompt, "a photo of zkx");
+  assert.equal(edited.lr, FAMILY_DEFAULTS.sdxl.lr, "keys Settings does not name keep the default");
+
+  // A blank sample prompt is "no sampling", not an empty prompt sent to the worker.
+  assert.equal(
+    paramsFromSettings("sdxl", { training_params_sdxl: { sample_prompt: "  " } }).sample_prompt,
+    undefined,
+  );
+  // A key that is not part of the recipe never reaches the worker payload.
+  assert.equal(
+    paramsFromSettings("sdxl", { training_params_sdxl: { rogue_key: 1 } }).rogue_key,
+    undefined,
+  );
+});
+
+test("output names are derived from the workflow name and satisfy the contract's pattern", () => {
+  assert.equal(buildOutputName({ workflowName: "Mei — character v1", family: "sdxl" }), "mei_character_v1_sdxl");
+  assert.equal(buildOutputName({ workflowName: "Mei — character v1", family: "flux" }), "mei_character_v1_flux");
+  assert.equal(buildOutputName({ workflowName: "  ", family: "sdxl" }), "lora_sdxl");
+  assert.equal(buildOutputName({ workflowName: "99 red balloons", family: "sdxl" }), "99_red_balloons_sdxl");
+
+  const long = buildOutputName({ workflowName: "x".repeat(200), family: "sdxl" });
+  assert.ok(long.length <= 80);
+  assert.match(long, /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/);
+});
+
+test("epochs become steps exactly as apps/lora-studio/workers/CONTRACTS.md documents", () => {
+  // 30 images x 10 repeats / batch 1 = 300 steps per epoch.
+  assert.deepEqual(resolveSteps({ imageCount: 30, params: FAMILY_DEFAULTS.sdxl }), {
+    stepsPerEpoch: 300,
+    totalSteps: 3000,
+    saveEverySteps: 600,
+  });
+  // Ceil, not floor: a partial batch is still a step.
+  assert.equal(
+    resolveSteps({ imageCount: 11, params: { ...FAMILY_DEFAULTS.sdxl, repeats: 1, batch_size: 2 } }).stepsPerEpoch,
+    6,
+  );
+});
+
+test("worker progress is projected onto the four fields the Runs screen renders", () => {
+  assert.deepEqual(
+    toRunProgress({
+      phase: "train",
+      step: 600,
+      total: 1200,
+      metrics: { epoch: 5, total_epochs: 10, loss: 0.081, eta_s: 420 },
+    }),
+    { epoch: 5, total: 10, loss: 0.081, pct: 50, phase: "train", etaSeconds: 420 },
+  );
+
+  // A download-phase ping carries no metrics at all; nothing is invented.
+  assert.deepEqual(toRunProgress({ phase: "download" }), {
+    epoch: null,
+    total: null,
+    loss: null,
+    pct: null,
+    phase: "download",
+    etaSeconds: null,
+  });
+});
+
+test("the shipped file is the final one, or the last save when no file was flagged final", () => {
+  const files = [
+    { pathname: "a_000000600.safetensors", epoch: 2, final: false },
+    { pathname: "a.safetensors", epoch: 10, final: true },
+  ];
+  assert.equal(finalFile(files).pathname, "a.safetensors");
+  assert.equal(finalFile(files.slice(0, 1)).pathname, "a_000000600.safetensors");
+  assert.equal(finalFile([]), null);
+  assert.equal(finalFile(null), null);
+});
+
+const HF_CHECKPOINT = {
+  id: "sdxl-1.0",
+  display: "SDXL 1.0 base",
+  family: "sdxl",
+  hfRepo: "stabilityai/stable-diffusion-xl-base-1.0",
+  downloadUrl: null,
+  pageUrl: null,
+  note: null,
+  base: true,
+};
+const CIVITAI_CHECKPOINT = {
+  ...HF_CHECKPOINT,
+  id: "example-civitai-checkpoint",
+  hfRepo: null,
+  downloadUrl: "https://civitai.com/api/download/models/100001",
+  base: false,
+};
+
+test("a checkpoint reaches the worker by its repo or its URL, and only a Civitai URL is tokenised", () => {
+  const hfEntry = baseCheckpointOf(HF_CHECKPOINT);
+  assert.deepEqual(hfEntry, { id: "sdxl-1.0", hf_repo: "stabilityai/stable-diffusion-xl-base-1.0" });
+  assert.deepEqual(withDownloadToken(hfEntry, "secret"), hfEntry, "an hf_repo entry is never rewritten");
+
+  const civitai = baseCheckpointOf(CIVITAI_CHECKPOINT);
+  assert.deepEqual(civitai, { id: "example-civitai-checkpoint", url: "https://civitai.com/api/download/models/100001" });
+  assert.match(withDownloadToken(civitai, "secret").url, /[?&]token=secret$/);
+  assert.equal(withDownloadToken(civitai, null).url, civitai.url, "no token, no rewrite");
+
+  const elsewhere = baseCheckpointOf({ ...CIVITAI_CHECKPOINT, downloadUrl: "https://example.com/model.safetensors" });
+  assert.deepEqual(withDownloadToken(elsewhere, "secret"), elsewhere, "the token never goes to another host");
+});
+
+test("a checkpoint has exactly one source, and a download is https", () => {
+  assert.equal(checkpointSourceProblem(HF_CHECKPOINT), null);
+  assert.equal(checkpointSourceProblem(CIVITAI_CHECKPOINT), null);
+  assert.equal(checkpointSourceProblem({ hfRepo: "a/b", downloadUrl: "https://example.com/m" }).field, "download_url");
+  assert.equal(checkpointSourceProblem({ hfRepo: null, downloadUrl: null }).field, "hf_repo");
+  assert.equal(checkpointSourceProblem({ hfRepo: null, downloadUrl: "http://example.com/m" }).field, "download_url");
+});
+
+test("every family a target can carry has a full recipe", () => {
+  for (const family of FAMILIES) {
+    assert.deepEqual(
+      Object.keys(FAMILY_DEFAULTS[family]).sort(),
+      TRAINING_PARAM_KEYS.slice().sort(),
+      `${family}: a recipe missing a key writes an incomplete target row`,
+    );
+  }
+});
+
+test("the app offers exactly the families both workers can train", () => {
+  // Both GPU workers declare their supported families by hand, so a family the app
+  // offers but a worker rejects is an option nothing can ever produce — it is refused at
+  // input validation after the operator has already picked it
+  // (specs/008-train-preview-availability FR-025, FR-027).
+  assert.deepEqual(CHECKPOINT_FAMILIES.slice().sort(), ["flux", "krea", "sdxl"]);
+});
+
+test("final samples take up to four captions spread across the dataset", () => {
+  const captions = Array.from({ length: 10 }, (_, index) => `me1char, shot ${index}`);
+  assert.deepEqual(buildFinalSamples(captions), {
+    prompts: ["me1char, shot 0", "me1char, shot 2", "me1char, shot 5", "me1char, shot 7"],
+    lora_weight: 0.8,
+  });
+  assert.deepEqual(buildFinalSamples(["me1char, one", "  "]).prompts, ["me1char, one"]);
+  assert.equal(buildFinalSamples([]), null);
+});

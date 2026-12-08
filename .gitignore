@@ -1,0 +1,63 @@
+# Node
+node_modules/
+dist/
+build/
+.output/
+.cache/
+*.tgz
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Terraform — .terraform.lock.hcl is committed on purpose (provider pinning; apps/lora-studio/infra/CLAUDE.md)
+.terraform/
+*.tfplan
+*.tfstate
+*.tfstate.backup
+
+# macOS
+.DS_Store
+*.DS_Store
+
+# IDE
+.idea/
+*.iml
+
+# Claude Code — agent worktrees live here (root CLAUDE.md "Working in a git worktree"); never commit them
+.claude/worktrees/
+
+# Python — the workers' local venv (apps/lora-studio/workers/README.md); GPU deps never leave the image
+apps/*/workers/.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Playwright — run artifacts only; the specs and config are committed (apps/lora-studio/RUNNING.md)
+apps/*/web/test-results/
+apps/*/web/playwright-report/
+apps/*/web/blob-report/
+apps/*/web/.playwright/
+
+# Claude Code — machine-local permission/settings overrides (the shared file is settings.json)
+.claude/settings.local.json
+
+# Visual Stack UI-review runs — round/version scratch state for the review tool, not source
+.ui-review/
+
+# vstack keeps its per-project review state here; the rest of .vstack/ is committed.
+**/.vstack/local/
+
+# `vercel pull` writes project settings and a plaintext .env.production.local here.
+.vercel/
+
+# Logs and coverage output
+*.log
+coverage/
+
+# Private notes for this instance, read by Claude Code and never committed.
+CLAUDE.local.md

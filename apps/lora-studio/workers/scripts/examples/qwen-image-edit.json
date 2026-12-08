@@ -1,0 +1,20 @@
+{
+  "input": {
+    "source_image_url": "https://example.blob.vercel-storage.com/workflows/w1/references/00.png",
+    "instruction": "turn her head three-quarters to her left, keep the same lighting",
+    "negative": "blurry, distorted face",
+    "width": 1024,
+    "height": 1024,
+    "cfg": 4.0,
+    "steps": 28,
+    "seed": 7,
+    "model": "qwen-image-edit-2511-fp8",
+    "upload": {
+      "kind": "vercel-blob-client-token",
+      "token": "vercel_blob_client_store123_fake",
+      "prefix": "workflows/w1/items/slot-03"
+    },
+    "progress_url": "https://lora-studio.example/api/jobs/progress",
+    "progress_secret": "job-secret"
+  }
+}

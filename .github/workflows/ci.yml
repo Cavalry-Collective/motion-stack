@@ -1,0 +1,219 @@
+name: CI
+
+# Enforcement point for the Definition of Done (root CLAUDE.md). Every gate below is a
+# convention already stated in the CLAUDE.md files; CI is where it stops being prose.
+# RULE: a failing check FAILS the build — never `|| true`, never "warn". Wire the gates
+# in the order listed; cheapest first. Stack: vercel-csr (stacks/vercel-csr/README.md "CI").
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lora_studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/lora_studio
+      BACKEND_URL: http://localhost:4000
+      # Boot config the backend's env schema requires (apps/lora-studio/api/src/shared/aspects/env.js).
+      # Throwaway values — CI holds no real secrets and the suite seeds its own password.
+      APP_PASSWORD: ci-password-placeholder
+      SESSION_SECRET: ci-session-secret-not-used-outside-ci-0000
+      APP_BASE_URL: http://localhost:4000
+      # The endpoint-id bootstrap fallback (runpod-port.js ENDPOINT_KINDS). NODE_ENV=test
+      # resolves the stub RunPod ports, so nothing is dialled — but the resolver still
+      # answers RUNPOD_ENDPOINT_NOT_CONFIGURED (502) without a value, which is what made
+      # the reset-workers contract test pass on a developer's .env and fail here.
+      RUNPOD_ENDPOINT_QWEN_EDIT: ci-endpoint-qwen-edit
+      RUNPOD_ENDPOINT_LORA_TRAIN: ci-endpoint-lora-train
+      RUNPOD_ENDPOINT_PREVIEW: ci-endpoint-preview
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+        # Most coverage lives in the fast inner rings; this gate must be red on any failure.
+
+      - name: Build
+        run: pnpm build
+
+      # Fails on a key missing from a locale, a key a locale has that the reference
+      # doesn't, or a key the dictionary declares that no component uses — the last one
+      # is what keeps the gate meaningful while a single language ships
+      # (apps/lora-studio/web/CLAUDE.md "Internationalisation").
+      - name: i18n key parity
+        run: pnpm --filter lora-studio-web i18n:check
+
+      # The optional structural check the base file sanctions: no page without a route
+      # registry entry, no registry entry without a page (apps/lora-studio/web/CLAUDE.md
+      # "URL routing").
+      - name: Route registry completeness
+        run: pnpm --filter lora-studio-web routes:check
+
+      # node-pg-migrate ships real up/down pairs, so this round-trip is the base gate
+      # verbatim (stacks/vercel-csr/db.md "Operations"). It exercises the newest migration's
+      # down() against the CI database; the full stack-wide up -> down -> up on a scratch
+      # database runs inside the test suite (apps/lora-studio/api/tests/migrations.test.js).
+      - name: Migration round-trip (up -> down -> up)
+        run: |
+          pnpm --filter lora-studio-api migrate
+          pnpm --filter lora-studio-api migrate:down
+          pnpm --filter lora-studio-api migrate
+
+      # apps/lora-studio/db/seed-dev.js has no rows to upsert yet (apps/lora-studio/db/CLAUDE.md "Local dev & seed"); this
+      # still proves the seed entrypoint runs twice without erroring.
+      - name: Seed idempotency
+        run: |
+          pnpm seed
+          pnpm seed
+
+      # Real axe rules via pa11y (bundles its own Chromium through Puppeteer, so it isn't
+      # sensitive to the runner's installed Chrome/ChromeDriver versions). It scans
+      # /login: the one screen that renders without a session, so no backend or database
+      # is needed here. Signed-in screens are scanned by the e2e suite once it exists
+      # (apps/lora-studio/web/CLAUDE.md "Accessibility baseline").
+      #
+      # `vite preview` serves the static bundle the Build step emitted to
+      # apps/lora-studio/web/dist — the same files a deploy uploads. The frontend is a pure SPA
+      # with no server of its own (root CLAUDE.md Learnings, 2026-07-27).
+      - name: Accessibility scan
+        run: |
+          pnpm --filter lora-studio-web preview --port 3100 --strictPort &
+          SERVER_PID=$!
+          npx --yes wait-on --timeout 30000 http://localhost:3100/login
+          # --no-sandbox: Ubuntu 24 runners restrict unprivileged user namespaces
+          # (AppArmor), which crashes Puppeteer's bundled Chromium at launch.
+          echo '{"chromeLaunchConfig":{"args":["--no-sandbox"]}}' > /tmp/pa11y.json
+          npx --yes pa11y --config /tmp/pa11y.json http://localhost:3100/login
+          kill "$SERVER_PID"
+
+      # Optional structural checks — wire only if cheaply scriptable in your stack
+      # (closer to custom lint rules than CI one-liners; candidates, not mandates):
+      #   - no hardcoded colour/spacing literals outside the token source
+      #   - no network calls outside services/
+      #   - token-scale conformance (spacing/type values on the guide's scales)
+      #   - component duplication audit (apps/lora-studio/web/CLAUDE.md "Component structure")
+
+  # Applies pending migrations to the production database.
+  #
+  # Vercel deploys the app from the same push through its Git integration, and nothing
+  # else migrates Neon — so without this a migration ships inside a commit and simply
+  # never runs, leaving the code expecting a schema that is not there. That gap is what
+  # let `workflows.family` sit two families behind the app until spec 008 found it.
+  #
+  # This assumes each migration is safe to apply at push time, which apps/lora-studio/db/CLAUDE.md's
+  # expand -> migrate -> contract rule already requires: a destructive change is split
+  # across releases so no single migration can strand the running code. A migration that
+  # cannot honour that must not be merged expecting this job to sequence it.
+  migrate:
+    # Push to main only. A pull request must never touch the production schema — the same
+    # workflow runs on PRs for the gates above.
+    if: github.event_name == 'push'
+    # Never migrate a commit whose own up -> down -> up round-trip is red.
+    needs: ci
+    runs-on: ubuntu-latest
+    # Two pushes in quick succession must not race each other onto the same schema.
+    concurrency:
+      group: migrate-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Without this an absent or misnamed secret leaves DATABASE_URL empty, and
+      # node-pg-migrate falls back to libpq's PG* defaults — which can report success
+      # having migrated nothing, or something other than production.
+      - name: Require the production connection string
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL_UNPOOLED }}
+          # Vercel deploys are the only other consumer; this must be the *unpooled* Neon
+          # endpoint. PgBouncer in transaction mode breaks the session-level advisory
+          # lock node-pg-migrate takes, and some DDL outright.
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::NEON_DATABASE_URL_UNPOOLED is not set — refusing to migrate."
+            exit 1
+          fi
+          case "$DATABASE_URL" in
+            *localhost*|*127.0.0.1*)
+              echo "::error::DATABASE_URL points at localhost — refusing to migrate."
+              exit 1 ;;
+          esac
+          case "$DATABASE_URL" in
+            *-pooler.*)
+              echo "::error::DATABASE_URL is the pooled Neon endpoint — use the unpooled one."
+              exit 1 ;;
+          esac
+
+      - name: Migrate
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL_UNPOOLED }}
+        run: pnpm migrate
+
+  # The GPU workers are Python and share nothing with the Node workspace, so they gate
+  # separately and in parallel. Tests here run with fake pipelines and a fake HTTP layer —
+  # no CUDA, no model downloads, no network (apps/lora-studio/workers/README.md "Local development").
+  workers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # Matches ruff's target-version in apps/lora-studio/workers/pyproject.toml.
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: apps/lora-studio/workers/requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r apps/lora-studio/workers/requirements-dev.txt
+
+      - name: Lint
+        run: ruff check apps/lora-studio/workers
+
+      - name: Test
+        run: pytest apps/lora-studio/workers

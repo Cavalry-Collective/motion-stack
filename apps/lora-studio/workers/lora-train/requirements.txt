@@ -1,0 +1,16 @@
+# Handler dependencies only. The trainer itself is ostris/ai-toolkit, cloned in the
+# Dockerfile at a pinned commit and installed from its own requirements.txt — pinning
+# its dependency tree here as well would guarantee a conflict.
+# Versions are latest-at-authoring (2026-07-26); no build has run yet (Phase 4).
+runpod==1.11.0
+# Error monitoring (lorastudio_common.monitoring); off unless SENTRY_DSN is set.
+sentry-sdk==3.0.2
+requests==2.34.2
+PyYAML==6.0.3
+huggingface-hub==1.24.0
+# ai-toolkit imports torchaudio at startup (live failure). The image's real torch is
+# 2.12.1+cu130 (ai-toolkit's unpinned deps upgrade it past the base tag's 2.9.1), and
+# torchaudio==2.9.1 silently downgraded torch back, breaking every package compiled
+# against 2.12 (transformers could no longer import T5EncoderModel). 2.11.0 is the
+# decoupled maintenance release: no torch pin, verified loading against 2.12.1+cu130.
+torchaudio==2.11.0

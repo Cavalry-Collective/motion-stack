@@ -1,0 +1,11 @@
+# The build context is apps/lora-studio/workers/. Only handlers, the shared package, and requirements
+# belong in an image — tests, the local venv, and docs would only slow the build.
+.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/tests/
+scripts/
+conftest.py
+pyproject.toml
+requirements-dev.txt
+*.md

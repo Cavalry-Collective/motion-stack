@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deliver · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<div class="wizard-bar">
+  <div class="wizard-bar-inner">
+    <div class="wf-context">
+      <h1 class="wf-name"><a href="workflows.html">Mei — character v1</a></h1>
+      <span class="badge info">Character</span>
+      <span class="badge">me1char</span>
+      <span class="trail">
+        <span class="saved-state"><span class="dot" aria-hidden="true"></span>Saved</span>
+        <button class="btn btn--danger btn--sm" type="button">Start over</button>
+      </span>
+    </div>
+
+    <nav class="stepper" aria-label="Wizard steps">
+      <a class="done" href="wizard-start.html"><span class="step-n">✓ 01</span><span class="step-t">Start</span></a>
+      <a class="done" href="wizard-source.html"><span class="step-n">✓ 02</span><span class="step-t">Dataset</span></a>
+      <a class="done" href="wizard-targets.html"><span class="step-n">✓ 03</span><span class="step-t">Train</span></a>
+      <a class="done" href="wizard-preview.html"><span class="step-n">✓ 04</span><span class="step-t">Preview</span></a>
+      <a href="wizard-deliver.html" aria-current="step"><span class="step-n">05</span><span class="step-t">Deliver</span></a>
+    </nav>
+    <p class="stepper-compact">Step 5 of 5 · Deliver</p>
+  </div>
+</div>
+
+<main id="main" class="page">
+
+  <div class="page-header">
+    <h2 class="page-title">Deliver</h2>
+  </div>
+
+  <div class="split">
+    <div class="stack-4">
+
+      <section class="card stack">
+        <h3 class="section-title">Files</h3>
+
+        <div class="inset row-between">
+          <span class="stack-2" style="gap:var(--space-1)">
+            <span class="mono" style="font-size:var(--font-size-200)">mei_character_v1_sdxl.safetensors</span>
+            <span class="caption">144 MB · SDXL 1.0 · dim 32 / alpha 16 · epoch 10</span>
+          </span>
+          <span class="trail"><button class="btn" type="button">Download</button></span>
+        </div>
+
+        <div class="inset row-between">
+          <span class="stack-2" style="gap:var(--space-1)">
+            <span class="mono" style="font-size:var(--font-size-200)">mei_character_v1_flux-krea.safetensors</span>
+            <span class="caption">297 MB · FLUX.1 Krea dev · dim 16 / alpha 16 · epoch 8</span>
+          </span>
+          <span class="trail"><button class="btn" type="button">Download</button></span>
+        </div>
+
+        <details class="disclosure">
+          <summary>Intermediate checkpoints</summary>
+          <div class="disclosure-body">
+            <div class="inset row-between">
+              <span class="mono" style="font-size:var(--text-caption)">mei_character_v1_sdxl-e08.safetensors</span>
+              <span class="caption">epoch 8 · 144 MB</span>
+              <span class="trail"><button class="btn btn--sm" type="button">Download</button></span>
+            </div>
+            <div class="inset row-between">
+              <span class="mono" style="font-size:var(--text-caption)">mei_character_v1_sdxl-e06.safetensors</span>
+              <span class="caption">epoch 6 · 144 MB</span>
+              <span class="trail"><button class="btn btn--sm" type="button">Download</button></span>
+            </div>
+            <div class="inset row-between">
+              <span class="mono" style="font-size:var(--text-caption)">mei_character_v1_flux-krea-e06.safetensors</span>
+              <span class="caption">epoch 6 · 297 MB</span>
+              <span class="trail"><button class="btn btn--sm" type="button">Download</button></span>
+            </div>
+          </div>
+        </details>
+
+        <div class="inset">
+          <p class="mono" style="margin:0; white-space:normal">&lt;lora:mei_character_v1_sdxl:0.8&gt; me1char</p>
+        </div>
+      </section>
+
+      <section class="card stack">
+        <h3 class="section-title">Samples</h3>
+        <span class="caption" style="margin-top:calc(-1 * var(--space-2))">SDXL 1.0 · every 2 epochs</span>
+        <div class="tile-grid">
+          <div class="item-tile">
+            <span class="thumb" role="img" aria-label="Epoch 2 sample, placeholder"><span>e02</span></span>
+            <span class="item-meta">Epoch 2</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Epoch 4 sample, placeholder"><span>e04</span></span>
+            <span class="item-meta">Epoch 4</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--c" role="img" aria-label="Epoch 6 sample, placeholder"><span>e06</span></span>
+            <span class="item-meta">Epoch 6</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb thumb--b" role="img" aria-label="Epoch 8 sample, placeholder"><span>e08</span></span>
+            <span class="item-meta">Epoch 8</span>
+          </div>
+          <div class="item-tile">
+            <span class="thumb" role="img" aria-label="Epoch 10 sample, placeholder"><span>e10</span></span>
+            <span class="item-meta"><span class="badge ok">Shipped</span> Epoch 10</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Gemini drafts the listing from the workflow: description, tags, parameters, examples. -->
+      <section class="card stack">
+        <div class="section-head">
+          <h3 class="section-title">Listing</h3>
+          <span class="trail row">
+            <span class="badge info">Gemini 2.5 Pro</span>
+            <button class="btn btn--sm" type="button">Regenerate</button>
+          </span>
+        </div>
+
+        <div class="field">
+          <label class="label" for="model-name">Model name</label>
+          <input class="input" id="model-name" type="text" value="Mei — photoreal character LoRA" style="max-width:32rem">
+        </div>
+
+        <div class="field">
+          <label class="label" for="model-desc">Description</label>
+          <textarea class="textarea" id="model-desc" rows="5">A photoreal character LoRA of a woman in her late 20s, trained on a 30-image coverage set spanning six angles and five expressions.
+
+Trigger word: **me1char**. Works best in portrait and upper-body framing; profiles hold up well thanks to the dedicated coverage.</textarea>
+        </div>
+
+        <div class="field">
+          <span class="label">Tags</span>
+          <div class="row">
+            <span class="chip">character <span class="x" aria-hidden="true">✕</span></span>
+            <span class="chip">photoreal <span class="x" aria-hidden="true">✕</span></span>
+            <span class="chip">portrait <span class="x" aria-hidden="true">✕</span></span>
+            <span class="chip">woman <span class="x" aria-hidden="true">✕</span></span>
+            <span class="chip">sdxl <span class="x" aria-hidden="true">✕</span></span>
+            <span class="chip">flux <span class="x" aria-hidden="true">✕</span></span>
+          </div>
+          <input class="input" id="tag-input" type="text" placeholder="Add a tag" style="max-width:22rem">
+        </div>
+
+        <div class="field">
+          <span class="label">Recommended parameters</span>
+          <div class="grid-2" style="max-width:34rem">
+            <div class="field"><label class="label" for="p-weight">LoRA weight</label><input class="input input--sm" id="p-weight" type="text" value="0.7 – 0.9"></div>
+            <div class="field"><label class="label" for="p-steps">Steps</label><input class="input input--sm" id="p-steps" type="text" value="28 – 32"></div>
+            <div class="field"><label class="label" for="p-cfg">CFG</label><input class="input input--sm" id="p-cfg" type="text" value="4.5 – 6"></div>
+            <div class="field"><label class="label" for="p-sampler">Sampler</label><input class="input input--sm" id="p-sampler" type="text" value="dpmpp_2m / karras"></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Example images</span>
+          <div class="tile-grid tile-grid--sm">
+            <div class="item-tile">
+              <span class="thumb" role="img" aria-label="Example 1, placeholder"><span>EX 1</span></span>
+              <span class="item-meta"><span class="badge ok">Cover</span></span>
+            </div>
+            <div class="item-tile">
+              <span class="thumb thumb--b" role="img" aria-label="Example 2, placeholder"><span>EX 2</span></span>
+            </div>
+            <div class="item-tile">
+              <span class="thumb thumb--c" role="img" aria-label="Example 3, placeholder"><span>EX 3</span></span>
+            </div>
+            <div class="item-tile">
+              <span class="thumb" style="background:var(--color-bg-subtle); border-style:dashed" role="img" aria-label="Add an example"><span>+ Add</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label" for="ex-prompt">Example prompt <span class="muted">— EX 1</span></label>
+          <textarea class="textarea" id="ex-prompt" rows="2">me1char, RAW photo, portrait, three-quarter view, soft smile, neutral studio backdrop, 85mm &lt;lora:mei_character_v1_sdxl:0.8&gt;</textarea>
+        </div>
+
+        <label class="check-row">
+          <input type="checkbox">
+          <span>Mark NSFW on every destination</span>
+        </label>
+      </section>
+
+      <section class="card stack">
+        <h3 class="section-title">Publish</h3>
+
+        <div class="stack-2">
+          <label class="check-row inset">
+            <input type="checkbox" checked>
+            <span class="row-between" style="flex:1 1 auto">
+              <span><strong>civitai.com</strong></span>
+              <span class="trail row"><span class="badge ok">Connected</span> <span class="caption">cavalry</span></span>
+            </span>
+          </label>
+          <label class="check-row inset">
+            <input type="checkbox">
+            <span class="row-between" style="flex:1 1 auto">
+              <span><strong>tensor.art</strong></span>
+              <span class="trail row"><span class="badge bad">No token</span> <a class="caption" href="settings.html">Add in Settings</a></span>
+            </span>
+          </label>
+        </div>
+
+        <details class="disclosure">
+          <summary>Advanced</summary>
+          <div class="disclosure-body">
+            <div class="field">
+              <span class="label">Files</span>
+              <label class="check-row"><input type="checkbox" checked>
+                <span><span class="mono">mei_character_v1_sdxl.safetensors</span> — tagged <strong>SDXL 1.0</strong></span></label>
+              <label class="check-row"><input type="checkbox" checked>
+                <span><span class="mono">mei_character_v1_flux-krea.safetensors</span> — tagged <strong>FLUX.1 Krea</strong></span></label>
+            </div>
+            <div class="field" style="max-width:12rem">
+              <label class="label" for="pub-version">Version</label>
+              <input class="input input--sm" id="pub-version" type="text" value="v1.0">
+            </div>
+            <div class="field">
+              <label class="label" for="version-notes">Version notes</label>
+              <textarea class="textarea" id="version-notes" rows="2">SDXL: epoch 10, dim 32 / alpha 16, LR 1e-4 cosine. FLUX.1 Krea: epoch 8, dim 16, LR 5e-5.</textarea>
+            </div>
+            <label class="check-row"><input type="checkbox" checked> <span>Upload the 5 sample images</span></label>
+            <label class="check-row"><input type="checkbox"> <span>Publish as draft</span></label>
+            <label class="check-row"><input type="checkbox" checked> <span>Allow commercial use</span></label>
+          </div>
+        </details>
+
+        <div class="row-between">
+          <span class="caption">2 files · 1 destination selected</span>
+          <span class="trail">
+            <button class="btn" type="button">Save draft</button>
+            <button class="btn btn--primary" type="button">Publish</button>
+          </span>
+        </div>
+      </section>
+
+    </div>
+
+    <aside class="panel" aria-labelledby="deliver-summary">
+      <div class="panel-head">
+        <h2 id="deliver-summary">Summary</h2>
+      </div>
+      <div class="stack-2">
+        <div class="row-between"><span class="caption">Reference</span><span class="trail caption">v3</span></div>
+        <div class="row-between"><span class="caption">Dataset</span><span class="trail caption num">30</span></div>
+        <div class="row-between"><span class="caption">Runs</span><span class="trail caption num">3</span></div>
+        <div class="row-between"><span class="caption">Trigger word</span><span class="trail mono">me1char</span></div>
+        <div class="row-between"><span class="caption">Targets</span><span class="trail caption">SDXL 1.0 · FLUX.1 Krea</span></div>
+        <div class="row-between"><span class="caption">GPU spend</span><span class="trail caption num">$1.31</span></div>
+      </div>
+
+      <hr class="rule">
+
+      <div class="stack-2">
+        <h3 class="label">Published</h3>
+        <div class="row-between"><span class="caption">civitai.com</span><span class="trail badge">Pending</span></div>
+        <div class="row-between"><span class="caption">tensor.art</span><span class="trail caption">—</span></div>
+      </div>
+
+      <hr class="rule">
+      <button class="btn btn--block" type="button">Duplicate as v2</button>
+    </aside>
+  </div>
+
+  <div class="actionbar">
+    <span class="trail">
+      <a class="btn" href="wizard-preview.html">Back</a>
+      <a class="btn" href="workflows.html">Finish</a>
+    </span>
+  </div>
+
+</main>
+</body>
+</html>

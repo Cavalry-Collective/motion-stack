@@ -1,0 +1,19 @@
+{
+  "input": {
+    "family": "sdxl",
+    "base_checkpoint": { "id": "sdxl-1.0", "hf_repo": "stabilityai/stable-diffusion-xl-base-1.0" },
+    "lora_url": "https://example.blob.vercel-storage.com/workflows/w1/runs/r1/mei_v1_sdxl.safetensors",
+    "renders": [
+      { "prompt": "mei_person, portrait, soft window light", "lora_weight": 0.6, "seed": 11 },
+      { "prompt": "mei_person, portrait, soft window light", "lora_weight": 0.8, "seed": 11 },
+      { "prompt": "mei_person, portrait, soft window light", "lora_weight": 1.0, "seed": 11 }
+    ],
+    "upload": {
+      "kind": "vercel-blob-client-token",
+      "token": "vercel_blob_client_store123_fake",
+      "prefix": "workflows/w1/preview/r1"
+    },
+    "progress_url": "https://lora-studio.example/api/jobs/progress",
+    "progress_secret": "job-secret"
+  }
+}

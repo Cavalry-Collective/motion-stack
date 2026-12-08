@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dataset · References · LoRA Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="workflows.html" aria-current="page">Workflows</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="session">
+    <span><span class="dot" aria-hidden="true"></span>3 jobs running</span>
+    <a href="login.html">Sign out</a>
+  </div>
+</header>
+
+<div class="wizard-bar">
+  <div class="wizard-bar-inner">
+    <div class="wf-context">
+      <h1 class="wf-name"><a href="workflows.html">Mei — character v1</a></h1>
+      <span class="badge info">Character</span>
+      <span class="badge">me1char</span>
+      <span class="trail">
+        <span class="saved-state"><span class="dot" aria-hidden="true"></span>Saved</span>
+        <button class="btn btn--danger btn--sm" type="button">Start over</button>
+      </span>
+    </div>
+
+    <nav class="stepper" aria-label="Wizard steps">
+      <a class="done" href="wizard-start.html"><span class="step-n">✓ 01</span><span class="step-t">Start</span></a>
+      <a href="wizard-source.html" aria-current="step"><span class="step-n">02</span><span class="step-t">Dataset</span></a>
+      <a href="wizard-targets.html"><span class="step-n">03</span><span class="step-t">Train</span></a>
+      <a href="wizard-preview.html"><span class="step-n">04</span><span class="step-t">Preview</span></a>
+      <a href="wizard-deliver.html"><span class="step-n">05</span><span class="step-t">Deliver</span></a>
+    </nav>
+    <p class="stepper-compact">Step 2 of 5 · Dataset — References</p>
+  </div>
+</div>
+
+<main id="main" class="page">
+
+  <div class="substep-layout">
+  <nav class="substepper" aria-label="Dataset steps">
+    <p class="sub-label">Dataset</p>
+    <div class="sub-steps">
+      <a class="done" href="wizard-source.html"><span class="v-dot" aria-hidden="true">✓</span>Source</a>
+      <a href="wizard-references.html" aria-current="step"><span class="v-dot" aria-hidden="true">2</span>References</a>
+      <a href="wizard-plan.html"><span class="v-dot" aria-hidden="true">3</span>Plan</a>
+      <a href="wizard-review.html"><span class="v-dot" aria-hidden="true">4</span>Review</a>
+    </div>
+  </nav>
+
+  <div class="substep-content substep-content--narrow">
+
+  <div class="page-header">
+    <h2 class="page-title">References</h2>
+    <div class="page-actions">
+      <span class="caption num">3 of 4 slots used</span>
+    </div>
+  </div>
+
+  <div class="stack-4">
+
+    <section class="card stack">
+      <div class="section-head">
+        <h3 class="section-title">Your references</h3>
+        <span class="trail caption">Up to 4 photos — every one is a source for the plan</span>
+      </div>
+
+      <div class="tile-grid tile-grid--sm">
+        <div class="item-tile">
+          <span class="thumb" role="img" aria-label="Reference 1, placeholder"><span>REF 1</span></span>
+          <span class="item-meta caption">front</span>
+          <button class="btn btn--sm btn--danger" type="button">Remove</button>
+        </div>
+        <div class="item-tile">
+          <span class="thumb thumb--b" role="img" aria-label="Reference 2, placeholder"><span>REF 2</span></span>
+          <span class="item-meta caption">¾ left</span>
+          <button class="btn btn--sm btn--danger" type="button">Remove</button>
+        </div>
+        <div class="item-tile">
+          <span class="thumb thumb--c" role="img" aria-label="Reference 3, placeholder"><span>REF 3</span></span>
+          <span class="item-meta caption">profile</span>
+          <button class="btn btn--sm btn--danger" type="button">Remove</button>
+        </div>
+        <div class="item-tile">
+          <span class="thumb thumb--empty" role="img" aria-label="Add a reference"><span>+ Add</span></span>
+          <span class="item-meta caption">1 slot left</span>
+        </div>
+      </div>
+
+      <p class="help" style="margin:0">Clean, well-lit photos work best. Different angles help — the plan uses every reference as a source.</p>
+    </section>
+
+  </div>
+
+  <div class="actionbar">
+    <span class="trail">
+      <a class="btn" href="wizard-source.html">Back</a>
+      <a class="btn" href="wizard-plan.html">Next</a>
+    </span>
+  </div>
+
+  </div>
+  </div>
+
+</main>
+</body>
+</html>

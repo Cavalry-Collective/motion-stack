@@ -1,0 +1,499 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { Route, Routes, useLocation } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "@/services/api-error";
+import { runCaptions, uploadItems } from "@/services/dataset";
+import type { DatasetItem } from "@/services/dataset";
+import { addReference, createWorkflow, updateWorkflow } from "@/services/workflows";
+import type { Reference, Workflow, WorkflowDetail } from "@/services/workflows";
+import { renderRouted as render } from "@/test-utils";
+
+import { SubjectStage } from "./SubjectStage";
+
+vi.mock("@/services/workflows", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/workflows")>()),
+  createWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
+  addReference: vi.fn(),
+  removeReference: vi.fn(),
+}));
+
+vi.mock("@/services/dataset", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/dataset")>()),
+  uploadItems: vi.fn(),
+  deleteItem: vi.fn(),
+  runCaptions: vi.fn(),
+}));
+
+// Canvas does not exist in jsdom; the downscale has its own suite.
+vi.mock("../wizard/downscale-image", () => ({ downscaleForUpload: async (file: File) => file }));
+
+const datasetItems = vi.hoisted(() => ({
+  state: { status: "ready" as "loading" | "error" | "ready", items: [] as unknown[], error: null as unknown },
+  reload: vi.fn(),
+}));
+vi.mock("../wizard/use-dataset-items", () => ({
+  useDatasetItems: () => ({ ...datasetItems.state, totalRecords: datasetItems.state.items.length, jobs: [], reload: datasetItems.reload }),
+}));
+
+const createMock = vi.mocked(createWorkflow);
+const updateMock = vi.mocked(updateWorkflow);
+const addReferenceMock = vi.mocked(addReference);
+const uploadMock = vi.mocked(uploadItems);
+const captionsMock = vi.mocked(runCaptions);
+
+function lora(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
+  return {
+    id: "wf-1",
+    name: "Ava",
+    triggerWord: null,
+    type: "character",
+    family: "sdxl",
+    sourceMode: "dataset_expand",
+    currentStep: "start",
+    description: null,
+    clothingMode: "plain_fitted",
+    clothingDescription: null,
+    createdAt: "2026-10-20T09:00:00.000Z",
+    updatedAt: "2026-10-24T09:00:00.000Z",
+    references: [],
+    plan: null,
+    itemSummary: { total: 0, captioned: 0, byStatus: {} },
+    trained: false,
+    publishedOn: [],
+    ...overrides,
+  };
+}
+
+function reference(position: number): Reference {
+  return {
+    id: `ref-${position}`,
+    position,
+    url: `https://cdn.test/ref-${position}.png`,
+    thumbnailUrl: null,
+    label: null,
+  } as Reference;
+}
+
+function item(index: number): DatasetItem {
+  return { id: `item-${index}`, url: `https://cdn.test/item-${index}.png`, label: null } as DatasetItem;
+}
+
+function Address() {
+  const location = useLocation();
+  return (
+    <>
+      <span data-testid="address">{location.pathname + location.search}</span>
+      <span data-testid="handoff">{JSON.stringify(location.state ?? null)}</span>
+    </>
+  );
+}
+
+const shell = { refresh: vi.fn(async () => undefined), applyWorkflow: vi.fn(), setSaveState: vi.fn() };
+
+function renderStage(workflow: WorkflowDetail | null) {
+  return render(
+    <Routes>
+      <Route
+        path="*"
+        element={
+          <>
+            <SubjectStage workflow={workflow} {...shell} />
+            <Address />
+          </>
+        }
+      />
+    </Routes>,
+    { route: workflow ? `/w/${workflow.id}/subject` : "/w/new/subject" },
+  );
+}
+
+const primary = () => screen.getAllByRole("button").find((button) => button.className.includes("bg-primary"))!;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  datasetItems.state = { status: "ready", items: [], error: null };
+  updateMock.mockImplementation(async (id, patch) => ({ ...lora({ id }), ...patch }) as unknown as Workflow);
+});
+
+describe("SubjectStage on a new LoRA", () => {
+  it("collects everything the dataset needs on one screen", () => {
+    renderStage(null);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Subject" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Trigger word" })).toBeTruthy();
+    const types = within(screen.getByRole("group", { name: "Type" })).getAllByRole("radio");
+    expect(types).toHaveLength(7);
+    expect(screen.getByRole("radio", { name: /Character/ })).toHaveProperty("checked", true);
+    // Character is the proven type; every other type is marked Experimental.
+    expect(types.map((radio) => /Experimental/.test(radio.closest("label")!.textContent!))).toEqual([
+      false, true, true, true, true, true, true,
+    ]);
+    expect(screen.getByRole("radiogroup", { name: "Base model family" })).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Source" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "Reference photos" })).toBeTruthy();
+    // Continue stays the action; what it still needs is its description, not a visible note.
+    expect(primary().textContent).toBe("Continue to dataset");
+    expect(primary().matches(":disabled")).toBe(false);
+    const missing = document.getElementById(primary().getAttribute("aria-describedby")!)!;
+    expect(missing.textContent).toBe("Needs a name");
+    expect(missing.className).toBe("sr-only");
+    // Browse is greyed out until the LoRA has a name, and the hint says so.
+    expect(screen.getByText("Name your LoRA first · PNG or JPEG · 4 slots left")).toBeTruthy();
+  });
+
+  it("takes a photo as soon as the name has text, and creates the LoRA before sending it", async () => {
+    const user = userEvent.setup();
+    createMock.mockResolvedValue({ ...lora({ id: "wf-new", name: "Mei" }) } as Workflow);
+    addReferenceMock.mockResolvedValue(reference(1));
+    renderStage(null);
+    const browse = screen.getByLabelText("Add a reference");
+    expect(browse.matches(":disabled")).toBe(true);
+
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Mei");
+    // Still in the name field: nothing is saved yet, but the screen has moved on.
+    expect(createMock).not.toHaveBeenCalled();
+    expect(screen.getByText("Needs at least one reference photo")).toBeTruthy();
+    expect(browse.matches(":disabled")).toBe(false);
+    expect(screen.getByText("PNG or JPEG · 4 slots left")).toBeTruthy();
+
+    await user.upload(browse, new File(["x"], "front.png", { type: "image/png" }));
+
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-new/subject"));
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(addReferenceMock).toHaveBeenCalledWith("wf-new", expect.any(File));
+    expect(createMock.mock.invocationCallOrder[0]).toBeLessThan(addReferenceMock.mock.invocationCallOrder[0]);
+    const handoff = JSON.parse(screen.getByTestId("handoff").textContent ?? "null");
+    expect(handoff.workflow.references).toEqual([reference(1)]);
+  });
+
+  it("suggests the trigger word from the name until the creator types one", async () => {
+    const user = userEvent.setup();
+    createMock.mockReturnValue(new Promise(() => {}));
+    renderStage(null);
+    const trigger = screen.getByRole("textbox", { name: "Trigger word" }) as HTMLInputElement;
+
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Mei Ling");
+    expect(trigger.value).toBe("meiling_lora");
+
+    await user.clear(trigger);
+    await user.type(trigger, "m31");
+    await user.type(screen.getByRole("textbox", { name: "Name" }), " Two");
+    expect(trigger.value).toBe("m31");
+  });
+
+  it("creates the LoRA when the name is left, then moves the address to it", async () => {
+    const user = userEvent.setup();
+    createMock.mockResolvedValue({ ...lora({ id: "wf-new", name: "Mei" }) } as Workflow);
+    renderStage(null);
+
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Mei");
+    await user.tab();
+
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-new/subject"));
+    expect(createMock).toHaveBeenCalledWith({
+      name: "Mei",
+      type: "character",
+      family: "sdxl",
+      trigger_word: "mei_lora",
+      description: null,
+    });
+    expect(updateMock).toHaveBeenCalledWith("wf-new", { source_mode: "dataset_expand" });
+    const handoff = JSON.parse(screen.getByTestId("handoff").textContent ?? "null");
+    expect(handoff.workflow.id).toBe("wf-new");
+    expect(handoff.focus).toBe("lora-trigger");
+  });
+
+  it("saves a choice made while the create was out before moving on", async () => {
+    let finishCreate: (created: Workflow) => void = () => undefined;
+    createMock.mockReturnValue(new Promise((resolve) => (finishCreate = resolve)));
+    renderStage(null);
+
+    const name = screen.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Mei" } });
+    fireEvent.blur(name);
+    fireEvent.click(screen.getByRole("radio", { name: /Clothing/ }));
+    finishCreate(lora({ id: "wf-new", name: "Mei" }) as Workflow);
+
+    await waitFor(() =>
+      expect(updateMock).toHaveBeenCalledWith("wf-new", { source_mode: "dataset_expand", type: "clothing" }),
+    );
+  });
+
+  it("keeps the screen and says why when the create fails", async () => {
+    const user = userEvent.setup();
+    createMock.mockRejectedValue(
+      new ApiError({ code: "UNKNOWN", message: "Couldn't create this LoRA.", status: 500, correlationId: "corr-9" }),
+    );
+    renderStage(null);
+
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Mei");
+    await user.tab();
+
+    expect(await screen.findByText("Couldn't create this LoRA.")).toBeTruthy();
+    expect(screen.getByText(/corr-9/)).toBeTruthy();
+    expect(screen.getByTestId("address").textContent).toBe("/w/new/subject");
+
+    createMock.mockResolvedValue({ ...lora({ id: "wf-new", name: "Mei" }) } as Workflow);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-new/subject"));
+  });
+});
+
+describe("SubjectStage on a saved LoRA", () => {
+  it("names what is missing beside Continue, takes the creator there on press, and waits for a photo on its way", async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    function RefreshingStage() {
+      const [workflow, setWorkflow] = useState(lora());
+      return (
+        <SubjectStage
+          workflow={workflow}
+          {...shell}
+          refresh={async () => setWorkflow(lora({ references: [reference(1)] }))}
+        />
+      );
+    }
+    render(
+      <Routes>
+        <Route
+          path="*"
+          element={
+            <>
+              <RefreshingStage />
+              <Address />
+            </>
+          }
+        />
+      </Routes>,
+      { route: "/w/wf-1/subject" },
+    );
+    expect(primary().textContent).toBe("Continue to dataset");
+    expect(screen.getByText("Needs at least one reference photo")).toBeTruthy();
+
+    await user.click(primary());
+
+    expect(document.activeElement).toBe(screen.getByLabelText("Add a reference"));
+    expect(screen.getByRole("status").textContent).toBe("Needs at least one reference photo");
+    expect(updateMock).not.toHaveBeenCalled();
+
+    // Pressed while a photo is still uploading, Continue waits for it in place.
+    let finishUpload: (added: Reference) => void = () => undefined;
+    addReferenceMock.mockReturnValueOnce(new Promise((resolve) => (finishUpload = resolve)));
+    await user.upload(screen.getByLabelText("Add a reference"), new File(["x"], "front.png", { type: "image/png" }));
+    scrollIntoView.mockClear();
+    await user.click(primary());
+    expect(screen.getByRole("button", { name: "Waiting for upload…" })).toBe(primary());
+    expect(primary().getAttribute("aria-busy")).toBe("true");
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(updateMock).not.toHaveBeenCalled();
+
+    finishUpload(reference(1));
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/dataset"));
+    expect(updateMock).toHaveBeenCalledWith("wf-1", { current_step: "plan", trigger_word: "ava_lora" });
+  });
+
+  it("uploads a reference and offers no slot past the fourth", async () => {
+    const user = userEvent.setup();
+    let finishFourth: (value: Reference) => void = () => {};
+    addReferenceMock
+      .mockResolvedValueOnce({ ...reference(3), workflowId: "wf-1" })
+      .mockReturnValueOnce(new Promise((resolve) => (finishFourth = resolve)));
+    const { unmount } = renderStage(lora({ references: [reference(1), reference(2)] }));
+
+    await user.upload(screen.getByLabelText("Add a reference"), [
+      new File(["x"], "three.png", { type: "image/png" }),
+      new File(["y"], "four.png", { type: "image/png" }),
+    ]);
+    expect(addReferenceMock).toHaveBeenCalledWith("wf-1", expect.any(File));
+    // Each photo re-reads the LoRA as it lands, so the stage rail counts it before the
+    // rest of the batch is in.
+    await waitFor(() => expect(shell.refresh).toHaveBeenCalledTimes(1));
+    // The photo shows from its own upload answer, before the reloaded LoRA lists it.
+    expect(screen.getAllByRole("img", { name: /reference/i })).toHaveLength(3);
+    await act(async () => finishFourth({ ...reference(4), workflowId: "wf-1" }));
+    expect(screen.getAllByRole("img", { name: /reference/i })).toHaveLength(4);
+    unmount();
+
+    // A drop skips the picker's file filter; a GIF is refused before anything is sent.
+    addReferenceMock.mockClear();
+    const { unmount: unmountDrop } = renderStage(lora({ references: [reference(1)] }));
+    fireEvent.drop(screen.getByText("Drop photos here").parentElement!, {
+      dataTransfer: { files: [new File(["g"], "anim.gif", { type: "image/gif" })] },
+    });
+    expect(
+      await screen.findByText("anim.gif was not added: GIF files are not accepted. Choose a PNG or JPEG photo."),
+    ).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "anim.gif was not added: GIF files are not accepted. Choose a PNG or JPEG photo.",
+    );
+    expect(addReferenceMock).not.toHaveBeenCalled();
+    unmountDrop();
+
+    renderStage(lora({ references: [1, 2, 3, 4].map(reference) }));
+    expect(screen.getAllByRole("img")).toHaveLength(4);
+    expect(screen.queryByLabelText("Add a reference")).toBe(null);
+  });
+
+  it("continues to the plan once a reference is in, with a retry beside it if that fails", async () => {
+    const user = userEvent.setup();
+    let failContinue: (cause: unknown) => void = () => undefined;
+    updateMock.mockReturnValueOnce(new Promise((_, reject) => (failContinue = reject)));
+    renderStage(lora({ references: [reference(1)] }));
+
+    expect(primary().textContent).toBe("Continue to dataset");
+    await user.click(primary());
+    // Busy, not greyed out: the button keeps its colour and ignores a second press.
+    expect(primary().getAttribute("aria-busy")).toBe("true");
+    await user.click(primary());
+    expect(updateMock).toHaveBeenCalledTimes(1);
+
+    failContinue(new ApiError({ code: "UNKNOWN", message: "boom", status: 500 }));
+    expect(await screen.findByText("Couldn't move on to the dataset.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/dataset"));
+    expect(updateMock).toHaveBeenCalledWith("wf-1", { current_step: "plan", trigger_word: "ava_lora" });
+    expect(captionsMock).not.toHaveBeenCalled();
+  });
+
+  it("saves a type change straight away, and keeps the type once a plan exists", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderStage(lora());
+    await user.click(screen.getByRole("radio", { name: /Location/ }));
+    expect(updateMock).toHaveBeenCalledWith("wf-1", { type: "location" });
+    unmount();
+
+    renderStage(lora({ currentStep: "plan", plan: {} as WorkflowDetail["plan"] }));
+    expect(screen.getByRole("radio", { name: /Location/ }).matches(":disabled")).toBe(true);
+    expect(screen.getByRole("group", { name: "Type" }).getAttribute("aria-describedby")).toBeTruthy();
+    expect(screen.getByText("Locked: the dataset plan was drafted for this type.")).toBeTruthy();
+  });
+
+  it("refuses a trigger word that is not one token, without saving it", async () => {
+    const user = userEvent.setup();
+    renderStage(lora());
+    const trigger = screen.getByRole("textbox", { name: "Trigger word" });
+
+    await user.clear(trigger);
+    await user.type(trigger, "my trigger word!");
+    await user.tab();
+
+    expect(screen.getByText("Use one word: letters, digits and _ only, no spaces.")).toBeTruthy();
+    expect(trigger.getAttribute("aria-invalid")).toBe("true");
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(screen.getByText("Needs a one-word trigger word")).toBeTruthy();
+
+    await user.clear(trigger);
+    await user.type(trigger, "mytrigger");
+    expect(screen.queryByText("Use one word: letters, digits and _ only, no spaces.")).toBe(null);
+    await user.tab();
+    expect(updateMock).toHaveBeenCalledWith("wf-1", { trigger_word: "mytrigger" });
+  });
+
+  it("puts a refused change back and says why", async () => {
+    const user = userEvent.setup();
+    updateMock.mockRejectedValueOnce(
+      new ApiError({ code: "WORKFLOW_TYPE_SET", message: "This LoRA already has a dataset plan.", status: 409 }),
+    );
+    renderStage(lora());
+
+    await user.click(screen.getByRole("radio", { name: /Location/ }));
+
+    expect(await screen.findByText("This LoRA already has a dataset plan.")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /Character/ })).toHaveProperty("checked", true);
+    // The message sits under the control, so the header's save indicator does not repeat it.
+    expect(shell.setSaveState).toHaveBeenLastCalledWith("idle");
+    expect(shell.setSaveState).not.toHaveBeenCalledWith("error");
+  });
+
+  it("fixes the family once the dataset is captioned", () => {
+    renderStage(lora({ currentStep: "trigger", itemSummary: { total: 24, captioned: 24, byStatus: {} } }));
+    const flux = within(screen.getByRole("radiogroup", { name: "Base model family" })).getByRole("radio", { name: "Flux" });
+    expect(flux.matches(":disabled")).toBe(true);
+    // Label, then why it is locked, then the control.
+    const note = screen.getByText("Locked: captions are already written for SDXL.");
+    const control = screen.getByRole("radiogroup", { name: "Base model family" });
+    expect(note.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("SubjectStage with the creator's own dataset", () => {
+  const ownDataset = (count: number) =>
+    lora({ sourceMode: "upload_dataset", itemSummary: { total: count, captioned: 0, byStatus: {} } });
+
+  it("counts down to ten images on the primary action", () => {
+    datasetItems.state.items = [1, 2, 3].map(item);
+    renderStage(ownDataset(3));
+    expect(screen.getByRole("heading", { level: 2, name: "Your dataset" })).toBeTruthy();
+    expect(screen.getByText("Needs 7 more images")).toBeTruthy();
+  });
+
+  it("captions the images and opens Dataset on them", async () => {
+    const user = userEvent.setup();
+    datasetItems.state.items = Array.from({ length: 10 }, (_, index) => item(index));
+    captionsMock.mockResolvedValue({} as Awaited<ReturnType<typeof runCaptions>>);
+    renderStage(ownDataset(10));
+
+    await user.click(primary());
+
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/dataset"));
+    // The trigger word is saved first, because captions carry it.
+    expect(updateMock).toHaveBeenCalledWith("wf-1", { current_step: "captions", trigger_word: "ava_lora" });
+    expect(captionsMock).toHaveBeenCalledWith("wf-1", {
+      style: "natural_language",
+      scope: "missing",
+      overwrite_edited: false,
+    });
+    expect(updateMock.mock.invocationCallOrder[0]).toBeLessThan(captionsMock.mock.invocationCallOrder[0]);
+  });
+
+  it("uploads each image in its own request", async () => {
+    const user = userEvent.setup();
+    uploadMock.mockResolvedValue({} as Awaited<ReturnType<typeof uploadItems>>);
+    renderStage(ownDataset(0));
+
+    await user.upload(screen.getByLabelText("Browse files"), [
+      new File(["a"], "a.png", { type: "image/png" }),
+      new File(["b"], "b.png", { type: "image/png" }),
+    ]);
+
+    await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(2));
+    expect(datasetItems.reload).toHaveBeenCalled();
+    expect(shell.refresh).toHaveBeenCalled();
+  });
+
+  it("pins the source once images are uploaded", () => {
+    renderStage(ownDataset(3));
+    const references = within(screen.getByRole("radiogroup", { name: "Source" })).getByRole("radio", {
+      name: "Generate from photos",
+    });
+    expect(references.matches(":disabled")).toBe(true);
+    const note = screen.getByText("Locked: this LoRA already has images.");
+    expect(note.compareDocumentPosition(screen.getByRole("radiogroup", { name: "Source" })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+
+  it("draws placeholders while the images load, and a retry when they fail", async () => {
+    datasetItems.state = { status: "loading", items: [], error: null };
+    const { unmount } = renderStage(ownDataset(3));
+    expect(screen.queryByLabelText("Browse files")).toBe(null);
+    unmount();
+
+    datasetItems.state = { status: "error", items: [], error: new Error("boom") };
+    renderStage(ownDataset(3));
+    expect(screen.getByText("Couldn't load your uploads.")).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole("button", { name: /try again/i }));
+    expect(datasetItems.reload).toHaveBeenCalled();
+  });
+
+  it("offers the drop target with the count on an empty dataset", () => {
+    renderStage(ownDataset(0));
+    expect(screen.getByLabelText("Browse files")).toBeTruthy();
+    expect(screen.getByText("0 images")).toBeTruthy();
+  });
+});

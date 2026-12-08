@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test } from "node:test";
+
+import { buildTestApp, uploadFile, signIn } from "../../helpers/harness.js";
+
+// Controller-ring contract tests for a plan composed by recipe (specs/009-plan-composition).
+// The planner is the fixture; expansion runs against the in-process RunPod stub so the
+// "locked after expand" rule is exercised for real.
+
+const app = await buildTestApp({
+  envOverrides: { APP_BASE_URL: "https://studio.test", RUNPOD_ENDPOINT_QWEN_EDIT: "ep-qwen-test" },
+});
+after(() => app.close());
+
+const cookie = await signIn(app);
+const authed = (options) => app.inject({ ...options, headers: { cookie, ...options.headers } });
+
+const createWorkflow = async (overrides = {}) =>
+  (
+    await authed({
+      method: "POST",
+      url: "/internal/v1/workflows",
+      payload: { name: "Juno — character v1", trigger_word: "jun0", type: "character", family: "flux", ...overrides },
+    })
+  ).json();
+
+const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const addReference = (workflowId) =>
+  uploadFile(app, cookie, `/internal/v1/workflows/${workflowId}/references`, {
+    field: "file",
+    filename: "ref_1.png",
+    contentType: "image/png",
+    data: png,
+  });
+
+const patchPlan = (workflowId, payload) =>
+  authed({ method: "PATCH", url: `/internal/v1/workflows/${workflowId}/plan`, payload });
+const patchSlot = (workflowId, slotId, payload) =>
+  authed({ method: "PATCH", url: `/internal/v1/workflows/${workflowId}/plan/slots/${slotId}`, payload });
+const deleteSlot = (workflowId, slotId) =>
+  authed({ method: "DELETE", url: `/internal/v1/workflows/${workflowId}/plan/slots/${slotId}` });
+const generate = (workflowId, payload = {}) =>
+  authed({ method: "POST", url: `/internal/v1/workflows/${workflowId}/plan`, payload });
+
+const bandCounts = (plan) =>
+  ["close", "bust", "body"].map((band) => plan.slots.filter((slot) => slot.band === band).length);
+
+test("PATCH plan {recipe} composes a Standard or Max set across three bands", async () => {
+  const flux = await createWorkflow();
+  const response = await patchPlan(flux.id, { recipe: { focus: 50 } });
+  assert.equal(response.statusCode, 200);
+
+  const plan = response.json();
+  assert.deepEqual(plan.recipe, { focus: 50, size: "standard" });
+  assert.equal(plan.slots.length, 16);
+  assert.equal(plan.imageCount, 16);
+  assert.deepEqual(bandCounts(plan), [6, 5, 5]);
+  assert.deepEqual(plan.slots.map((slot) => slot.slot_id).slice(0, 3), ["S01", "S02", "S03"]);
+  // Every slot is structured, owed an instruction, and labelled the way the planner reads.
+  assert.ok(plan.slots.every((slot) => slot.attributes && slot.defaults && slot.tuned === false));
+  assert.ok(plan.slots.every((slot) => slot.needs_instruction === true && slot.instruction === ""));
+  assert.equal(plan.slots[0].label, "shot distance: face · viewpoint: front · expression: neutral");
+  // The derived axes keep Review's grouping and the planner prompt honest.
+  assert.deepEqual(plan.axes[0], { name: "shot distance", values: ["face", "bust", "full-body"] });
+
+  // Every family starts at Standard; Max widens the set and keeps the Focus position.
+  const sdxl = await createWorkflow({ family: "sdxl", trigger_word: "k1rasdxl" });
+  assert.equal((await patchPlan(sdxl.id, { recipe: { focus: 50 } })).json().slots.length, 16);
+  const larger = (await patchPlan(sdxl.id, { recipe: { size: "max" } })).json();
+  assert.equal(larger.slots.length, 24);
+  assert.deepEqual(bandCounts(larger), [8, 8, 8]);
+  assert.deepEqual(larger.recipe, { focus: 50, size: "max" });
+  assert.equal((await patchPlan(sdxl.id, { recipe: { focus: 50 } })).json().slots.length, 24, "a Focus move keeps the size");
+  assert.equal((await patchPlan(sdxl.id, { recipe: { size: "huge" } })).statusCode, 400);
+
+  const missing = await patchPlan(randomUUID(), { recipe: { focus: 50 } });
+  assert.equal(missing.statusCode, 404);
+});
+
+test("Focus moves images between faces and bodies, and a tuned slot survives the move", async () => {
+  const workflow = await createWorkflow();
+  await patchPlan(workflow.id, { recipe: { focus: 50 } });
+
+  assert.deepEqual(bandCounts((await patchPlan(workflow.id, { recipe: { focus: 0 } })).json()), [9, 4, 3]);
+  assert.deepEqual(bandCounts((await patchPlan(workflow.id, { recipe: { focus: 100 } })).json()), [3, 5, 8]);
+
+  // Back to balanced, then tune the last close-up — the first one a shrink would take.
+  const balanced = (await patchPlan(workflow.id, { recipe: { focus: 50 } })).json();
+  const last = balanced.slots.filter((slot) => slot.band === "close").at(-1);
+  const tuned = await patchSlot(workflow.id, last.slot_id, { attributes: { expression: "smile", viewpoint: "profile left" } });
+  assert.equal(tuned.statusCode, 200);
+  const tunedSlot = tuned.json().slots.find((slot) => slot.slot_id === last.slot_id);
+  assert.equal(tunedSlot.tuned, true);
+  assert.deepEqual(tunedSlot.attributes, { viewpoint: "profile left", expression: "smile" });
+  assert.equal(tunedSlot.label, "shot distance: face · viewpoint: profile left · expression: smile");
+  assert.equal(tunedSlot.instruction, "");
+  assert.equal(tunedSlot.needs_instruction, true);
+
+  const moved = (await patchPlan(workflow.id, { recipe: { focus: 100 } })).json();
+  assert.deepEqual(bandCounts(moved), [3, 5, 8]);
+  const close = moved.slots.filter((slot) => slot.band === "close");
+  assert.deepEqual(close.map((slot) => slot.tuned), [false, false, true]);
+  assert.equal(close[2].attributes.expression, "smile");
+
+  // Reset one slot, then reset every tuned slot through the recipe route.
+  const resetOne = (await patchSlot(workflow.id, close[2].slot_id, { reset: true })).json();
+  const restored = resetOne.slots.find((slot) => slot.slot_id === close[2].slot_id);
+  assert.equal(restored.tuned, false);
+  assert.deepEqual(restored.attributes, restored.defaults);
+
+  await patchSlot(workflow.id, "S01", { attributes: { expression: "laugh" } });
+  await patchSlot(workflow.id, "S02", { attributes: { expression: "sad" } });
+  const resetAll = (await patchPlan(workflow.id, { reset_tuned: true })).json();
+  assert.ok(resetAll.slots.every((slot) => slot.tuned === false));
+  assert.deepEqual(resetAll.recipe, { focus: 100, size: "standard" }, "a reset keeps the recipe where it was");
+});
+
+test("DELETE plan slot drops the image and renumbers the rest", async () => {
+  const workflow = await createWorkflow();
+  const plan = (await patchPlan(workflow.id, { recipe: { focus: 50 } })).json();
+  const second = plan.slots[1];
+
+  const response = await deleteSlot(workflow.id, second.slot_id);
+  assert.equal(response.statusCode, 200);
+  const fewer = response.json();
+  assert.equal(fewer.slots.length, 15);
+  assert.equal(fewer.imageCount, 15);
+  assert.equal(fewer.slots[1].slot_id, "S02");
+  assert.equal(fewer.slots[1].attributes.viewpoint, plan.slots[2].attributes.viewpoint);
+
+  assert.equal((await deleteSlot(workflow.id, "S99")).statusCode, 404);
+  assert.equal((await deleteSlot(randomUUID(), "S01")).statusCode, 404);
+});
+
+test("POST plan writes an instruction for every composed slot and keeps the composition on the rewrite", async () => {
+  const workflow = await createWorkflow();
+  await addReference(workflow.id);
+  await patchPlan(workflow.id, { recipe: { focus: 50 } });
+  await patchSlot(workflow.id, "S03", { attributes: { viewpoint: "back" } });
+
+  const generated = (await generate(workflow.id)).json();
+  assert.equal(generated.slots.length, 16);
+  assert.ok(generated.slots.every((slot) => slot.instruction.length > 0 || slot.operation === "reuse"));
+  assert.ok(generated.slots.every((slot) => slot.needs_instruction !== true));
+  assert.ok(generated.slots.every((slot) => typeof slot.band === "string" && slot.attributes), "band and attributes ride along");
+  assert.equal(generated.slots[2].tuned, true);
+  assert.equal(generated.imageCount, 16);
+  assert.deepEqual(generated.recipe, { focus: 50, size: "standard" });
+
+  // A hand edit survives the next write when asked to, and a recipe move keeps it too.
+  await patchSlot(workflow.id, "S01", { instruction: "Keep the camera straight on." });
+  const rewritten = (await generate(workflow.id, { preserve_hand_edited: true })).json();
+  assert.equal(rewritten.slots[0].instruction, "Keep the camera straight on.");
+  assert.equal(rewritten.slots[0].hand_edited, true);
+  const moved = (await patchPlan(workflow.id, { recipe: { focus: 60 } })).json();
+  assert.equal(moved.slots[0].instruction, "Keep the camera straight on.");
+  // A fresh slot the move added is owed its instruction; the rest keep theirs.
+  assert.ok(moved.slots.some((slot) => slot.needs_instruction === true));
+  assert.ok(moved.slots.some((slot) => slot.instruction.length > 0));
+});
+
+test("the composition locks once the dataset is generated", async () => {
+  const workflow = await createWorkflow();
+  await addReference(workflow.id);
+  await patchPlan(workflow.id, { recipe: { focus: 50 } });
+  await generate(workflow.id);
+
+  const expanded = await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/expand` });
+  assert.equal(expanded.statusCode, 201);
+
+  for (const attempt of [
+    patchPlan(workflow.id, { recipe: { focus: 0 } }),
+    patchPlan(workflow.id, { reset_tuned: true }),
+    patchSlot(workflow.id, "S01", { attributes: { expression: "smile" } }),
+    patchSlot(workflow.id, "S01", { reset: true }),
+    deleteSlot(workflow.id, "S01"),
+  ]) {
+    const response = await attempt;
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error.code, "PLAN_LOCKED");
+  }
+
+  // Instructions are still editable after expansion, as before.
+  const edited = await patchSlot(workflow.id, "S01", { instruction: "Soften the smile." });
+  assert.equal(edited.statusCode, 200);
+});
+
+test("the composition is character-only and one change per request", async () => {
+  const location = await createWorkflow({ type: "location", name: "Pier", trigger_word: "p1er" });
+  const refused = await patchPlan(location.id, { recipe: { focus: 50 } });
+  assert.equal(refused.statusCode, 400);
+  assert.equal(refused.json().error.code, "PLAN_COMPOSITION_UNSUPPORTED");
+
+  const workflow = await createWorkflow();
+  await patchPlan(workflow.id, { recipe: { focus: 50 } });
+
+  const twoAtOnce = await patchSlot(workflow.id, "S01", { attributes: { expression: "smile" }, instruction: "x" });
+  assert.equal(twoAtOnce.statusCode, 400);
+  const unknownValue = await patchSlot(workflow.id, "S01", { attributes: { viewpoint: "from above" } });
+  assert.equal(unknownValue.statusCode, 400);
+  const wrongBand = await patchSlot(workflow.id, "S01", { attributes: { pose: "walking" } });
+  assert.equal(wrongBand.statusCode, 400);
+  assert.equal(wrongBand.json().error.code, "PLAN_ATTRIBUTE_INVALID");
+  const outOfRange = await patchPlan(workflow.id, { recipe: { focus: 101 } });
+  assert.equal(outOfRange.statusCode, 400);
+
+  // An axis plan has nothing to tune or drop.
+  const axisWorkflow = await createWorkflow({ trigger_word: "k1raax" });
+  await patchPlan(axisWorkflow.id, { axes: [{ name: "viewpoint", values: ["front", "back"] }] });
+  await generate(axisWorkflow.id);
+  const notComposed = await patchSlot(axisWorkflow.id, "S01", { attributes: { viewpoint: "back" } });
+  assert.equal(notComposed.statusCode, 400);
+  assert.equal(notComposed.json().error.code, "PLAN_SLOT_NOT_COMPOSED");
+  assert.equal((await deleteSlot(axisWorkflow.id, "S01")).statusCode, 400);
+});

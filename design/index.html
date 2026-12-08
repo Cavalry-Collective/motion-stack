@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRA Studio · screen mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span> LoRA Studio</a>
+  <span class="caption">Design phase · static mockups</span>
+  <div class="session"><a href="design-guide.html">Design guide</a></div>
+</header>
+
+<main id="main" class="page page--narrow">
+
+  <div class="page-header">
+    <h1 class="page-title">Screens</h1>
+  </div>
+
+  <section class="section" style="margin-top:0">
+    <h2 class="section-title">App</h2>
+    <div class="flow-list">
+      <a class="flow-item" href="login.html">
+        <span class="flow-n">00</span><span class="flow-name">login</span>
+        <span class="flow-desc">Shared password, shown in its error state</span>
+      </a>
+      <a class="flow-item" href="workflows.html">
+        <span class="flow-n">01</span><span class="flow-name">workflows</span>
+        <span class="flow-desc">Table with a 5-segment progress stepper · ⋯ menu · opens at the current step</span>
+      </a>
+      <a class="flow-item" href="settings.html">
+        <span class="flow-n">02</span><span class="flow-name">settings</span>
+        <span class="flow-desc">API tokens, endpoints, defaults, password</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">Wizard · 5 tabs — Start · Dataset · Train · Preview · Deliver</h2>
+    <div class="flow-list">
+      <a class="flow-item" href="wizard-start.html">
+        <span class="flow-n">1</span><span class="flow-name">wizard-start</span>
+        <span class="flow-desc">Name, trigger word, type, description</span>
+      </a>
+      <a class="flow-item" href="wizard-source.html">
+        <span class="flow-n">2a</span><span class="flow-name">wizard-source</span>
+        <span class="flow-desc">Dataset — choose the source: expand from references, or upload your own</span>
+      </a>
+      <a class="flow-item" href="wizard-references.html">
+        <span class="flow-n">2b</span><span class="flow-name">wizard-references</span>
+        <span class="flow-desc">Dataset — up to 4 reference photos</span>
+      </a>
+      <a class="flow-item" href="wizard-plan.html">
+        <span class="flow-n">2c</span><span class="flow-name">wizard-plan</span>
+        <span class="flow-desc">Dataset — Gemini coverage plan: tweak, axes, the 30 slots, then expand</span>
+      </a>
+      <a class="flow-item" href="wizard-review.html">
+        <span class="flow-n">2d</span><span class="flow-name">wizard-review</span>
+        <span class="flow-desc">Dataset — review the 30 renders: refine, regenerate, versions</span>
+      </a>
+      <a class="flow-item" href="wizard-targets.html">
+        <span class="flow-n">3a</span><span class="flow-name">wizard-targets</span>
+        <span class="flow-desc">Train — one LoRA per target with its own settings, then queue</span>
+      </a>
+      <a class="flow-item" href="wizard-train.html">
+        <span class="flow-n">3b</span><span class="flow-name">wizard-train</span>
+        <span class="flow-desc">Train — runs with live progress, requeue, terminate</span>
+      </a>
+      <a class="flow-item" href="wizard-preview.html">
+        <span class="flow-n">4</span><span class="flow-name">wizard-preview</span>
+        <span class="flow-desc">Test the trained LoRA — prompt tester, weight sweep, render grid</span>
+      </a>
+      <a class="flow-item" href="wizard-deliver.html">
+        <span class="flow-n">5</span><span class="flow-name">wizard-deliver</span>
+        <span class="flow-desc">Files, AI-drafted listing, then publish to civitai.com and tensor.art</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">Dataset · upload path (replaces 2b–2d)</h2>
+    <div class="flow-list">
+      <a class="flow-item" href="wizard-upload.html">
+        <span class="flow-n">2b′</span><span class="flow-name">wizard-upload</span>
+        <span class="flow-desc">Bring your own 10–200 images</span>
+      </a>
+      <a class="flow-item" href="wizard-captions.html">
+        <span class="flow-n">2c′</span><span class="flow-name">wizard-captions</span>
+        <span class="flow-desc">Gemini captioning — style, scope, per-image caption and tags</span>
+      </a>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

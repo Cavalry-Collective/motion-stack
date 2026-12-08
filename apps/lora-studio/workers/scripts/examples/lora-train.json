@@ -1,0 +1,32 @@
+{
+  "input": {
+    "dataset_zip_url": "https://example.blob.vercel-storage.com/workflows/w1/dataset.zip",
+    "family": "sdxl",
+    "base_checkpoint": { "id": "sdxl-1.0", "hf_repo": "stabilityai/stable-diffusion-xl-base-1.0" },
+    "trigger_word": "mei_person",
+    "output_name": "mei_character_v1_sdxl",
+    "seed": 42,
+    "params": {
+      "epochs": 10,
+      "repeats": 10,
+      "lr": 0.0001,
+      "network_dim": 32,
+      "alpha": 16,
+      "resolution": 1024,
+      "batch_size": 1,
+      "scheduler": "constant",
+      "optimizer": "adamw8bit",
+      "precision": "bf16",
+      "save_every": 2,
+      "sample_prompt": "mei_person, portrait, studio lighting"
+    },
+    "upload": {
+      "kind": "vercel-blob-client-token",
+      "token_url": "https://lora-studio.example/api/blob/upload",
+      "token_headers": { "x-job-secret": "job-secret" },
+      "prefix": "workflows/w1/runs/r1"
+    },
+    "progress_url": "https://lora-studio.example/api/jobs/progress",
+    "progress_secret": "job-secret"
+  }
+}

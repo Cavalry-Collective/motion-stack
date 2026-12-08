@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { after, test } from "node:test";
+
+import pg from "pg";
+
+import { migrate, testEnv } from "./helpers/harness.js";
+
+// The base up → down → up round-trip gate (apps/lora-studio/db/CLAUDE.md "Prove the down path"), run on
+// a scratch database created just for this suite so no other worktree's schema is
+// touched (stacks/vercel-csr/db.md conflict register).
+
+const SCRATCH_DATABASE = "lora_studio_migration_roundtrip";
+const MIGRATIONS_DIR = new URL("../../db/migrations/", import.meta.url);
+
+const env = testEnv();
+const adminUrl = new URL(env.DATABASE_URL);
+adminUrl.pathname = "/postgres";
+const scratchUrl = new URL(env.DATABASE_URL);
+scratchUrl.pathname = `/${SCRATCH_DATABASE}`;
+
+async function onAdmin(work) {
+  const client = new pg.Client({ connectionString: adminUrl.toString() });
+  await client.connect();
+  try {
+    return await work(client);
+  } finally {
+    await client.end();
+  }
+}
+
+async function tablesIn(databaseUrl) {
+  const client = new pg.Client({ connectionString: databaseUrl });
+  await client.connect();
+  try {
+    const { rows } = await client.query(
+      `SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name <> 'pgmigrations'
+        ORDER BY table_name`,
+    );
+    return rows.map((row) => row.table_name);
+  } finally {
+    await client.end();
+  }
+}
+
+// CREATE DATABASE cannot run inside a transaction, so it is its own statement.
+await onAdmin(async (client) => {
+  await client.query(`DROP DATABASE IF EXISTS ${SCRATCH_DATABASE}`);
+  await client.query(`CREATE DATABASE ${SCRATCH_DATABASE}`);
+});
+
+after(() => onAdmin((client) => client.query(`DROP DATABASE IF EXISTS ${SCRATCH_DATABASE}`)));
+
+test("migrations apply, revert, and re-apply to the same schema", async () => {
+  const url = scratchUrl.toString();
+
+  const applied = await migrate(url, "up");
+  assert.ok(applied.length >= 3, "expected every migration to run from zero");
+
+  const afterUp = await tablesIn(url);
+  assert.deepEqual(afterUp, [
+    "checkpoints",
+    "dataset_items",
+    "item_versions",
+    "jobs",
+    "plans",
+    "preview_batches",
+    "publishes",
+    "references",
+    "runs",
+    "settings",
+    "training_targets",
+    "workflows",
+  ]);
+
+  const reverted = await migrate(url, "down", applied.length);
+  assert.equal(reverted.length, applied.length, "every up ships a real down");
+  assert.deepEqual(await tablesIn(url), [], "down leaves no tables behind");
+
+  // The shared updated_at trigger function is part of the schema, so it must go too.
+  const functions = new pg.Client({ connectionString: url });
+  await functions.connect();
+  try {
+    const { rows } = await functions.query(
+      `SELECT proname FROM pg_proc WHERE proname = 'set_updated_at'`,
+    );
+    assert.deepEqual(rows, [], "down drops the trigger function it created");
+  } finally {
+    await functions.end();
+  }
+
+  const reapplied = await migrate(url, "up");
+  assert.equal(reapplied.length, applied.length);
+  assert.deepEqual(await tablesIn(url), afterUp, "the round-trip lands on the same schema");
+});
+
+// The schema's family CHECKs and the app's family list are written in different places and
+// have already drifted once: `training_targets.family` was widened to include krea while
+// `workflows.family`, added by a later migration, kept its own frozen copy of sdxl/flux.
+// Nothing compared them, so the Start step accepted a Krea workflow that Postgres then
+// rejected — a 500 on a family the catalogue offers (spec 008).
+test("every family the app offers can actually be stored", async () => {
+  const { FAMILIES } = await import("../src/modules/training/domain/training-params.js");
+  const client = new pg.Client({ connectionString: scratchUrl.toString() });
+  await client.connect();
+
+  try {
+    for (const family of FAMILIES) {
+      const { rows } = await client.query(
+        `INSERT INTO workflows (name, trigger_word, type, family)
+         VALUES ($1, $2, 'character', $3) RETURNING id`,
+        [`round-trip ${family}`, `rt${family}`, family],
+      );
+      // A target carries the family too, and its CHECK is a separate constraint written by
+      // a different migration — so both have to be exercised, not just the one that broke.
+      await client.query(
+        `INSERT INTO training_targets (workflow_id, family, checkpoint_id)
+         VALUES ($1, $2, $3)`,
+        [rows[0].id, family, `${family}-checkpoint`],
+      );
+      // The checkpoint catalogue keeps its own copy of the list too.
+      await client.query(
+        `INSERT INTO checkpoints (id, display, family, hf_repo) VALUES ($1, $1, $2, 'example/repo')`,
+        [`round-trip-${family}`, family],
+      );
+    }
+  } finally {
+    await client.end();
+  }
+});
+
+/** True when the scratch database has this column. */
+async function hasColumn(table, column) {
+  const client = new pg.Client({ connectionString: scratchUrl.toString() });
+  await client.connect();
+  try {
+    const { rows } = await client.query(
+      `SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = $2`,
+      [table, column],
+    );
+    return rows.length === 1;
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * How many steps down reach back past `migration`: it and every migration after it.
+ * Counting from the directory keeps each check right when a later migration lands.
+ */
+function stepsToRevert(migration) {
+  return readdirSync(MIGRATIONS_DIR)
+    .filter((file) => file.endsWith(".cjs"))
+    .sort()
+    .filter((file) => file >= `${migration}.cjs`).length;
+}
+
+/** Up, down past `migration`, up again — asserting the column follows each step. */
+async function assertColumnRoundTrip(migration, table, column) {
+  const url = scratchUrl.toString();
+  await migrate(url, "up");
+  assert.equal(await hasColumn(table, column), true);
+  await migrate(url, "down", stepsToRevert(migration));
+  assert.equal(await hasColumn(table, column), false);
+  await migrate(url, "up");
+  assert.equal(await hasColumn(table, column), true);
+}
+
+test("a LoRA's planner instructions column comes and goes with its migration", () =>
+  assertColumnRoundTrip("1792886400000_add_plan_planner_prompt", "plans", "planner_prompt"));
+
+test("a job's worker id column comes and goes with its migration", () =>
+  assertColumnRoundTrip("1792972800000_add_job_worker_id", "jobs", "worker_id"));

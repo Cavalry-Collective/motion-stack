@@ -1,0 +1,40 @@
+{
+  "name": "lora-studio-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node --watch --env-file=../../../.env src/server.js",
+    "start": "node src/server.js",
+    "lint": "eslint .",
+    "typecheck": "echo 'no-op: plain JavaScript backend (stacks/vercel-csr/backend.md)'",
+    "build": "echo 'no-op: plain JavaScript backend (stacks/vercel-csr/backend.md)'",
+    "test": "node --test --test-concurrency=1 --env-file-if-exists=../../../.env",
+    "migrate": "node --env-file-if-exists=../../../.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up -m '../db/migrations/*.cjs' --use-glob",
+    "migrate:down": "node --env-file-if-exists=../../../.env node_modules/node-pg-migrate/bin/node-pg-migrate.js down -m '../db/migrations/*.cjs' --use-glob"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11",
+    "@fastify/helmet": "^13",
+    "@fastify/multipart": "^9",
+    "@sentry/node": "^11.23.0",
+    "@vercel/blob": "^2",
+    "ajv": "^8.20.0",
+    "archiver": "^8.0.0",
+    "awilix": "^13.0.5",
+    "bcryptjs": "^3",
+    "fastify": "^5.2.1",
+    "otpauth": "^9.6.0",
+    "pg": "^8.13.1",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.34.5",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0",
+    "node-pg-migrate": "^7.9.1",
+    "yauzl": "^3.4.0"
+  }
+}

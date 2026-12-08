@@ -1,0 +1,23 @@
+{
+  "name": "lora-studio",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.12.0",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "bootstrap": "pnpm install && pnpm db:up && pnpm migrate",
+    "dev": "pnpm --parallel --filter lora-studio-api --filter lora-studio-web dev",
+    "lint": "pnpm --filter lora-studio-api --filter lora-studio-web lint",
+    "typecheck": "pnpm --filter lora-studio-api --filter lora-studio-web typecheck",
+    "test": "pnpm --filter lora-studio-api --filter lora-studio-web test",
+    "build": "pnpm --filter lora-studio-api --filter lora-studio-web build",
+    "migrate": "pnpm --filter lora-studio-api migrate",
+    "db:up": "bash apps/lora-studio/db/scripts/db-up.sh",
+    "seed": "node --env-file-if-exists=.env apps/lora-studio/db/seed-dev.js"
+  },
+  "devDependencies": {
+    "pg": "^8.13.1"
+  }
+}

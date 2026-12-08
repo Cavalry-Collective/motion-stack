@@ -1,0 +1,1015 @@
+/*
+  THE TOKEN SOURCE — ported from design/tokens.css, the design guide's keystone
+  (apps/lora-studio/web/CLAUDE.md "Page layout & design tokens"). Same three tiers, same
+  values, same names; the only changes are the ones Tailwind 4 needs:
+
+    - PRIMITIVE tokens stay plain custom properties in :root, so no utility can
+      reach past the semantic tier (there is deliberately no `bg-gray-50`).
+    - SEMANTIC tokens also stay in :root under their design-guide names, then
+      `@theme inline` maps them onto Tailwind's namespaces to generate the
+      utilities components consume (`bg-card`, `text-muted-foreground`).
+      `inline` is load-bearing: it emits `var(--card)` into the utility rather
+      than baking the light value, which is what lets the dark block below
+      retheme every screen by overriding one var.
+    - Scales that never retheme (type, space, radius, z, duration, sizing) live
+      in plain @theme. A few are renamed onto a Tailwind namespace so they
+      generate a utility instead of needing an arbitrary value: --control-radius
+      → --radius-control, --z-chrome → --z-index-chrome. Renames are one-for-one.
+
+  Colour roles follow shadcn/ui's theme vocabulary so copy-in components consume
+  these tokens without renaming (design guide → Tokens → Framework compatibility).
+  Note --accent is shadcn's accent — the quiet hover/selected surface, never the
+  CTA. The CTA is --primary.
+
+  Rebrand by editing the PRIMITIVE block; everything re-derives.
+*/
+
+@import "tailwindcss";
+
+/*
+  Self-hosted fonts (stacks/vercel-csr/frontend.md "UI bindings"): Latin subset, only the
+  weights the app uses. The files sit in public/fonts at fixed paths so index.html can
+  preload the sign-in screen's three without knowing a build hash.
+*/
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/inter-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/inter-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/inter-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/space-grotesk-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/space-grotesk-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ════════════════ 1 · PRIMITIVE ════════════════ */
+/* Raw scales, context-free. Never mapped into @theme on purpose: a screen must
+   not be able to name a ramp step directly (guide → Tokens). */
+
+:root {
+  color-scheme: light;
+
+  --white: #ffffff;
+
+  --gray-50: #f6f4f8;
+  --gray-100: #f0edf5;
+  --gray-200: #e6e2ec;
+  --gray-300: #cfc9d8;
+  --gray-400: #aaa2b3;
+  --gray-600: #665e72;
+  --gray-700: #322a42;
+  --gray-800: #1e1929;
+  --gray-900: #171320;
+  --gray-950: #14101d;
+
+  --red-50: #fff1f0;
+  --red-200: #ffb3ad;
+  --red-250: #ff6b63; /* dark-scheme hover step between red-200 and red-300 */
+  --red-300: #ff3b30; /* the brand red — graphics & large accents (3.5:1 on white, 4.9:1 on gray-900) */
+  --red-400: #e02b20; /* interactive Cavalry red — 4.6:1 on white */
+  --red-500: #b8231a;
+  --red-600: #8f1b14;
+  --red-950: #38130f;
+
+  --violet-50: #f4effe;
+  --violet-200: #c9b0f8;
+  --violet-400: #7c3aed;
+  --violet-600: #4f1fa3;
+  --violet-950: #221537;
+
+  --green-50: #e9f9f2;
+  --green-200: #7fe0bd;
+  --green-400: #0b8157;
+  --green-600: #085c41;
+  --green-950: #0a251b;
+
+  --amber-50: #fef5e6;
+  --amber-200: #fbd38d;
+  --amber-400: #f59e0b;
+  --amber-600: #8a5c06;
+  --amber-950: #2b2004;
+
+  /* ════════════════ 2 · SEMANTIC (light) ════════════════ */
+  /* Role-named aliases. Components use THESE, nothing deeper. */
+
+  --background: var(--white);
+  --foreground: var(--gray-900);
+  --card: var(--white);
+  --card-foreground: var(--gray-900);
+  --popover: var(--white);
+  --popover-foreground: var(--gray-900);
+  --scrim: rgba(23, 19, 32, 0.4);
+  /* Text over a scrim. Not --foreground-inverse: that flips with the scheme, and a scrim
+     is dark in both — so the dark block leaves this one alone. */
+  --scrim-foreground: var(--white);
+  /* The band of light that travels across a tile while its image is being replaced. */
+  --sweep: rgba(255, 255, 255, 0.3);
+
+  /* The chevron a native <select> draws for itself, redrawn as ours (atoms/Select.tsx).
+     A background image rather than an element, so the atom stays one <select> and every
+     caller's className keeps meaning what it did. It cannot use currentColor from a data
+     URI, so the stroke is baked per scheme — the same --gray-600 / --gray-400 that
+     --muted-foreground resolves to. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%23665e72%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m6%209%206%206%206-6%27%2F%3E%3C%2Fsvg%3E");
+
+  --muted: var(--gray-50); /* quiet surface: subtle bg, chrome */
+  --muted-foreground: var(--gray-600);
+  --foreground-disabled: var(--gray-400);
+  --foreground-inverse: var(--white); /* text on a dark (foreground) surface */
+
+  --border: var(--gray-200);
+  --border-strong: var(--gray-300);
+  --input: var(--gray-300); /* form-control border */
+  /* Neutral, like the checked state of a checkbox or radio: a red ring on an
+     autofocused empty field read as the invalid border (FR-030). */
+  --ring: var(--foreground);
+
+  /* Primary — the single primary action per view; links share the hue */
+  --primary: var(--red-400);
+  --primary-hover: var(--red-500);
+  --primary-active: var(--red-600);
+  --primary-subtle: var(--red-50);
+  --primary-foreground: var(--white);
+  --link: var(--red-400);
+
+  /* Secondary & accent — quiet interactive surfaces (accent = the
+     hover/selected surface in shadcn's vocabulary, never the CTA) */
+  --secondary: var(--gray-50);
+  --secondary-foreground: var(--gray-900);
+  --accent: var(--gray-50);
+  --accent-foreground: var(--gray-900);
+
+  /* Intent — never colour alone; pair with text or an icon */
+  --success: var(--green-400);
+  --success-strong: var(--green-600); /* text on the subtle tint — formula step 600 */
+  --success-subtle: var(--green-50);
+  --success-border: var(--green-200);
+  --warning: var(--amber-600);
+  --warning-subtle: var(--amber-50);
+  --warning-border: var(--amber-200);
+  --destructive: var(--red-400);
+  --destructive-strong: var(--red-600); /* text on the subtle tint — formula step 600 */
+  --destructive-subtle: var(--red-50);
+  --destructive-border: var(--red-200);
+  --destructive-foreground: var(--white);
+  --info: var(--violet-400);
+  --info-subtle: var(--violet-50);
+  --info-border: var(--violet-200);
+
+  --radius: var(--radius-2); /* shadcn's base radius alias, for copy-in components */
+
+  /* Elevation — retheme with the scheme, so they live here, not in @theme */
+  --shadow-1: 0 1px 2px rgba(23, 19, 32, 0.08); /* raised: cards            */
+  --shadow-2: 0 4px 16px rgba(23, 19, 32, 0.12); /* overlay: menus, popovers */
+  --shadow-3: 0 16px 48px rgba(23, 19, 32, 0.22); /* modal: dialogs, sheets   */
+}
+
+/* ════════════════ DARK SCHEME ════════════════ */
+/* Semantic remap only — utilities keep resolving the same var() names, so no
+   component knows the scheme exists. `src/lib/theme.ts` stamps the attribute
+   (auto resolves against the OS); light needs no block because :root is light. */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: var(--gray-800);
+  --foreground: var(--gray-100);
+  --card: var(--gray-800);
+  --card-foreground: var(--gray-100);
+  --popover: var(--gray-800);
+  --popover-foreground: var(--gray-100);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --sweep: rgba(255, 255, 255, 0.16);
+
+  --select-chevron: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%23aaa2b3%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27m6%209%206%206%206-6%27%2F%3E%3C%2Fsvg%3E");
+
+  --muted: var(--gray-950);
+  --muted-foreground: var(--gray-400);
+  --foreground-disabled: var(--gray-600);
+  --foreground-inverse: var(--gray-900);
+
+  --border: var(--gray-700);
+  --border-strong: var(--gray-600);
+  --input: var(--gray-600);
+  --ring: var(--foreground);
+
+  --primary: var(--red-300);
+  --primary-hover: var(--red-250);
+  --primary-active: var(--red-400);
+  --primary-subtle: var(--red-950);
+  /* White on red-300 is 3.55:1 — under the 4.5:1 floor for the label on a filled
+     button. Ink instead of paper on this primary: 5.15:1, and better than the
+     light theme's 4.63:1. */
+  --primary-foreground: var(--gray-900);
+  --link: var(--red-300);
+
+  /* The quiet hover/selected surface lifts off the card rather than recessing */
+  --secondary: var(--gray-700);
+  --secondary-foreground: var(--gray-100);
+  --accent: var(--gray-700);
+  --accent-foreground: var(--gray-100);
+
+  --success: var(--green-200);
+  --success-strong: var(--green-200);
+  --success-subtle: var(--green-950);
+  --success-border: var(--green-600);
+  --warning: var(--amber-400);
+  --warning-subtle: var(--amber-950);
+  --warning-border: var(--amber-600);
+  --destructive: var(--red-300);
+  --destructive-strong: var(--red-200);
+  --destructive-subtle: var(--red-950);
+  --destructive-border: var(--red-600);
+  --destructive-foreground: var(--gray-900);
+  --info: var(--violet-200);
+  --info-subtle: var(--violet-950);
+  --info-border: var(--violet-600);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 16px 48px rgba(0, 0, 0, 0.65);
+}
+
+@theme inline {
+  /* Tailwind's stock scales are dropped so every colour, size, radius and shadow
+     in a screen resolves to a token from design/tokens.css and nothing else. */
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --spacing: initial;
+
+  /* Colour — the semantic roles above, mapped onto Tailwind's colour namespace.
+     `inline` keeps the var() reference in the utility so the dark block retints
+     every screen without regenerating a class. */
+
+  --color-transparent: transparent;
+  --color-current: currentcolor;
+  --color-inherit: inherit;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-scrim: var(--scrim);
+  --color-scrim-foreground: var(--scrim-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-foreground-disabled: var(--foreground-disabled);
+  --color-foreground-inverse: var(--foreground-inverse);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-primary-subtle: var(--primary-subtle);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--link);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-success: var(--success);
+  --color-success-strong: var(--success-strong);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-border: var(--success-border);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-border: var(--warning-border);
+  --color-destructive: var(--destructive);
+  --color-destructive-strong: var(--destructive-strong);
+  --color-destructive-subtle: var(--destructive-subtle);
+  --color-destructive-border: var(--destructive-border);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-border: var(--info-border);
+
+  --shadow-1: var(--shadow-1);
+  --shadow-2: var(--shadow-2);
+  --shadow-3: var(--shadow-3);
+}
+
+@theme {
+  /* Scales that never retheme. */
+
+  /* Type — the two families are self-hosted (@font-face above); both fall back to the system stack */
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+  --font-display: "Space Grotesk", var(--font-sans);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-100: 0.75rem; /* 12 — caption, overline        */
+  --text-200: 0.875rem; /* 14 — labels, tables, dense UI */
+  --text-300: 1rem; /* 16 — body (the default)       */
+  --text-400: 1.25rem; /* 20 — headings                 */
+  --text-500: 1.75rem; /* 28 — page title               */
+  --text-600: 2.5rem; /* 40 — display: covers, heroes  */
+  --text-body: var(--text-300);
+  --text-caption: var(--text-100);
+
+  --leading-tight: 1.25; /* headings, controls */
+  --leading-base: 1.5; /* body copy          */
+  --tracking-tight: -0.02em;
+  --tracking-caps: 0.06em;
+
+  /* Space — six shared rhythm steps. Utilities outside this scale are intentionally unavailable. */
+  --spacing-1: 0.25rem; /*  4 — inside controls          */
+  --spacing-2: 0.5rem; /*  8 — icon↔label, tight groups */
+  --spacing-3: 1rem; /* 16 — component padding, gaps  */
+  --spacing-4: 1.5rem; /* 24 — between components       */
+  --spacing-5: 2rem; /* 32 — between sections         */
+  --spacing-6: 4rem; /* 64 — page-level rhythm        */
+
+  /* Component dimensions — use these instead of page-specific magic numbers. */
+  --table-col-xs: 4rem;
+  --table-col-sm: 6rem;
+  --table-col-md: 10rem;
+  --table-col-lg: 12rem;
+  --table-min-width: 36rem;
+  --table-min-width-lg: 40rem;
+  --value-input-min-width: 6rem;
+
+  /* Shape — concentric nesting: outer radius = inner radius + padding */
+  --radius-1: 0.25rem; /*  4 — badges, chips, checkboxes */
+  --radius-2: 0.5rem; /*  8 — buttons, inputs, cards    */
+  --radius-3: 0.75rem; /* 12 — modals, sheets, panels    */
+  --radius-round: 9999px;
+
+  --border-1: 1px;
+  --border-2: 2px;
+
+  --z-index-chrome: 100;
+  --z-index-popover: 200;
+  --z-index-overlay: 300;
+  --z-index-modal: 400;
+  --z-index-toast: 500;
+  --z-index-tooltip: 600;
+
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --duration-slow: 500ms;
+  --duration-pulse: 2000ms; /* skeleton pulse cycle */
+  --duration-sweep: 1600ms; /* one pass of the busy sweep across a tile */
+  --duration-spin: 1000ms; /* one turn of a busy button's spinner */
+  --duration-transit: 300ms; /* an element travelling between two places (tile to drawer) */
+  --stagger-step: 40ms; /* the gap between pieces of one group arriving in turn */
+  --stagger-row: 30ms; /* the gap between table rows arriving in turn, capped at the eighth row */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decelerate: cubic-bezier(0, 0, 0.2, 1);
+
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  --icon-size-xs: 0.75rem;
+  --icon-size-sm: 1rem;
+  --icon-size-md: 1.25rem;
+  --icon-size-lg: 1.5rem;
+  --touch-target-min: 2.75rem;
+
+  --container-content: 72rem; /* standard pages         */
+  --container-narrow: 42rem; /* reading, focused flows */
+  --container-login: 22rem; /* the sign-in card (design/login.html) */
+  --measure: 65ch;
+
+  /* The shared layout applies these; pages never re-derive them */
+  --gutter-screen: var(--spacing-3);
+  --side-nav-width: 9rem;
+  --header-height: 3.5rem;
+  --header-clearance: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+  /* The wizard's own pinned band — workflow title plus the five tabs. It sits under
+     the topbar on every /w/:id screen, so anything sized against the window inside a
+     step subtracts this as well as the header clearance. */
+  --wizard-band-height: 8rem;
+
+  /* Page rhythm — fixed by the screen archetype */
+  --page-title-gap: var(--spacing-4);
+  --page-section-gap: var(--spacing-5);
+
+  /* ════════════════ 3 · COMPONENT ════════════════ */
+
+  --control-height: 2.25rem; /* 36 — the default control size          */
+  --control-height-sm: 2rem; /* 32 — dense contexts: table toolbars    */
+  --radius-control: var(--radius-2);
+  --control-padding-x: var(--spacing-3);
+  --control-padding-x-sm: var(--spacing-2); /* pairs with --control-height-sm */
+
+  /* Box model — a container's inner padding; one size per column. */
+  --box-padding-sm: var(--spacing-2);
+  --box-padding: var(--spacing-3);
+  --box-padding-lg: var(--spacing-4);
+
+  /* This app's frame (design/app.css component tier) */
+  --panel-width: 21rem;
+  --stage-rail-width: 15rem; /* the studio's stage rail (design/studio-redesign.html .rail) */
+  --drawer-width: 24rem;
+  --search-width: 18rem; /* a table toolbar's global search box */
+  --progress-min-width: 6rem;
+  --menu-pop-min-width: 11rem;
+  --slot-min: 8.5rem;
+  --tile-min: 9rem;
+  --card-min: 20rem;
+  --thumb-from: var(--info-subtle);
+  --thumb-mid: var(--info-border);
+  --thumb-to: var(--primary-subtle);
+  /* Placeholder figures on the Plan step (public/figures/peeps.svg). Semantic roles, so
+     the dark scheme retints the art along with everything else. */
+  --figure-ink: var(--muted-foreground);
+  --figure-skin: var(--card);
+  --figure-hair: var(--foreground-disabled);
+  --figure-cloth: var(--border);
+  --figure-shoe: var(--border-strong);
+
+  --animate-skeleton: skeleton-pulse var(--duration-pulse) var(--ease-standard) infinite;
+
+  @keyframes skeleton-pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+
+  --animate-spin: spin var(--duration-spin) linear infinite;
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  --animate-sweep: tile-sweep var(--duration-sweep) var(--ease-standard) infinite;
+
+  /* Overlays. Radix keeps a closing overlay mounted until its animation ends, so each
+     direction is a keyframe keyed on data-state. Every one animates transform and
+     opacity only: a centred dialog is placed with the separate translate property,
+     which these never touch. */
+  --animate-menu-in: menu-in var(--duration-fast) var(--ease-decelerate) both;
+  --animate-menu-in-above: menu-in-above var(--duration-fast) var(--ease-decelerate) both;
+  --animate-menu-out: menu-out var(--duration-fast) var(--ease-standard) both;
+  --animate-dialog-in: dialog-in var(--duration-base) var(--ease-decelerate) both;
+  --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-standard) both;
+  --animate-layer-in: layer-in var(--duration-base) var(--ease-decelerate) both;
+  --animate-scrim-in: fade-in var(--duration-fast) linear both;
+  --animate-scrim-out: fade-out var(--duration-fast) linear both;
+  --animate-sheet-in: sheet-in var(--duration-transit) var(--ease-decelerate) both;
+  --animate-sheet-out: sheet-out var(--duration-base) var(--ease-standard) both;
+  --animate-panel-in: panel-in var(--duration-transit) var(--ease-decelerate) both;
+
+  /* A finished image set into its slot, and the waiting layer it replaces. */
+  --animate-tile-set: tile-set var(--duration-base) var(--ease-decelerate) both;
+  --animate-fade-out: fade-out var(--duration-fast) var(--ease-standard) both;
+
+  /* A piece of the stack mark setting into place as a stage finishes. */
+  --animate-piece-set: piece-set var(--duration-base) var(--ease-standard) both;
+  /* An outline piece of the mark arriving on first use (Home's empty state). */
+  --animate-piece-in: tile-set var(--duration-fast) var(--ease-decelerate) both;
+
+  /* Home's rows settling in, top first, when the list replaces its loading skeleton. */
+  --animate-row-in: row-in var(--duration-fast) var(--ease-decelerate) both;
+
+  /* A table's selection bar settling over its toolbar, and leaving again. On a phone the
+     bar floats at the bottom, so it rises from below instead. */
+  --animate-bar-in: bar-in var(--duration-fast) var(--ease-decelerate) both;
+  --animate-bar-out: bar-in var(--duration-fast) var(--ease-standard) reverse both;
+  --animate-bar-in-below: bar-in-below var(--duration-fast) var(--ease-decelerate) both;
+  --animate-bar-out-below: bar-in-below var(--duration-fast) var(--ease-standard) reverse both;
+  --animate-toolbar-out: toolbar-out var(--duration-fast) var(--ease-standard) both;
+  --animate-toolbar-in: fade-in var(--duration-fast) var(--ease-decelerate) both;
+
+  /* Recovery codes just copied or downloaded: a ring flashes on the codes, and the first
+     time, the "I saved these codes" box glows once after it to show what comes next. */
+  --animate-codes-taken: codes-taken var(--duration-base) var(--ease-standard) both;
+  --animate-save-nudge: save-nudge calc(var(--duration-base) + var(--duration-fast)) var(--ease-standard)
+    var(--duration-fast) both;
+
+  /* A finished stage's result arriving while the screen is open: its status badge
+     settles, and the section it unlocks rises in under it. */
+  --animate-settle: settle var(--duration-fast) var(--ease-decelerate) both;
+  --animate-rise: rise var(--duration-base) var(--ease-decelerate) both;
+
+  /* Settings. The Save bar rises to the foot of the page when an edit pins it; a
+     confirmation's tick pops in beside the words that say what was done; a section's
+     unsaved dot shrinks away once its edits are saved. */
+  --animate-bar-rise: bar-rise var(--duration-base) var(--ease-decelerate) both;
+  --animate-saved-tick: saved-tick var(--duration-base) var(--ease-decelerate) both;
+  --animate-dot-out: dot-out var(--duration-fast) var(--ease-standard) both;
+  /* A picked value's tick, and a new checkpoint's mark: held, then faded. */
+  --animate-check-in: check-in var(--duration-fast) var(--ease-decelerate) both;
+  --animate-mark-fade: mark-fade calc(var(--duration-slow) + var(--duration-base)) var(--ease-standard) both;
+
+  @keyframes bar-rise {
+    from {
+      opacity: 0;
+      transform: translateY(100%);
+    }
+  }
+
+  @keyframes saved-tick {
+    0% {
+      opacity: 0;
+      transform: scale(0.4) rotate(-20deg);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+  }
+
+  @keyframes dot-out {
+    to {
+      opacity: 0;
+      transform: scale(0);
+    }
+  }
+
+  @keyframes check-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+
+  @keyframes mark-fade {
+    0%,
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(-4px);
+    }
+  }
+
+  @keyframes menu-in-above {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(4px);
+    }
+  }
+
+  @keyframes menu-out {
+    to {
+      opacity: 0;
+      transform: scale(0.98);
+    }
+  }
+
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+
+  @keyframes dialog-out {
+    to {
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+    }
+  }
+
+  @keyframes layer-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  @keyframes sheet-out {
+    to {
+      transform: translateY(100%);
+    }
+  }
+
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+
+  @keyframes codes-taken {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes save-nudge {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes piece-set {
+    from {
+      opacity: 0;
+      transform: translateY(-16px);
+    }
+  }
+
+  @keyframes row-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  @keyframes bar-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+
+  @keyframes bar-in-below {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+
+  /* Ends hidden, so the covered toolbar also leaves the tab order. */
+  @keyframes toolbar-out {
+    to {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: scale(0.92);
+    }
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  @keyframes tile-set {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
+
+  @keyframes tile-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+}
+
+@layer base {
+  html {
+    scroll-padding-top: calc(var(--header-height) + var(--spacing-3));
+  }
+
+  body {
+    background: var(--muted);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-base);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* A phone's floating selection bar (molecules/DataTable.tsx): the page grows by the
+     bar's height, so its last rows and footer scroll clear of it, and toasts lift above it. */
+  @media (width < 40rem) {
+    :root:has([data-selection-bar="open"]) {
+      --floating-bar-clearance: calc(
+        var(--touch-target-min) + 2 * var(--spacing-2) + 2 * var(--border-1) + var(--spacing-3)
+      );
+    }
+  }
+  body {
+    padding-bottom: var(--floating-bar-clearance, 0rem);
+  }
+
+  /* One visible ring everywhere — never removed without a token replacement
+     (apps/lora-studio/web/CLAUDE.md "Accessibility baseline"). */
+  :focus-visible {
+    outline: var(--focus-ring-width) solid var(--ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  ::selection {
+    background: var(--primary-subtle);
+  }
+
+  a {
+    color: var(--link);
+    text-decoration-thickness: var(--border-1);
+  }
+
+  a:hover {
+    color: var(--primary-hover);
+  }
+
+  /* Native range/checkbox/radio controls (every CheckRow/OptionCard) otherwise paint
+     in the browser's default blue. A ticked box is a selected state, so it takes the
+     neutral foreground rather than the brand red, which is kept for the primary action
+     and links (specs/010-redesign FR-030). */
+  input[type="range"],
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--foreground);
+  }
+}
+
+/* View transitions — a grid re-laid inside document.startViewTransition (the plan
+   gallery under its Focus slider). Only the named tiles animate, in the time a hover
+   takes; the page around them switches at once, so a slider mid-drag never ghosts. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--duration-fast);
+  animation-timing-function: var(--ease-standard);
+}
+
+/* Moving between screens: a stage's Continue, opening a LoRA from Home, signing in. The
+   top bar holds still, the LoRA's name, the mark and the current stage glide to their new
+   place, and the stage body rises in. A transition inside one screen marks the document
+   (lib/view-transition.ts), and the body is then left out so a slider never ghosts. */
+:root:not([data-view-transition="in-screen"]) [data-stage-body] {
+  view-transition-name: stage-body;
+}
+::view-transition-group(chrome),
+::view-transition-old(chrome),
+::view-transition-new(chrome) {
+  animation: none;
+}
+::view-transition-group(lora-name),
+::view-transition-group(brand),
+::view-transition-group(stage-current) {
+  animation-duration: var(--duration-base);
+}
+::view-transition-old(stage-body) {
+  animation: stage-body-out var(--duration-fast) var(--ease-standard) both;
+}
+::view-transition-new(stage-body) {
+  animation: stage-body-in var(--duration-base) var(--ease-decelerate) both;
+}
+/* Test render batches (TestPanel). A new batch lands on top while the older ones slide
+   down; a deleted one fades and the rows below close the gap. Named only inside a
+   screen's own transition, so a move between stages keeps them in the stage body. */
+:root[data-view-transition="in-screen"] [data-render-batch] {
+  view-transition-name: var(--render-batch-name);
+  view-transition-class: render-batch;
+}
+::view-transition-group(*.render-batch) {
+  animation-duration: var(--duration-base);
+}
+::view-transition-new(*.render-batch):only-child {
+  animation: render-batch-land var(--duration-base) var(--ease-decelerate) both;
+}
+/* Home's rows after a delete: the deleted rows slide out and the rest close the gap.
+   Named only inside the list's own transition, so opening a LoRA moves its name alone. */
+:root[data-view-transition="in-screen"] [data-lora] {
+  view-transition-name: var(--lora-row-name);
+  view-transition-class: lora-row;
+}
+::view-transition-group(*.lora-row) {
+  animation-duration: var(--duration-base);
+}
+::view-transition-old(*.lora-row):only-child {
+  animation: row-out var(--duration-fast) var(--ease-standard) both;
+}
+@keyframes row-out {
+  to {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+/* The Publish stage's cards. A link that lands puts the live card above them, and they
+   glide down to make room instead of jumping (PublishStage). Named only inside a
+   screen's own transition, like the render batches. */
+:root[data-view-transition="in-screen"] [data-publish-card] {
+  view-transition-name: var(--publish-card-name);
+}
+@keyframes render-batch-land {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+/* The image drawer on a desktop (DatasetStage, organisms/studio/image-travel.ts). The
+   picked picture travels between its tile and the drawer, and the panel slides in with
+   its own animation. On close the panel fades out towards the edge it came from. */
+::view-transition-group(image-focus) {
+  animation-duration: var(--duration-transit);
+}
+::view-transition-old(image-focus),
+::view-transition-new(image-focus) {
+  height: 100%;
+  object-fit: contain;
+}
+:root[data-view-transition="in-screen"] [data-image-panel] {
+  view-transition-name: image-panel;
+}
+::view-transition-new(image-panel):only-child {
+  animation-duration: var(--duration-transit);
+}
+::view-transition-old(image-panel):only-child {
+  animation: image-panel-out var(--duration-fast) var(--ease-standard) both;
+}
+@keyframes image-panel-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes stage-body-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes stage-body-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Sign-in and setup steps: the mark holds still, the card eases to its new height, the
+   old step lifts away and the new one settles in. An accepted password folds into its
+   done line, since the form and the line share the auth-password name. */
+::view-transition-group(auth-password) {
+  animation-duration: var(--duration-base);
+}
+::view-transition-old(auth-step) {
+  animation: auth-step-out var(--duration-base) var(--ease-standard) both;
+}
+::view-transition-new(auth-step) {
+  animation: auth-step-in var(--duration-base) var(--ease-decelerate) both;
+}
+@keyframes auth-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes auth-step-out {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/* Settings. A section switch slides the rail's current marker to the new entry and
+   fades the new section's card up; the old card goes quickly. Named only in the
+   router's transition, never in one inside a screen or a theme fade. */
+:root:not([data-view-transition]) [data-settings-current] > a {
+  view-transition-name: settings-current;
+}
+:root:not([data-view-transition]) [data-settings-section] {
+  view-transition-name: settings-section;
+}
+::view-transition-group(settings-section) {
+  animation: none;
+}
+::view-transition-old(settings-section) {
+  animation: fade-out calc(var(--duration-fast) * 0.6) var(--ease-standard) both;
+}
+::view-transition-new(settings-section) {
+  animation: settings-section-in var(--duration-fast) var(--ease-decelerate) both;
+}
+@keyframes settings-section-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+/* Settings → Checkpoints. A saved checkpoint is set into its family: the rows below
+   slide to make room and the new one lands; a deleted one fades and the gap closes. */
+:root[data-view-transition="in-screen"] [data-checkpoint-row] {
+  view-transition-name: var(--checkpoint-row-name);
+  view-transition-class: checkpoint-row;
+}
+::view-transition-group(*.checkpoint-row) {
+  animation-duration: var(--duration-base);
+}
+::view-transition-new(*.checkpoint-row):only-child {
+  animation: checkpoint-land var(--duration-base) var(--ease-decelerate) both;
+}
+::view-transition-old(*.checkpoint-row):only-child {
+  animation: fade-out var(--duration-fast) var(--ease-standard) both;
+}
+@keyframes checkpoint-land {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+/* A theme change fades the new colours in over the old ones. Only the new snapshot
+   moves, so there is no grey dip halfway. */
+:root[data-view-transition="theme"]::view-transition-old(*) {
+  animation: none;
+}
+:root[data-view-transition="theme"]::view-transition-new(*) {
+  animation: fade-in var(--duration-base) var(--ease-standard) both;
+}
+
+/* Reduced motion — essential feedback never rides on motion alone */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+    --duration-pulse: 0ms;
+    --duration-sweep: 0ms;
+    --duration-spin: 0ms;
+    --duration-transit: 0ms;
+    --stagger-step: 0ms;
+    --stagger-row: 0ms;
+  }
+}
+
+/* Tailwind's sr-only is absolutely placed but leaves its offsets at auto, so it sits
+   where the hidden text would have run. Inside a horizontal scroller with no positioned
+   ancestor that point lies off-screen, outside the scroller's clip, and the page grew
+   sideways (a table header at 390 px, the stage rail's state text). Pinned to its
+   containing block's corner it can never extend a page. Unlayered, so it outranks the
+   utility; `not-sr-only` sets `position: static`, which ignores these offsets. */
+.sr-only {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+}

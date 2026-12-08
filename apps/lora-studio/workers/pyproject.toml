@@ -1,0 +1,22 @@
+# Tooling config for the GPU workers. They are plain Python scripts baked into Docker
+# images, not a distributable package, so this file carries only lint + test settings.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "C4"]
+
+[tool.ruff.lint.per-file-ignores]
+# Each handler puts the sibling `common/` package on sys.path before importing it, so
+# its imports cannot sit at the top of the file.
+"*/handler.py" = ["E402"]
+
+[tool.pytest.ini_options]
+# importlib mode: all three workers ship a `tests/test_handler.py`, which the default
+# import mode cannot tell apart. `pythonpath` puts conftest.py and the shared package
+# within reach of tests no matter where pytest is invoked from.
+addopts = "--import-mode=importlib"
+pythonpath = [".", "common"]
+testpaths = ["common/tests", "qwen-image-edit/tests", "lora-train/tests", "preview-render/tests"]

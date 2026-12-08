@@ -1,0 +1,147 @@
+# Test flows
+
+One entry per user flow, with one test file per flow. Update this index in the same change as the tests.
+
+A flow test checks every step of the flow in one run. Lower-level tests (rules, adapters, components) sit under the flow they serve and prove one behaviour each. A behaviour is tested at one level only.
+
+Paths: `backend/` is `apps/lora-studio/api/tests/`, `frontend/` is `apps/lora-studio/web/src/`, `e2e/` is `apps/lora-studio/web/e2e/`.
+
+## 1. Expand path: create, plan, expand, caption, train, preview, deliver
+- **Test file:** `backend/flows/expand-path.flow.test.js` (API, test-mode, no external calls)
+- **Browser variant:** `e2e/expand-path.spec.ts` (desktop and phone width)
+- **Steps (API):**
+  1. Start: create a workflow; it lands on step 1 and the list shows its stage line.
+  2. Clothing: a character keeps the photos' clothing by default; Custom is refused without a description and saved with one.
+  3. Source: choose `dataset_expand`; the list moves to the Dataset stage.
+  4. References: upload two images; positions are 1 and 2.
+  5. Plan: configure 10 slots, generate them, hand-edit one.
+  6. Review: a pool the owner stopped (limit 0, intended 0) refuses Generate with `RUNPOD_POOL_DISABLED`; no item is written.
+  7. Review: a pool RunPod lowered to 0 is restored to its intended limit; a batch RunPod then refuses returns `RUNPOD_SUBMIT_REFUSED` and leaves no item behind.
+  8. Review: a plan with an unanswered slot is refused with `PLAN_INCOMPLETE`; no item is written.
+  9. Review: expand the plan into items, every instruction and the reference photo dressed in the chosen clothing, dealt into one batch per worker, and complete every generation job.
+  10. Review: regenerate one item; a v2 is appended and the current pointer moves. A refinement then edits v2 with the correction alone and keeps the planned instruction.
+  11. Review: caption the full dataset before it can train. A refined image loses its written caption and is captioned again; an edited caption stays.
+  12. Targets: add an SDXL and a Flux target.
+  13. Train: the dataset zip matches `CONTRACTS.md`; captions are trigger-first.
+  14. Runs: progress, then success for both targets, with files on the run.
+  15. Preview: render a weight sweep for the SDXL target.
+  16. Deliver: the listing starts as a draft, publish to both destinations, deliverables list everything.
+- **Steps (browser):** Subject with one reference; Dataset compose, write instructions, generate; finished images reach Review, missing captions write themselves, and one image opens in the drawer (a sheet at phone width).
+- **Lower levels:** writing instructions with the creator's guidance (trimmed, refused past 500 characters, used for that write only) in `backend/modules/workflows/plan.routes.test.js`, its place after every hard planner rule in `backend/modules/workflows/planner.domain.test.js`, and the Write instructions and Regenerate all split buttons with their guidance dialog (kept per LoRA for the tab, an empty box answered under it, focus back on the button after it closes), the Generating bar split by band, and the picture travelling between a tile and the drawer, in `DatasetStage.test.tsx`. Deleting one Test render or a whole Test batch (refused while it renders, scoped to the workflow, the trainer's sample files kept) in `backend/modules/preview/preview.routes.test.js`; the delete controls, the confirm naming the batch's image count and time, the inline error, and where focus lands after Cancel or a delete in `TestPanel.test.tsx`, which also covers a waiting batch's status in its own heading, a tile naming only the weight until its seed is known, and a new batch swapped in inside a view transition. Train's checkpoint choice, progress, Stop, the "Train again" label after a failed or stopped run with Training parameters linked from the failure, and the Test section arriving when training finishes on screen in `TrainStage.test.tsx`. Batch times show seconds only when two share a minute, in `lib/format-date.test.ts`.
+
+## 2. Upload path: create, upload, caption, train, deliver
+- **Test file:** `backend/flows/upload-path.flow.test.js`
+- **Browser variant:** `e2e/upload-path.spec.ts` (desktop and phone width)
+- **Steps (API):**
+  1. Start and Source: create the workflow, choose `upload_dataset`.
+  2. Upload: 12 images arrive as items already generated.
+  3. Captions: one job captions all 12 in chunks of 5.
+  4. Captions: a hand-edited caption survives a re-run with overwrite off.
+  5. Targets: add an SDXL and a Flux target.
+  6. Train: the zip carries every caption trigger-first; the edited one is not double-prefixed.
+  7. Runs: both targets complete with progress and files.
+  8. Deliver: deliverables show both trained targets.
+- **Steps (browser):** Subject with the dataset source and ten images; Dataset captions written on request, then Train; choose a checkpoint and train; four renders labelled with seed and weight; Publish listing.
+
+## 3. A job fails and the user reruns or dismisses it
+- **Test file:** `backend/flows/failed-job.flow.test.js`
+- **Steps:**
+  1. A failed job stays on the jobs menu with its reason and whether it can be re-run.
+  2. Dismiss removes it from the menu and leaves the job unchanged.
+  3. Dismissing twice is not an error.
+  4. A job that has not failed cannot be dismissed (409).
+  5. An unknown job id is a 404 from both routes.
+  6. A kind with no path back is refused on re-run and stays listed (409).
+- **Lower levels:** which service a re-run dispatches to, in `backend/modules/jobs/rerun-job.test.js`; the menu and retry in `JobsIndicator.test.tsx` and `LoraTable.test.tsx`.
+
+## 4. An operator configures Settings and checks endpoints
+- **Test file:** `backend/flows/settings-endpoints.flow.test.js`
+- **Steps:**
+  1. Settings are seeded once from `APP_PASSWORD`; booting again adds no row.
+  2. Every token provider answers `{ ok, detail, reason }`; an unsaved token is a result; an unknown provider is 400.
+  3. A token is encrypted at rest and returned masked.
+  4. A saved token tests ok and the result never echoes the secret.
+  5. A blank token keeps the stored one; null clears it.
+  6. A partial patch leaves other sections alone.
+  6a. A save that moves only save every N epochs is checked against the stored epochs; the answer carries the recommended values.
+  7. Clearing an endpoint id falls back to its env var.
+  8. Endpoint health answers for every kind.
+  9. Workers list the pool, its maximum, queue and worker states.
+  10. A pool maximum is set within 0 to 10, and becomes the pool's intended limit; anything else is 400.
+  11. Reset-workers drains and restores the endpoint.
+  12. Purge-queue reports how many jobs it removed.
+  13. Stopping one worker is 409 while RunPod does not support it.
+  14. An unknown endpoint kind is 400 on every route.
+  15. Every settings and endpoint route needs a session.
+  16. Changing the password: wrong current 401, too short 400, the new password re-gates sign-in, and the session that changed it carries on.
+  17. Checkpoints: the catalogue starts with the three seeded bases. Adding one checks its id, family and single https source; a taken id is 409. Marking it as base unmarks the family's previous base, and the Train stage's catalogue shows the change. The base cannot be deleted or unmarked (`CHECKPOINT_IS_BASE`), a checkpoint a target uses cannot be deleted (`CHECKPOINT_IN_USE`), and an unused one is deleted.
+- **Lower levels:** provider probe URLs and headers in `backend/modules/settings/token-probes.test.js`; the RunPod admin adapter in `backend/modules/runpod/rest-runpod-admin.test.js`; Terminate all refusing a stopped pool and retrying its restore in `backend/modules/runpod/cycle-endpoint-workers.test.js`; form behaviour in `SettingsForm.test.tsx`, `WorkersSection.test.tsx` and `CheckpointsSection.test.tsx`; the id a checkpoint's name suggests, and when closing its dialog would lose typing, in `checkpoints-model.test.ts`; the Train stage's catalogue cache forgetting a Settings change in `services/training.test.ts`.
+
+## 5. Manage LoRAs from Home
+- **Test file:** `e2e/manage-loras.spec.ts` (desktop and phone width)
+- **Steps:**
+  1. Create a LoRA and return to Home.
+  2. Rename from the row menu, saving on Enter.
+  3. Duplicate; tick both rows (a click beside the box ticks it, and no row moves), then Clear, which hands the keyboard to the search field; delete the copy behind a confirm that names it.
+  4. Search narrows the table; the status filter lives in the address.
+- **Lower levels:** list shape and filters, and deleting a LoRA removing every file it stored, in `backend/modules/workflows/workflows.routes.test.js`; row behaviour, and selecting several rows to delete them behind one confirm that names the count and lists up to three of them, with a failed row kept selected to try again, no stored list or detail drawing a deleted LoRA again, focus kept on the search field when the last page empties, a search with no results naming the search with Clear search and "0 of N", and the first-use mark setting its first piece when New LoRA is pointed at, in `LoraTable.test.tsx`.
+
+## 6. First-time setup and two-step sign-in
+- **Test file:** `backend/flows/sign-in.flow.test.js` (API, a fresh install with no `APP_PASSWORD`)
+- **Browser variant:** every e2e journey signs in through `signIn()` in `e2e/helpers.ts`, which enrols on a fresh database and enters a code after that.
+- **Steps:**
+  1. A fresh install answers `setup-required`; the password step is refused with `SETUP_REQUIRED`; no app route opens.
+  2. Two visitors set up at once: one wins, the other gets `SETUP_ALREADY_DONE`, and so does any later setup.
+  3. After the password the visitor must enrol, and still reaches no app route.
+  4. Enrolment shows the key, the `otpauth://` address and a QR code; a wrong code is `INVALID_CODE`; a right one signs in with ten recovery codes. Only the encrypted key and hashes are stored.
+  5. Once enrolled, the password alone cannot enrol again (`TWO_FACTOR_ALREADY_ENROLLED`).
+  6. A code that signed in is refused with `CODE_ALREADY_USED`; a code three steps ahead is `INVALID_CODE`; the next step's code signs in.
+  7. A recovery code signs in once, in any case, and the answer says nine are left. A spent or never-issued recovery code is `INVALID_RECOVERY_CODE`.
+  8. A password step older than 10 minutes is `SIGN_IN_EXPIRED`.
+  9. A trusted device skips the code but not the password, for 30 days, and stays trusted after sign-out.
+  10. New recovery codes ask for both factors, sign out every other session and end trust; the old codes stop working.
+  11. Moving to a new phone asks for both factors, then a code from the new key; other sessions end.
+  12. Changing the password signs out every other session; the one that changed it stays.
+- **Lower levels:** code matching, drift, reuse, code shapes and cookie currency in `backend/modules/auth/two-factor.domain.test.js`; cookie flags, validation and the guard in `backend/modules/auth/auth.routes.test.js`; the screens in `SignInFlow.test.tsx` and `TwoFactorSection.test.tsx`.
+
+## Rules (unit tests, grouped by rule)
+
+| Rule | Test file |
+|---|---|
+| Caption style, trigger word and prefixing | `backend/modules/dataset/captions.domain.test.js`, `backend/modules/workflows/trigger-word.domain.test.js` |
+| Dataset item fidelity judging | `backend/modules/dataset/fidelity.domain.test.js`, `backend/modules/dataset/check-item-fidelity.test.js` |
+| Image-edit job inputs, model aliases, and dealing a set across workers | `backend/modules/dataset/qwen-edit-job.domain.test.js` |
+| Plan slots, axes and composition | `backend/modules/workflows/planner.domain.test.js`, `backend/modules/workflows/clothing.domain.test.js`, `backend/modules/workflows/composition.domain.test.js`, `backend/modules/settings/axes-catalog.test.js`, `plan-model.test.ts`, `composition-model.test.ts` |
+| Workflow steps and stages | `backend/modules/workflows/workflow.domain.test.js`, `stage-model.test.ts`, `wizard-model.test.ts`, `routes.test.ts` |
+| Training recipe, cost and targets | `backend/modules/training/training.domain.test.js`, `training-model.test.ts`, `train-stage-model.test.ts` |
+| Listing and publishing | `backend/modules/publishing/listing.domain.test.js` |
+| Settings merge, masking and encryption | `backend/modules/settings/settings.domain.test.js`, `backend/modules/settings/prompt-for-family.test.js`, `settings-model.test.ts` |
+| Pool decision: ready, restore or disabled | `backend/modules/runpod/pool.domain.test.js` |
+| Endpoint health and readiness | `backend/modules/runpod/endpoint-health.domain.test.js`, `backend/modules/runpod/readiness.domain.test.js`, `backend/modules/runpod/runpod-port.test.js` |
+| Re-run eligibility by job kind | `backend/modules/jobs/job-rerun.test.js` |
+| Pagination | `backend/shared/pagination.test.js` |
+| Error reports: off without a DSN, credentials scrubbed | `backend/shared/error-reports.test.js`, `apps/lora-studio/workers/common/tests/test_error_shaping.py` |
+| Two-step sign-in: code matching, drift, reuse, recovery codes, cookie currency | `backend/modules/auth/two-factor.domain.test.js` |
+| New password length and confirmation | `password-rules.test.ts` |
+| Subject, dataset, preview and activity models | `subject-model.test.ts`, `dataset-stage-model.test.ts`, `dataset-model.test.ts`, `preview-model.test.ts`, `activity-model.test.ts` |
+| Formatting, errors, theme | `format-date.test.ts`, `error-message.test.ts`, `theme.test.ts` |
+| GPU worker inputs, catalogue, errors, progress | `apps/lora-studio/workers/common/tests/*`, `apps/lora-studio/workers/*/tests/test_handler.py` |
+| Pools below their intended worker limit | `apps/lora-studio/workers/scripts/check_worker_limits.py --self-test` (run by `worker-limits.yml`) |
+
+## Contract, adapter and component tests
+
+These stay at their own level. Each serves the flows shown and does not repeat their steps.
+
+| Level | Files | Flows |
+|---|---|---|
+| Contract (HTTP) | `backend/modules/workflows/*.routes.test.js`, `backend/modules/dataset/*.routes.test.js`, `backend/modules/training/train.routes.test.js`, `backend/modules/preview/*.routes.test.js`, `backend/modules/publishing/deliver.routes.test.js`, `backend/modules/jobs/callbacks.routes.test.js`, `backend/modules/storage/*.routes.test.js`, `backend/modules/runpod/test-worker.routes.test.js`, `backend/modules/auth/auth.routes.test.js`, `backend/app.test.js` | 1, 2, 5, 6 |
+| Adapter and service | `backend/modules/gemini/*`, `backend/modules/runpod/rest-runpod*.test.js`, `backend/modules/runpod/{check-readiness,cycle-endpoint-workers,list-endpoint-health,list-workers,endpoint-ids}.test.js`, `backend/modules/jobs/{job-provider,reconcile-runpod-jobs,rerun-job}.test.js`, `backend/modules/storage/*.storage.test.js`, `backend/modules/dataset/{submit-item-generation,generate-item-thumbnail}.test.js`, `backend/modules/settings/token-probes.test.js` | 1, 2, 3, 4 |
+| Repo and migrations | `backend/repo/repos.test.js`, `backend/migrations.test.js`, `backend/helpers/harness.guard.test.js` | all |
+| Frontend services and hooks | `services/*.test.ts`, `lib/use-resource.test.ts`, `use-dataset-items.test.ts`, `use-runs.test.ts`, `downscale-image.test.ts` | 1, 2, 4, 5 |
+| Frontend components | `organisms/studio/*.test.tsx`, `organisms/chrome/*.test.tsx`, `organisms/home/LoraTable.test.tsx`, `organisms/settings/*.test.tsx`, `organisms/auth/SignInFlow.test.tsx`, `organisms/wizard/WizardSubStepper.test.tsx`, `pages/studio/StudioStagePage.test.tsx`, shared atoms and molecules | 1, 2, 3, 4, 5, 6 |
+
+## Cross-cutting variants
+
+- **Viewport:** each browser flow runs on desktop and on a Pixel 7 (`playwright.config.ts` projects).
+- **Error state:** a step inside the flow that can fail (flow 3 for jobs; 4xx steps in flows 1, 2 and 4).
+- **Language:** `pnpm --filter lora-studio-web i18n:check` checks that the English and Chinese catalogues match.
