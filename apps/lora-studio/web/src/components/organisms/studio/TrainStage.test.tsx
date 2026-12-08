@@ -80,8 +80,6 @@ describe("TrainStage", () => {
     expect(screen.getByRole("link", { name: "Open Example SDXL fine-tune on Civitai" }).getAttribute("href")).toBe(
       "https://civitai.com/models/100001",
     );
-    // Civitai is a link out, for a look at more checkpoints.
-    expect(screen.getByRole("link", { name: "Browse on Civitai" }).getAttribute("href")).toMatch(/^https:\/\/civitai\.com\/models\?types=Checkpoint/);
     expect(primary().textContent).toBe("Pick a checkpoint");
     expect(primary().matches(":disabled")).toBe(true);
 
@@ -178,7 +176,7 @@ describe("TrainStage", () => {
     expect(screen.queryByText(/CUDA/)).toBe(null);
   });
 
-  it("opens the Test section once trained, and continues to Publish, saying so next to the button when that fails", async () => {
+  it("moves on to Review once trained, saying so next to the button when that fails", async () => {
     const user = userEvent.setup();
     state.targets.targets = [target("sdxl-1.0", "SDXL 1.0 base")];
     // A run that finishes while the screen is open re-reads the LoRA, so the stage
@@ -188,27 +186,23 @@ describe("TrainStage", () => {
     state.runs = [run("succeeded")];
     await act(async () => training.router.navigate("/w/wf-1/train?poll"));
     expect(shell.refresh).toHaveBeenCalledTimes(1);
-    // It also plays the arrival: the Test section rises in under the Trained badge.
-    expect(screen.getByText("test panel").parentElement!.hasAttribute("data-arrived")).toBe(true);
     training.unmount();
 
     vi.mocked(updateWorkflow).mockRejectedValueOnce(new Error("offline"));
     renderStage();
-    expect(shell.refresh).toHaveBeenCalledTimes(1);
-    // A LoRA opened already trained stays still.
-    expect(screen.getByText("test panel").parentElement!.hasAttribute("data-arrived")).toBe(false);
     expect(screen.getAllByText("Trained").length).toBeGreaterThan(0);
-    expect(screen.getByText("test panel")).toBeTruthy();
+    // Rendering lives on the Review stage, not here.
+    expect(screen.queryByText("test panel")).toBe(null);
 
-    await user.click(screen.getByRole("button", { name: "Continue to publish" }));
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
     const failure = await screen.findByRole("alert");
-    expect(failure.textContent).toContain("Couldn't move on to publishing.Try again");
-    expect(failure.parentElement!.contains(screen.getByRole("button", { name: "Continue to publish" }))).toBe(true);
+    expect(failure.textContent).toContain("Couldn't move on to review.Try again");
+    expect(failure.parentElement!.contains(screen.getByRole("button", { name: "Continue to review" }))).toBe(true);
     expect(shell.setSaveState).not.toHaveBeenCalled();
 
     await user.click(within(failure).getByRole("button", { name: /try again/i }));
-    expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "deliver" });
-    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/publish"));
+    expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "preview" });
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/test"));
   });
 
   it("shows a LoRA from before one checkpoint per LoRA on its first target, naming the others", () => {

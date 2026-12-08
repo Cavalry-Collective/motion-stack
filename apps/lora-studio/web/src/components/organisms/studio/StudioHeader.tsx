@@ -7,7 +7,11 @@ import { workflowFamilyLabel, workflowTypeLabel } from "@/lib/workflow-labels";
 import { updateWorkflow } from "@/services/workflows";
 import type { Workflow, WorkflowFamily, WorkflowType } from "@/services/workflows";
 
-import { STACK_PIECE_COUNT, StackMark } from "../chrome/StackMark";
+import { STUDIO_STAGES } from "@/lib/routes";
+
+import { StageDots } from "./StageDots";
+import { stagesDone } from "./stage-model";
+import type { StageProgress } from "./stage-model";
 import { SavedIndicator } from "../wizard/WizardShell";
 import type { SaveState } from "../wizard/WizardShell";
 
@@ -32,14 +36,14 @@ type HeaderWorkflow = { id: string; name: string; type: WorkflowType; family: Wo
  */
 export function StudioHeader({
   workflow,
-  stagesDone = null,
+  stageProgress = null,
   saveState,
   setSaveState,
   applyWorkflow,
 }: {
   workflow: HeaderWorkflow | null;
-  /** How many stages are finished, for the stack mark; null before the LoRA exists. */
-  stagesDone?: number | null;
+  /** Where the LoRA stands, for the stage dots; null before the LoRA exists. */
+  stageProgress?: StageProgress | null;
   saveState: SaveState;
   setSaveState: (state: SaveState) => void;
   applyWorkflow: (updated: Workflow) => void;
@@ -56,15 +60,15 @@ export function StudioHeader({
       )}
     >
       <nav aria-label={t("studio.breadcrumb_label")} className="flex max-w-full min-w-[0px] items-center gap-2 text-200">
-        {stagesDone !== null ? (
+        {stageProgress !== null ? (
           // The rail says the same in words at `lg` and up, so the mark is drawn only where
           // the rail is a strip without its status lines.
           <span
             role="img"
-            aria-label={t("studio.stages_done", { count: stagesDone, total: STACK_PIECE_COUNT })}
+            aria-label={t("studio.stages_done", { count: stagesDone(stageProgress), total: STUDIO_STAGES.length })}
             className="inline-flex shrink-0 text-[length:var(--icon-size-md)] text-foreground lg:hidden"
           >
-            <StackMark set={stagesDone} />
+            <StageDots progress={stageProgress} />
           </span>
         ) : null}
         {workflow ? (

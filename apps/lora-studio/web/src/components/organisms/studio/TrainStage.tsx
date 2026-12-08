@@ -53,7 +53,6 @@ import { useRuns } from "../wizard/use-runs";
 import { useTargets } from "../wizard/use-targets";
 import type { SaveState } from "../wizard/WizardShell";
 import { runPercent, secondsLeft, trainPhase } from "./train-stage-model";
-import { TestPanel } from "./TestPanel";
 import { workerActivity } from "./worker-activity";
 import { WorkerActivityLine } from "./WorkerActivityLine";
 
@@ -61,7 +60,6 @@ import { WorkerActivityLine } from "./WorkerActivityLine";
 const ACTIVITY_CLOCK_MS = 1000;
 
 /** Civitai's checkpoint listing, so the creator can look for one to train on. */
-const CIVITAI_CHECKPOINTS_URL = "https://civitai.com/models?types=Checkpoint";
 
 /** The site a checkpoint's page is on, named the way the creator knows it. */
 function pageSite(pageUrl: string): string {
@@ -256,16 +254,16 @@ export function TrainStage({
     );
   }
 
-  const continueToPublish = () =>
+  const continueToReview = () =>
     run(
       "continuing",
       "train.continue_error",
-      () => void continueToPublish(),
+      () => void continueToReview(),
       async () => {
         applyWorkflow(
-          await updateWorkflow(workflow.id, { current_step: "deliver" }),
+          await updateWorkflow(workflow.id, { current_step: "preview" }),
         );
-        router.push(routes.studioStage(workflow.id, "publish"), { viewTransition: true });
+        router.push(routes.studioStage(workflow.id, "test"), { viewTransition: true });
       },
     );
 
@@ -294,7 +292,7 @@ export function TrainStage({
       <Button
         variant="primary"
         busy={busy === "continuing"}
-        onClick={() => void continueToPublish()}
+        onClick={() => void continueToReview()}
       >
         {busy === "continuing" ? t("train.continuing") : t("train.continue")}
       </Button>
@@ -343,20 +341,7 @@ export function TrainStage({
         <SectionHead
           as="h2"
           title={t("train.checkpoints")}
-          trail={
-            <span className="flex flex-wrap items-center gap-x-3">
-              <a
-                href={CIVITAI_CHECKPOINTS_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1"
-              >
-                {t("train.browse_civitai")}
-                <ExternalLink aria-hidden className="size-(--icon-size-xs)" />
-              </a>
-              <Link href={paramsHref}>{t("train.params_link")}</Link>
-            </span>
-          }
+          trail={<Link href={paramsHref}>{t("train.params_link")}</Link>}
         />
         {status === "loading" ? (
           <SkeletonGroup>
@@ -528,18 +513,6 @@ export function TrainStage({
         ) : null}
       </Card>
 
-      {phase === "trained" && target ? (
-        <div
-          data-arrived={trainedWhileOpen ? "" : undefined}
-          className="grid grid-cols-[minmax(0,1fr)] data-arrived:animate-rise data-arrived:[animation-delay:var(--stagger-step)] motion-reduce:animate-none"
-        >
-          <TestPanel
-            workflowId={workflow.id}
-            triggerWord={workflow.triggerWord}
-            target={target}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }

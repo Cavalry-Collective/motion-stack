@@ -20,9 +20,9 @@ const expand = (currentStep: string) => ({ currentStep, sourceMode: "dataset_exp
 const upload = (currentStep: string) => ({ currentStep, sourceMode: "upload_dataset" as const });
 
 describe("stage of each step", () => {
-  it("files every wizard step under one of the four stages", () => {
+  it("files every wizard step under one of the five stages", () => {
     const stages = WIZARD_SEGMENTS.map(stageForSegment);
-    expect(new Set(stages)).toEqual(new Set(["subject", "dataset", "train", "publish"]));
+    expect(new Set(stages)).toEqual(new Set(["subject", "dataset", "train", "test", "publish"]));
   });
 
   it.each([
@@ -35,7 +35,7 @@ describe("stage of each step", () => {
     ["captions", "dataset"],
     ["trigger", "dataset"],
     ["targets", "train"],
-    ["preview", "train"],
+    ["preview", "test"],
     ["deliver", "publish"],
   ])("puts %s under %s", (step, stage) => {
     expect(stageForStep(step)).toBe(stage);
@@ -65,20 +65,22 @@ describe("reachability and status", () => {
   });
 
   it("marks earlier stages done, the reached one current and later ones locked", () => {
-    const progress = expand("preview");
+    const progress = expand("targets");
     expect(stageStatus("subject", progress)).toBe("done");
     expect(stageStatus("dataset", progress)).toBe("done");
     expect(stageStatus("train", progress)).toBe("current");
+    expect(stageStatus("test", progress)).toBe("locked");
     expect(stageStatus("publish", progress)).toBe("locked");
     expect(stagesDone(progress)).toBe(2);
   });
 
   it("marks Train done once a run succeeded and Publish done once any site has the link", () => {
-    expect(stageStatus("train", { ...expand("preview"), trained: true })).toBe("done");
+    expect(stageStatus("train", { ...expand("targets"), trained: true })).toBe("done");
+    expect(stageStatus("test", expand("preview"))).toBe("current");
     const published = { ...expand("deliver"), trained: true, publishedOn: ["civitai"] };
     expect(stageStatus("publish", expand("deliver"))).toBe("current");
     expect(stageStatus("publish", published)).toBe("done");
-    expect(stagesDone(published)).toBe(4);
+    expect(stagesDone(published)).toBe(5);
   });
 
   it("treats the legacy source step as references", () => {
@@ -90,7 +92,8 @@ describe("which step a stage shows", () => {
   it("opens on the furthest step reached inside the stage", () => {
     expect(stageEntrySegment("dataset", expand("captions"))).toBe("captions");
     expect(stageEntrySegment("subject", expand("captions"))).toBe("references");
-    expect(stageEntrySegment("train", upload("deliver"))).toBe("preview");
+    expect(stageEntrySegment("train", upload("deliver"))).toBe("targets");
+    expect(stageEntrySegment("test", upload("deliver"))).toBe("preview");
   });
 
   it("opens an unreached stage on its first step", () => {

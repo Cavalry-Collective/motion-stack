@@ -2,6 +2,7 @@ import { useMatches, useParams, useSearchParams } from "react-router";
 
 import { DatasetStage } from "@/components/organisms/studio/DatasetStage";
 import { PublishStage } from "@/components/organisms/studio/PublishStage";
+import { ReviewStage } from "@/components/organisms/studio/ReviewStage";
 import { StudioShell } from "@/components/organisms/studio/StudioShell";
 import { SubjectStage } from "@/components/organisms/studio/SubjectStage";
 import { TrainStage } from "@/components/organisms/studio/TrainStage";
@@ -37,6 +38,8 @@ export function StudioStagePage() {
             return (
               <TrainStage key={workflow.id} workflow={workflow} refresh={refresh} applyWorkflow={applyWorkflow} setSaveState={setSaveState} />
             );
+          case "test":
+            return <ReviewStage key={workflow.id} workflow={workflow} applyWorkflow={applyWorkflow} />;
           case "publish":
             return <PublishStage key={workflow.id} workflow={workflow} refresh={refresh} setSaveState={setSaveState} />;
         }

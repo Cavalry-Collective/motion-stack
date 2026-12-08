@@ -45,8 +45,12 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await expect(page.getByText("Trained").filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
   });
 
-  await test.step("Test — four renders, labelled with seed and weight", async () => {
-    await page.getByRole("button", { name: /^Render 4/ }).click();
+  await test.step("Review — its own stage, where one render or several show their prompt, seed and weight", async () => {
+    await page.getByRole("button", { name: "Continue to review" }).click();
+    await expect(page).toHaveURL(`/w/${id}/test`);
+    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
+    await page.getByRole("combobox", { name: "Renders" }).selectOption("1");
+    await page.getByRole("button", { name: /^Render 1/ }).click();
     await completeOpenJobs(page.request, id, 1);
     await expect(page.getByText(/^seed \S+ · 0\.80$/).first()).toBeVisible({ timeout: 60_000 });
   });

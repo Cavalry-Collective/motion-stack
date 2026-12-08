@@ -24,6 +24,7 @@ const SCREEN_PATHS = {
   "studio-subject": "/w/:id/subject",
   "studio-dataset": "/w/:id/dataset",
   "studio-train": "/w/:id/train",
+  "studio-test": "/w/:id/test",
   "studio-publish": "/w/:id/publish",
   // The wizard's per-step addresses. They no longer render screens of their own: each
   // redirects to its stage with the step in `?step=`, so old links and every
@@ -66,8 +67,8 @@ export const WIZARD_SEGMENTS = [
 
 export type WizardSegment = (typeof WIZARD_SEGMENTS)[number];
 
-/** The studio's four stages, in order. */
-export const STUDIO_STAGES = ["subject", "dataset", "train", "publish"] as const;
+/** The studio's five stages, in order. Review is keyed `test`, because `review` is already a Dataset step. */
+export const STUDIO_STAGES = ["subject", "dataset", "train", "test", "publish"] as const;
 
 export type StudioStage = (typeof STUDIO_STAGES)[number];
 
@@ -75,6 +76,7 @@ const STAGE_SCREEN = {
   subject: "/w/:id/subject",
   dataset: "/w/:id/dataset",
   train: "/w/:id/train",
+  test: "/w/:id/test",
   publish: "/w/:id/publish",
 } as const satisfies Record<StudioStage, string>;
 

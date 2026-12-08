@@ -10,7 +10,7 @@ import { Link } from "@/lib/navigation";
 import { STUDIO_STAGES, routes } from "@/lib/routes";
 import type { StudioStage } from "@/lib/routes";
 
-import { STACK_PIECE_COUNT, StackMark } from "../chrome/StackMark";
+import { StageDots } from "./StageDots";
 import { isStageReachable, stageStatus, stagesDone, stageSummary } from "./stage-model";
 import type { StageSummaryInput } from "./stage-model";
 
@@ -18,6 +18,7 @@ const STAGE_LABEL_KEY: Record<StudioStage, MessageKey> = {
   subject: "studio.stage_subject",
   dataset: "studio.stage_dataset",
   train: "studio.stage_train",
+  test: "studio.stage_test",
   publish: "studio.stage_publish",
 };
 
@@ -27,7 +28,7 @@ export function stageLabel(stage: StudioStage): string {
 
 /**
  * The studio's only stage navigation (FR-002, design/studio-redesign.html `.rail`): the
- * four stages with a one-line live status each. A stage the LoRA has not reached is
+ * five stages with a one-line live status each. A stage the LoRA has not reached is
  * shown but not linked. Below `lg` it lays out as a horizontal strip and drops the
  * status lines, which the stage screen itself repeats.
  *
@@ -44,7 +45,7 @@ export function StageRail({
   current: StudioStage;
   workflow: StageSummaryInput | null;
 }) {
-  // On a phone the rail is a strip narrower than its four stages. Scroll only as far as
+  // On a phone the rail is a strip narrower than its five stages. Scroll only as far as
   // brings the current stage into view: centring it would push "Your LoRAs", the only
   // way back on a phone, off the left edge even when every stage already fits.
   const currentRef = useRef<HTMLLIElement>(null);
@@ -124,11 +125,11 @@ export function StageRail({
       </ol>
       {workflow ? (
         // At `lg` and up only: below that the rail is a strip, and the studio header
-        // carries the mark instead, so it is never shown twice.
+        // carries the dots instead, so they are never shown twice.
         <div className="mx-2 mt-4 flex items-center gap-3 border-t border-border pt-4 max-lg:hidden">
-          <StackMark set={stagesDone(workflow)} className="size-[calc(var(--spacing-4)*2)] text-foreground" />
+          <StageDots progress={workflow} />
           <span className="text-caption text-muted-foreground">
-            {t("studio.stages_done", { count: stagesDone(workflow), total: STACK_PIECE_COUNT })}
+            {t("studio.stages_done", { count: stagesDone(workflow), total: STUDIO_STAGES.length })}
           </span>
         </div>
       ) : null}

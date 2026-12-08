@@ -77,7 +77,7 @@ export const router = createBrowserRouter([
       // redirects once more into the stage.
       { path: screenPath("wizard"), element: <WizardRedirect /> },
       { path: screenPath("new-lora"), element: <NewLoraPage /> },
-      // The four studio stages. Each reads its stage off `handle`.
+      // The five studio stages. Each reads its stage off `handle`.
       {
         path: screenPath("studio-subject"),
         handle: { stage: "subject" },
@@ -91,6 +91,11 @@ export const router = createBrowserRouter([
       {
         path: screenPath("studio-train"),
         handle: { stage: "train" },
+        element: <StudioStagePage />,
+      },
+      {
+        path: screenPath("studio-test"),
+        handle: { stage: "test" },
         element: <StudioStagePage />,
       },
       {

@@ -23,7 +23,7 @@ import type { SaveState, WizardShellChildProps } from "../wizard/WizardShell";
 import { StepContentSkeleton } from "../wizard/WizardShellSkeleton";
 import { StageRail, stageLabel } from "./StageRail";
 import { CONTEXT_ROW_MIN_HEIGHT, StudioHeader } from "./StudioHeader";
-import { furthestReachableStage, isStageReachable, resolveStageSegment, stagesDone } from "./stage-model";
+import { furthestReachableStage, isStageReachable, resolveStageSegment } from "./stage-model";
 import { workflowCacheKey } from "./workflow-cache";
 
 export type StudioShellChildProps = WizardShellChildProps & { segment: WizardSegment };
@@ -33,6 +33,7 @@ const STAGE_SKELETON_CARDS: Record<StudioStage, string[]> = {
   subject: ["h-[calc(var(--spacing-6)*6.5)]", "h-[calc(var(--spacing-6)*3.75)]"],
   dataset: ["h-[calc(var(--spacing-6)*4)]"],
   train: ["h-[calc(var(--spacing-6)*4)]"],
+  test: ["h-[calc(var(--spacing-6)*6)]"],
   publish: ["h-[calc(var(--spacing-6)*4)]"],
 };
 
@@ -232,7 +233,7 @@ export function StudioShell({
       <StaleHoldArea stale={!confirmed}>
         <StudioHeader
           workflow={current}
-          stagesDone={stagesDone(current)}
+          stageProgress={current}
           saveState={saveState}
           setSaveState={setSaveState}
           applyWorkflow={applyWorkflow}

@@ -23,6 +23,9 @@ vi.mock("@/components/organisms/studio/SubjectStage", () => ({
 vi.mock("@/components/organisms/studio/DatasetStage", () => ({
   DatasetStage: () => <p>dataset screen</p>,
 }));
+vi.mock("@/components/organisms/studio/ReviewStage", () => ({
+  ReviewStage: () => <p>review screen</p>,
+}));
 vi.mock("@/components/organisms/studio/TrainStage", () => ({
   TrainStage: () => <p>train screen</p>,
 }));
@@ -57,6 +60,7 @@ function renderAt(path: string) {
       { path: screenPath("studio-subject"), handle: { stage: "subject" }, element: <StudioStagePage /> },
       { path: screenPath("studio-dataset"), handle: { stage: "dataset" }, element: <StudioStagePage /> },
       { path: screenPath("studio-train"), handle: { stage: "train" }, element: <StudioStagePage /> },
+      { path: screenPath("studio-test"), handle: { stage: "test" }, element: <StudioStagePage /> },
       { path: screenPath("studio-publish"), handle: { stage: "publish" }, element: <StudioStagePage /> },
       { path: screenPath("wizard-start"), handle: { segment: "start" }, element: <LegacyStepRedirect /> },
       { path: screenPath("wizard-model"), handle: { segment: "model" }, element: <LegacyStepRedirect /> },
@@ -138,8 +142,8 @@ describe("old step addresses", () => {
   it("send a board's Next on to the following step's stage", async () => {
     getWorkflowMock.mockResolvedValue(lora("preview"));
     const router = renderAt("/w/wf-1/preview");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/w/wf-1/train"));
-    expect(await screen.findByText("train screen")).toBeTruthy();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/w/wf-1/test"));
+    expect(await screen.findByText("review screen")).toBeTruthy();
   });
 
   it("send the old new-workflow address to the new-LoRA screen", async () => {

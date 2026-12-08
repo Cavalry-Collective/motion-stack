@@ -9,7 +9,7 @@ import type { WizardProgress } from "../wizard/wizard-model";
 import { DESTINATION_SITES } from "./DestinationHandoff";
 
 /**
- * The studio's four stages over the wizard's step model. The backend keeps its `current_step` values; this file is the one place that
+ * The studio's five stages over the wizard's step model. The backend keeps its `current_step` values; this file is the one place that
  * says which stage each step belongs to, so the rail, the stage guard and the legacy
  * redirects agree.
  *
@@ -28,7 +28,7 @@ const SEGMENT_STAGE: Record<WizardSegment, StudioStage> = {
   captions: "dataset",
   trigger: "dataset",
   targets: "train",
-  preview: "train",
+  preview: "test",
   deliver: "publish",
 };
 
@@ -74,7 +74,7 @@ export function stageStatus(stage: StudioStage, progress: StageProgress): StageS
   return position === reached ? "current" : "locked";
 }
 
-/** How many of the four stages are finished; each one sets a piece of the stack mark. */
+/** How many of the five stages are finished; each one fills a dot. */
 export function stagesDone(progress: StageProgress): number {
   return STUDIO_STAGES.filter((stage) => stageStatus(stage, progress) === "done").length;
 }

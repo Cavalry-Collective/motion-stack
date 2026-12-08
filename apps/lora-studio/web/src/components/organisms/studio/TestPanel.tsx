@@ -75,7 +75,7 @@ const IDEAS: { idea: string; label: MessageKey }[] = [
   { idea: "Action pose", label: "test.idea_action" },
 ];
 
-const RENDER_COUNTS = [4, 8] as const;
+const RENDER_COUNTS = [1, 4, 8] as const;
 /** How often a waiting render's clock ticks. */
 const ACTIVITY_CLOCK_MS = 1000;
 const SIZES = ["1024x1024", "896x1152", "1152x896"] as const;
@@ -84,7 +84,7 @@ const SHOWN_RENDERS = 24;
 
 /**
  * Test your LoRA (design/studio-redesign.html `testCard`, FR-019, FR-020): the one Test
- * section Train and Publish share. A prompt in the family's style with suggestions and
+ * section of the Review stage. A prompt in the family's style with suggestions and
  * one-click ideas, the weight and the render count up front, sampler settings behind
  * Advanced, and the newest renders labelled with their seed and weight.
  */
@@ -106,7 +106,7 @@ export function TestPanel({
   const [description, setDescription] = useState("");
   const [reference, setReference] = useState<ReferenceImage | null>(null);
   const [weight, setWeight] = useState(0.8);
-  const [count, setCount] = useState<number>(RENDER_COUNTS[0]);
+  const [count, setCount] = useState<number>(4);
   const [steps, setSteps] = useState(defaults.steps);
   const [cfg, setCfg] = useState(defaults.cfg);
   const [sampler, setSampler] = useState(defaults.sampler);
