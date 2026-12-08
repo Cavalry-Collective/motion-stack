@@ -1,4 +1,4 @@
-const COLUMNS = `id, workflow_id, target_id, request, results, status, job_id, created_at, updated_at`;
+const COLUMNS = `id, workflow_id, target_id, request, results, status, job_id, listed, created_at, updated_at`;
 
 const toBatch = (row) => ({
   id: row.id,
@@ -8,6 +8,7 @@ const toBatch = (row) => ({
   results: row.results,
   status: row.status,
   jobId: row.job_id,
+  listed: row.listed,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -52,6 +53,14 @@ export function makePreviewBatchesRepo({ pool }) {
         [workflowId],
       );
       return rows.map(toBatch);
+    },
+
+    async setListed(id, pathnames, client = pool) {
+      const { rows } = await client.query(
+        `UPDATE preview_batches SET listed = $2::text[] WHERE id = $1 RETURNING ${COLUMNS}`,
+        [id, pathnames],
+      );
+      return rows[0] ? toBatch(rows[0]) : null;
     },
 
     async update(id, { status = null, results = null, jobId = null }, client = pool) {

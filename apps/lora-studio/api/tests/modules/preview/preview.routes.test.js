@@ -402,7 +402,7 @@ test("the Civitai token is spliced onto the submitted input only, never onto wha
   assert.equal(stored.results.renders.length, 1, "the rest of the output is untouched");
 });
 
-test("Test renders are deleted one at a time or a batch at once, never while rendering", async () => {
+test("Test renders keep the creator's words, are picked for the listing, and are deleted one at a time or a batch at once, never while rendering", async () => {
   const { workflow, target } = await seedTrainedWorkflow();
   const previewsUrl = `/internal/v1/workflows/${workflow.id}/previews`;
   const deleteRender = (batchId, pathname, workflowId = workflow.id) =>
@@ -420,15 +420,22 @@ test("Test renders are deleted one at a time or a batch at once, never while ren
       payload: {
         target_id: target.id,
         renders: [0.6, 0.8].map((weight) => ({ prompt: "me1char, portrait", lora_weight: weight })),
+        description: "  a close-up portrait  ",
       },
     })
   ).json();
+  // The creator's own words are kept beside the model's prompt.
+  assert.equal(batch.request.description, "a close-up portrait");
+  assert.deepEqual(batch.listed, []);
+  const setListed = (pathnames, batchId = batch.id) =>
+    authed({ method: "PUT", url: `${previewsUrl}/${batchId}/listed`, payload: { pathnames } });
 
   // A queued batch still has a GPU job writing to it.
   const whileQueued = await deleteBatch(batch.id);
   assert.equal(whileQueued.statusCode, 409);
   assert.equal(whileQueued.json().error.code, "PREVIEW_BATCH_RUNNING");
   assert.equal((await deleteRender(batch.id, "anything.png")).json().error.code, "PREVIEW_BATCH_RUNNING");
+  assert.equal((await setListed([])).json().error.code, "PREVIEW_BATCH_RUNNING");
 
   await completeJob(await cradle().jobsRepo.findById(batch.jobId));
   const listed = (await authed({ method: "GET", url: previewsUrl })).json().data;
@@ -456,10 +463,19 @@ test("Test renders are deleted one at a time or a batch at once, never while ren
   const noPathname = await authed({ method: "DELETE", url: `${previewsUrl}/${batch.id}/renders` });
   assert.equal(noPathname.statusCode, 400);
 
+  // Picking for the listing replaces the batch's picks, and only takes its own renders.
+  const notHere = await setListed(["not-in-this-batch.png"]);
+  assert.equal(notHere.statusCode, 400);
+  assert.equal(notHere.json().error.code, "RENDER_NOT_IN_BATCH");
+  assert.deepEqual((await setListed([first, second, first])).json().listed, [first, second]);
+  assert.equal((await setListed([first], batch.id)).statusCode, 200);
+  assert.equal((await authed({ method: "PUT", url: `/internal/v1/workflows/${otherWorkflow.id}/previews/${batch.id}/listed`, payload: { pathnames: [] } })).statusCode, 404);
+
   // One render goes, with its file; the other stays.
   assert.equal((await deleteRender(batch.id, first)).statusCode, 204);
   const kept = (await authed({ method: "GET", url: previewsUrl })).json().data.find((entry) => entry.id === batch.id);
   assert.deepEqual(kept.results.renders.map((render) => render.pathname), [second]);
+  assert.deepEqual(kept.listed, [], "a deleted render leaves the listing too");
   assert.equal(await cradle().storagePort.read(first), null);
   assert.ok(await cradle().storagePort.read(second));
 

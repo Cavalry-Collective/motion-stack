@@ -49,6 +49,10 @@ test("buildListingPrompt fills placeholders from workflow context", () => {
   assert.match(prompt, /SDXL 1\.0 \(sdxl\)/);
   assert.match(prompt, /standing outdoors/);
   assert.match(prompt, /Notes from the author: Studio notes/);
+  assert.doesNotMatch(prompt, /recommends a LoRA weight/, "no weight is claimed until the author picks one");
+
+  const weighted = buildListingPrompt({ workflow: { ...workflow, recommendedWeight: 0.8 }, targets: [], imageCount: 24, sampleCaptions: [] });
+  assert.match(weighted, /recommends a LoRA weight of 0\.8/);
 });
 
 test("buildListingPrompt accepts a custom Settings template", () => {

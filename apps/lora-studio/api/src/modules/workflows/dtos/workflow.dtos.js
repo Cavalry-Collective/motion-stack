@@ -40,6 +40,8 @@ export const updateWorkflowSchema = z
     source_mode: z.enum(SOURCE_MODES).optional(),
     clothing_mode: z.enum(CLOTHING_MODES).optional(),
     clothing_description: z.string().trim().min(1).max(300).optional(),
+    // The weight the listing recommends, picked on the Review stage. The column holds two decimals.
+    recommended_weight: z.number().min(0).max(2).multipleOf(0.05).optional(),
   })
   .strict();
 

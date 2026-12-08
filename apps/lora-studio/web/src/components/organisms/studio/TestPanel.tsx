@@ -1,6 +1,5 @@
-import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 
 import { Button } from "@/components/atoms/Button";
 import { Card } from "@/components/atoms/Card";
@@ -8,7 +7,7 @@ import { Chip } from "@/components/atoms/Chip";
 import { Input } from "@/components/atoms/Input";
 import { Label } from "@/components/atoms/Label";
 import { Select } from "@/components/atoms/Select";
-import { Slider } from "@/components/atoms/Slider";
+import { Skeleton } from "@/components/atoms/Skeleton";
 import { Textarea } from "@/components/atoms/Textarea";
 import { ActionError } from "@/components/molecules/ActionError";
 import { useConfirm } from "@/components/molecules/ConfirmDialog";
@@ -17,7 +16,6 @@ import { Disclosure } from "@/components/molecules/Disclosure";
 import { ErrorState } from "@/components/molecules/ErrorState";
 import { Field } from "@/components/molecules/Field";
 import { SkeletonTiles } from "@/components/molecules/SkeletonGroup";
-import { Tile, TileGrid, tileTone } from "@/components/molecules/Tile";
 import { t, tCount } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -29,7 +27,7 @@ import {
   SAMPLERS,
   createPreview,
   deletePreviewBatch,
-  deletePreviewRender,
+  setListedRenders,
   suggestPrompt,
 } from "@/services/preview";
 import type { PreviewBatch } from "@/services/preview";
@@ -43,11 +41,14 @@ export type TestTarget = Pick<
 >;
 
 import {
+  SWEEP_WEIGHTS,
   batchErrorMessage,
-  composeTestRenders,
+  composeSweepRenders,
+  drawSeed,
   isBatchGenerating,
 } from "../wizard/preview-model";
 import { estimatePreview, formatMinutes } from "../wizard/training-model";
+import { useDatasetItems } from "../wizard/use-dataset-items";
 import { usePreviews } from "../wizard/use-previews";
 import { readReferenceImage } from "./reference-image";
 import type { ReferenceImage } from "./reference-image";
@@ -63,49 +64,56 @@ const RENDER_DEFAULTS: Record<
   krea: { cfg: 3.5, steps: 28, sampler: "flowmatch" },
 };
 
-/** Sent to the model in English whatever the screen's language: they are prompt material. */
-const IDEAS: { idea: string; label: MessageKey }[] = [
-  { idea: "Portrait", label: "test.idea_portrait" },
-  { idea: "Full body", label: "test.idea_full_body" },
-  { idea: "Outdoors", label: "test.idea_outdoors" },
-  { idea: "Night", label: "test.idea_night" },
-  { idea: "Different outfit", label: "test.idea_outfit" },
-  { idea: "Action pose", label: "test.idea_action" },
+/** Phrases a chip adds to the creator's own words. */
+const IDEAS: MessageKey[] = [
+  "test.idea_portrait",
+  "test.idea_full_body",
+  "test.idea_outdoors",
+  "test.idea_night",
+  "test.idea_outfit",
+  "test.idea_action",
 ];
 
-const RENDER_COUNTS = [1, 4, 8] as const;
 /** How often a waiting render's clock ticks. */
 const ACTIVITY_CLOCK_MS = 1000;
 const SIZES = ["1024x1024", "896x1152", "1152x896"] as const;
-/** How many recent renders the panel keeps on screen. */
-const SHOWN_RENDERS = 24;
+/** How many recent rows the panel keeps on screen. */
+const SHOWN_ROWS = 8;
 
 /**
- * The test form of the Review stage. One prompt box in the family's style, with one
- * button that suggests a prompt or rewrites the creator's own words, one-click ideas
- * and Render. The weight, render count, reference photo and sampler settings sit behind
- * Advanced. The newest renders show with their seed and weight.
+ * The Review stage's test form and results. The creator says in their own words what the
+ * picture should show; Render writes the model's prompt from that and renders it at three
+ * weights on one seed. Each result sits beside one of their training photos, and they pick
+ * which renders go on the listing. The sampler settings and a reference photo sit behind
+ * Advanced. `decision` draws the stage's verdict once there is something to judge.
  */
 export function TestPanel({
   workflowId,
+  name,
   triggerWord,
   target,
+  decision,
 }: {
   workflowId: string;
+  /** The LoRA's name, as the question asks it. */
+  name?: string;
   triggerWord: string | null;
   target: TestTarget;
+  decision?: (picked: number) => ReactNode;
 }) {
   const { status, batches, error: loadError, reload } = usePreviews(workflowId);
+  const { items } = useDatasetItems(workflowId);
   const { reload: reloadJobs } = useJobsInFlight();
-  const renderButton = useRef<HTMLButtonElement>(null);
+  const descriptionField = useRef<HTMLTextAreaElement>(null);
   const tags = target.family === "sdxl";
   const defaults = RENDER_DEFAULTS[target.family];
+  const [description, setDescription] = useState("");
+  // The model's prompt. "own" once the creator has edited it or Surprise me wrote it, so
+  // Render sends it as it is instead of writing a new one from the description.
   const [prompt, setPrompt] = useState(triggerWord ?? "");
-  // The last prompt the app wrote, so the box can tell it apart from the creator's own words.
-  const [suggested, setSuggested] = useState(triggerWord ?? "");
+  const [promptSource, setPromptSource] = useState<"description" | "own">("description");
+  const [promptOpen, setPromptOpen] = useState(false);
   const [reference, setReference] = useState<ReferenceImage | null>(null);
-  const [weight, setWeight] = useState(0.8);
-  const [count, setCount] = useState<number>(4);
   const [steps, setSteps] = useState(defaults.steps);
   const [cfg, setCfg] = useState(defaults.cfg);
   const [sampler, setSampler] = useState(defaults.sampler);
@@ -113,19 +121,19 @@ export function TestPanel({
   const [size, setSize] = useState<string>(SIZES[0]);
   const [negative, setNegative] = useState("");
   // Which control started the work in flight, so only that control spins.
-  const [busy, setBusy] = useState<
-    "writing" | "suggesting" | "idea" | "rendering" | null
-  >(null);
-  // Which action failed decides where its message sits: under the prompt for the prompt
-  // button and the ideas, beside Render for a render.
+  const [busy, setBusy] = useState<"surprise" | "rendering" | null>(null);
+  // Which action failed decides where its message sits: under the form, or beside Render.
   const [error, setError] = useState<{
     cause: unknown;
     fallback: MessageKey;
     retry: () => void;
     at: "suggest" | "render";
   } | null>(null);
+  // Listing picks the creator changed on this visit, by batch, ahead of the reload.
+  const [listedOverrides, setListedOverrides] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
+  const [listedError, setListedError] = useState<{ cause: unknown; retry: () => void } | null>(null);
 
-  const estimate = estimatePreview(target.family, count, steps);
+  const estimate = estimatePreview(target.family, SWEEP_WEIGHTS.length, steps);
   const targetBatches = batches.filter((batch) => batch.targetId === target.id);
   // A batch that arrives or leaves swaps the grid inside a view transition, so a new
   // batch lands on top and the older ones slide down (styles/globals.css). Until the
@@ -142,30 +150,30 @@ export function TestPanel({
   const shownBatches = changing
     ? drawn.source.filter((batch) => batch.targetId === target.id)
     : targetBatches;
-  // Once the renders load, start from the prompt the newest one used, so a refresh keeps
-  // the prompt behind the images on screen. Batches arrive newest first.
+  // Once the renders load, start from the newest one's words and prompt, so a refresh
+  // keeps what made the images on screen. Batches arrive newest first.
   const [promptRestored, setPromptRestored] = useState(false);
   if (!promptRestored && status === "ready") {
     setPromptRestored(true);
-    const lastPrompt = targetBatches[0]?.request.renders[0]?.prompt;
-    if (lastPrompt) {
-      setPrompt(lastPrompt);
-      setSuggested(lastPrompt);
-    }
+    const newest = targetBatches[0];
+    const lastPrompt = newest?.request.renders[0]?.prompt;
+    if (lastPrompt) setPrompt(lastPrompt);
+    if (newest?.request.description) setDescription(newest.request.description);
+    else if (lastPrompt) setPromptSource("own");
   }
 
-  // One button serves the prompt box: it suggests a prompt until the creator writes their
-  // own words or adds a reference photo, then rewrites those in the model's style.
-  const ownWords = prompt.trim() !== "" && prompt !== suggested;
-  const rewrites = ownWords || reference !== null;
+  const listedOf = (batch: PreviewBatch) => listedOverrides.get(batch.id) ?? batch.listed;
+  const picked = targetBatches.reduce((total, batch) => total + listedOf(batch).length, 0);
+  const hasRenders = targetBatches.some((batch) => (batch.results?.renders?.length ?? 0) > 0);
+  const photos = items.flatMap((item) => (item.url ? [{ id: item.id, url: item.thumbnailUrl ?? item.url }] : []));
 
-  function writePrompt() {
-    void suggest("writing", {
-      description: ownWords ? prompt.trim() : undefined,
-      reference_image: reference
-        ? { data: reference.data, content_type: reference.contentType }
-        : undefined,
-    });
+  const sendsOwnPrompt = promptSource === "own" && prompt.trim() !== "";
+  const canRender = busy === null && (sendsOwnPrompt || description.trim() !== "" || reference !== null);
+
+  function addIdea(label: MessageKey) {
+    const phrase = t(label).toLowerCase();
+    setDescription((current) => (current.trim() ? `${current.trim().replace(/,$/, "")}, ${phrase}` : phrase));
+    setPromptSource("description");
   }
 
   async function chooseReference(files: FileList) {
@@ -174,33 +182,22 @@ export function TestPanel({
     setError(null);
     try {
       setReference(await readReferenceImage(file));
+      setPromptSource("description");
     } catch (cause) {
-      setError({
-        cause,
-        fallback: "test.reference_error",
-        retry: () => void chooseReference(files),
-        at: "suggest",
-      });
+      setError({ cause, fallback: "test.reference_error", retry: () => void chooseReference(files), at: "suggest" });
     }
   }
 
-  async function suggest(
-    from: "writing" | "suggesting" | "idea",
-    input: Parameters<typeof suggestPrompt>[1] = {},
-  ) {
-    setBusy(from);
+  async function surprise() {
+    setBusy("surprise");
     setError(null);
     try {
-      const next = await suggestPrompt(workflowId, input);
-      setPrompt(next);
-      setSuggested(next);
+      setPrompt(await suggestPrompt(workflowId, {}));
+      setDescription("");
+      setPromptSource("own");
+      setPromptOpen(true);
     } catch (cause) {
-      setError({
-        cause,
-        fallback: "test.suggest_error",
-        retry: () => void suggest(from, input),
-        at: "suggest",
-      });
+      setError({ cause, fallback: "test.suggest_error", retry: () => void surprise(), at: "suggest" });
     } finally {
       setBusy(null);
     }
@@ -209,176 +206,165 @@ export function TestPanel({
   async function render() {
     setBusy("rendering");
     setError(null);
-    const [width, height] = size.split("x").map(Number);
+    const words = description.trim();
     try {
+      let modelPrompt = prompt.trim();
+      if (!sendsOwnPrompt) {
+        modelPrompt = await suggestPrompt(workflowId, {
+          description: words || undefined,
+          reference_image: reference ? { data: reference.data, content_type: reference.contentType } : undefined,
+        });
+        setPrompt(modelPrompt);
+      }
+      const [width, height] = size.split("x").map(Number);
       await createPreview(workflowId, {
         target_id: target.id,
-        renders: composeTestRenders(
-          {
-            prompt: prompt.trim(),
-            negative: negative.trim() || undefined,
-            cfg,
-            steps,
-            sampler,
-            width,
-            height,
-          },
-          weight,
-          count,
-          seed.trim() ? Number(seed.trim()) : undefined,
+        renders: composeSweepRenders(
+          { prompt: modelPrompt, negative: negative.trim() || undefined, cfg, steps, sampler, width, height },
+          seed.trim() ? Number(seed.trim()) : drawSeed(),
         ),
+        ...(words && !sendsOwnPrompt ? { description: words } : {}),
       });
       reload();
       // So the header's jobs menu lists the new render now, not at its next poll.
       reloadJobs();
     } catch (cause) {
-      setError({
-        cause,
-        fallback: "test.render_error",
-        retry: () => void render(),
-        at: "render",
-      });
+      setError({ cause, fallback: "test.render_error", retry: () => void render(), at: "render" });
     } finally {
       setBusy(null);
     }
   }
 
+  async function toggleListed(batch: PreviewBatch, pathname: string) {
+    const before = listedOf(batch);
+    const next = before.includes(pathname) ? before.filter((listed) => listed !== pathname) : [...before, pathname];
+    setListedError(null);
+    setListedOverrides((current) => new Map(current).set(batch.id, next));
+    try {
+      await setListedRenders(workflowId, batch.id, next);
+    } catch (cause) {
+      setListedOverrides((current) => new Map(current).set(batch.id, before));
+      setListedError({ cause, retry: () => void toggleListed(batch, pathname) });
+    }
+  }
+
   return (
-    <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <Label htmlFor="test-prompt">{t("test.prompt")}</Label>
-          <span className="font-mono text-caption text-muted-foreground">
-            {tags ? t("test.style_tags") : t("test.style_prose")}
-          </span>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+    <>
+      <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+          <Label htmlFor="test-description" className="text-300 font-semibold">
+            {t("test.ask", { name: name ?? triggerWord ?? "" })}
+          </Label>
           <Textarea
-            id="test-prompt"
-            rows={4}
-            value={prompt}
-            placeholder={t("test.prompt_placeholder")}
-            className={cn("sm:flex-1", tags && "font-mono")}
-            onChange={(event) => setPrompt(event.target.value)}
+            id="test-description"
+            ref={descriptionField}
+            rows={2}
+            value={description}
+            placeholder={t("test.ask_placeholder")}
+            className="text-300"
+            onChange={(event) => {
+              setDescription(event.target.value);
+              setPromptSource("description");
+            }}
             onKeyDown={(event) => {
               // ⌘/Ctrl+Enter renders; a plain Enter stays a new line.
               if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
               event.preventDefault();
-              if (busy === null && prompt.trim()) void render();
+              if (canRender) void render();
             }}
           />
-          <Button
-            busy={busy === "writing" || busy === "suggesting"}
-            disabled={busy !== null && busy !== "writing" && busy !== "suggesting"}
-            onClick={rewrites ? writePrompt : () => void suggest("suggesting")}
-          >
-            {rewrites ? t("test.rewrite") : t("test.suggest")}
-          </Button>
-        </div>
-        <div
-          role="group"
-          aria-label={t("test.ideas")}
-          className="flex flex-wrap gap-1 pt-1"
-        >
-          {IDEAS.map(({ idea, label }) => (
-            <Chip
-              key={idea}
-              disabled={busy !== null}
-              onClick={() => void suggest("idea", { idea })}
-            >
-              {t(label)}
+          <div role="group" aria-label={t("test.ideas")} className="flex flex-wrap items-center gap-1">
+            <span className="text-caption text-muted-foreground">{t("test.add")}</span>
+            {IDEAS.map((label) => (
+              <Chip key={label} disabled={busy !== null} onClick={() => addIdea(label)}>
+                {t("test.add_idea", { idea: t(label) })}
+              </Chip>
+            ))}
+            <Chip disabled={busy !== null && busy !== "surprise"} aria-busy={busy === "surprise"} onClick={() => void surprise()}>
+              {t("test.surprise")}
             </Chip>
-          ))}
+          </div>
+          {error?.at === "suggest" ? (
+            <ActionError error={error.cause} fallbackKey={error.fallback} onRetry={error.retry} />
+          ) : null}
         </div>
-        {error?.at === "suggest" ? (
-          <ActionError
-            error={error.cause}
-            fallbackKey={error.fallback}
-            onRetry={error.retry}
-          />
-        ) : null}
-      </div>
 
-      <div className="grid gap-2">
-        <Button
-          ref={renderButton}
-          variant="primary"
-          className="w-full sm:w-auto sm:justify-self-start"
-          busy={busy === "rendering"}
-          disabled={(busy !== null && busy !== "rendering") || !prompt.trim()}
-          onClick={() => void render()}
-        >
-          {t("test.render", {
-            count,
-            time: formatMinutes(estimate.seconds),
-          })}
-        </Button>
-        {error?.at === "render" ? (
-          <ActionError
-            error={error.cause}
-            fallbackKey={error.fallback}
-            onRetry={error.retry}
-          />
-        ) : null}
-      </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button
+            variant="primary"
+            className="max-sm:w-full"
+            busy={busy === "rendering"}
+            disabled={!canRender && busy !== "rendering"}
+            onClick={() => void render()}
+          >
+            {t("test.render_weights", { time: formatMinutes(estimate.seconds) })}
+          </Button>
+          <button
+            type="button"
+            aria-expanded={promptOpen}
+            aria-controls="test-prompt-region"
+            className="cursor-pointer border-0 bg-transparent p-[0px] text-200 text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            onClick={() => setPromptOpen((open) => !open)}
+          >
+            {t(promptOpen ? "test.prompt_hide" : "test.prompt_show")}
+          </button>
+          {error?.at === "render" ? (
+            <ActionError error={error.cause} fallbackKey={error.fallback} onRetry={error.retry} />
+          ) : null}
+        </div>
 
-      <Disclosure summary={t("test.advanced")} defaultOpen={reference !== null}>
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <div className="grid gap-1">
-            <div className="flex items-baseline justify-between">
-              <Label id="test-weight">{t("test.weight")}</Label>
-              <span className="text-caption text-muted-foreground tabular-nums">
-                {weight.toFixed(2)}
+        {promptOpen ? (
+          <div id="test-prompt-region" className="grid grid-cols-[minmax(0,1fr)] gap-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <Label htmlFor="test-prompt">{t("test.prompt")}</Label>
+              <span className="font-mono text-caption text-muted-foreground">
+                {tags ? t("test.style_tags") : t("test.style_prose")}
               </span>
             </div>
-            <Slider
-              min={0}
-              max={1.2}
-              step={0.05}
-              value={weight}
-              onValueChange={setWeight}
-              aria-labelledby="test-weight"
+            <Textarea
+              id="test-prompt"
+              rows={3}
+              value={prompt}
+              className={cn(tags && "font-mono")}
+              onChange={(event) => {
+                setPrompt(event.target.value);
+                setPromptSource("own");
+              }}
             />
+            <p className="m-[0px] text-caption text-muted-foreground">
+              {t(sendsOwnPrompt ? "test.prompt_own" : "test.prompt_written")}
+            </p>
           </div>
-          <Field label={t("test.renders")}>
-            <Select
-              value={String(count)}
-              onChange={(event) => setCount(Number(event.target.value))}
-            >
-              {RENDER_COUNTS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        {reference ? (
-          <div className="flex items-center gap-2">
-            <img
-              src={reference.previewUrl}
-              alt={t("test.reference_alt")}
-              className="size-[calc(var(--control-height)*2)] rounded-control object-cover"
+        ) : null}
+
+        <Disclosure summary={t("test.advanced")} defaultOpen={reference !== null}>
+          {reference ? (
+            <div className="flex items-center gap-2">
+              <img
+                src={reference.previewUrl}
+                alt={t("test.reference_alt")}
+                className="size-[calc(var(--control-height)*2)] rounded-control object-cover"
+              />
+              <span className="min-w-[0px] flex-1 truncate text-caption text-muted-foreground">
+                {t("test.reference_hint")}
+              </span>
+              <Button size="sm" onClick={() => setReference(null)}>
+                {t("test.reference_remove")}
+              </Button>
+            </div>
+          ) : (
+            <Dropzone
+              size="row"
+              title={t("test.reference_title")}
+              hint={t("test.reference_hint")}
+              browseLabel={t("test.reference_browse")}
+              inputLabel={t("test.reference_title")}
+              accept="image/jpeg,image/png,image/webp"
+              disabled={busy !== null}
+              onFiles={(files) => void chooseReference(files)}
             />
-            <span className="min-w-[0px] flex-1 truncate text-caption text-muted-foreground">
-              {t("test.reference_hint")}
-            </span>
-            <Button size="sm" onClick={() => setReference(null)}>
-              {t("test.reference_remove")}
-            </Button>
-          </div>
-        ) : (
-          <Dropzone
-            size="row"
-            title={t("test.reference_title")}
-            hint={t("test.reference_hint")}
-            browseLabel={t("test.reference_browse")}
-            inputLabel={t("test.reference_title")}
-            accept="image/jpeg,image/png,image/webp"
-            disabled={busy !== null}
-            onFiles={(files) => void chooseReference(files)}
-          />
-        )}
+          )}
+
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={t("test.steps")}>
             <Input
@@ -443,37 +429,51 @@ export function TestPanel({
         </div>
       </Disclosure>
 
-      {status === "loading" ? (
-        <SkeletonTiles count={4} />
-      ) : status === "error" ? (
-        <ErrorState
-          title={errorMessage(loadError, "test.load_error")}
-          correlationId={errorCorrelationId(loadError)}
-          onRetry={reload}
-        />
-      ) : shownBatches.length === 0 ? (
-        <p className="m-0 text-200 text-muted-foreground">{t("test.empty")}</p>
-      ) : (
-        <RenderGrid workflowId={workflowId} batches={shownBatches} onDeleted={reload} fallbackFocus={renderButton} />
-      )}
-    </Card>
+      </Card>
+
+      <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="m-[0px] text-300 font-semibold">{t("test.results")}</h2>
+          {hasRenders ? (
+            <span aria-live="polite" className="text-caption text-muted-foreground tabular-nums">
+              {tCount("test.picked_count", picked)}
+            </span>
+          ) : null}
+        </div>
+        {listedError ? (
+          <ActionError error={listedError.cause} fallbackKey="test.listing_error" onRetry={listedError.retry} />
+        ) : null}
+        {status === "loading" ? (
+          <SkeletonTiles count={4} />
+        ) : status === "error" ? (
+          <ErrorState
+            title={errorMessage(loadError, "test.load_error")}
+            correlationId={errorCorrelationId(loadError)}
+            onRetry={reload}
+          />
+        ) : shownBatches.length === 0 ? (
+          <p className="m-[0px] text-200 text-muted-foreground">{t("test.empty")}</p>
+        ) : (
+          <ResultRows
+            workflowId={workflowId}
+            batches={shownBatches}
+            photos={photos}
+            listedOf={listedOf}
+            onToggle={(batch, pathname) => void toggleListed(batch, pathname)}
+            onDeleted={reload}
+            fallbackFocus={descriptionField}
+          />
+        )}
+      </Card>
+
+      {hasRenders && decision ? decision(picked) : null}
+    </>
   );
 }
 
-type RenderTile = {
-  key: string;
-  /** Set on a finished render only; it names the render to the delete route. */
-  pathname: string | null;
-  url: string | null;
-  seed: number | string | null;
-  weight: number | null;
-  failed: boolean;
-};
-
 /**
  * Where an unfinished render batch is: waiting for a GPU, starting, loading the model or
- * rendering. The worker's phase comes from the jobs list the top bar polls. It sits in
- * the batch's heading, where the image count goes once done, so nothing moves then.
+ * rendering. The worker's phase comes from the jobs list the top bar polls.
  */
 function BatchActivity({ batch }: { batch: PreviewBatch }) {
   const now = useNow(ACTIVITY_CLOCK_MS);
@@ -488,194 +488,133 @@ function BatchActivity({ batch }: { batch: PreviewBatch }) {
     now,
   );
   if (!activity) return null;
-  return (
-    <WorkerActivityLine
-      activity={activity}
-      working={t("test.rendering_progress")}
-    />
-  );
+  return <WorkerActivityLine activity={activity} working={t("test.rendering_progress")} />;
 }
 
-/** The prompts a batch ran with. The Test panel sends one per batch; an older batch may carry several. */
-function batchPrompts(batch: PreviewBatch): string[] {
-  const prompts = batch.request.renders.map((render) => render.prompt?.trim()).filter(Boolean) as string[];
-  return [...new Set(prompts)];
+type Photo = { id: string; url: string };
+
+/** The columns a row's renders fill: one per sweep weight. An older batch fills them in order. */
+function isSweep(batch: PreviewBatch, columns: readonly unknown[]) {
+  return columns.length === SWEEP_WEIGHTS.length && (batch.results?.renders?.length ?? 0) === SWEEP_WEIGHTS.length;
 }
 
-function tilesOf(batch: PreviewBatch): RenderTile[] {
-  if (isBatchGenerating(batch)) {
-    return batch.request.renders.map((render, index) => ({
-      key: `${batch.id}-${index}`,
-      pathname: null,
-      url: null,
-      seed: render.seed ?? null,
-      weight: render.lora_weight ?? null,
-      failed: false,
-    }));
-  }
-  if (batchErrorMessage(batch)) {
-    return [
-      {
-        key: `${batch.id}-failed`,
-        pathname: null,
-        url: null,
-        seed: null,
-        weight: null,
-        failed: true,
-      },
-    ];
-  }
-  return (batch.results?.renders ?? []).map((render) => ({
-    key: render.pathname,
-    pathname: render.pathname,
-    url: render.url,
-    seed: render.seed ?? null,
-    weight: render.lora_weight ?? null,
-    failed: false,
-  }));
+function rendersByColumn(batch: PreviewBatch) {
+  const renders = batch.results?.renders ?? [];
+  const sweep =
+    renders.length === SWEEP_WEIGHTS.length &&
+    SWEEP_WEIGHTS.every((weight) => renders.some((render) => render.lora_weight === weight));
+  if (!sweep) return renders;
+  return SWEEP_WEIGHTS.map((weight) => renders.find((render) => render.lora_weight === weight)!);
 }
 
 /**
- * The newest renders first, grouped by the batch that made them, each labelled with the
- * seed and weight it ran at. A finished render and a settled batch can be deleted.
- *
- * A delete removes the control that was pressed, so focus moves to the nearest delete
- * control left: the next image in the batch, else the previous one, else the next
- * batch's Delete batch, else `fallbackFocus`.
+ * The newest renders first, one row per batch: when it ran, what the creator asked for,
+ * one of their training photos to compare against, then the renders. Tapping a render
+ * puts it on the listing or takes it off. A settled batch can be deleted; focus then
+ * moves to the next row's Delete, else `fallbackFocus`.
  */
-function RenderGrid({
+function ResultRows({
   workflowId,
   batches,
+  photos,
+  listedOf,
+  onToggle,
   onDeleted,
   fallbackFocus,
 }: {
   workflowId: string;
   batches: PreviewBatch[];
+  photos: Photo[];
+  listedOf: (batch: PreviewBatch) => readonly string[];
+  onToggle: (batch: PreviewBatch, pathname: string) => void;
   onDeleted: () => void;
-  fallbackFocus: RefObject<HTMLButtonElement | null>;
+  fallbackFocus: RefObject<HTMLTextAreaElement | null>;
 }) {
   const { confirm } = useConfirm();
-  // Hidden as soon as the delete succeeds, so the tile does not wait for the reload.
+  // Hidden as soon as the delete succeeds, so the row does not wait for the reload.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const gridRef = useRef<HTMLDivElement>(null);
-  // The delete control to focus once a delete lands; null means `fallbackFocus`.
+  const rowsRef = useRef<HTMLDivElement>(null);
   const focusAfterDelete = useRef<string | null | undefined>(undefined);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const [failure, setFailure] = useState<{
-    key: string;
-    cause: unknown;
-    fallback: MessageKey;
-    retry: () => void;
-  } | null>(null);
+  const [failure, setFailure] = useState<{ key: string; cause: unknown; retry: () => void } | null>(null);
+  const [openPrompts, setOpenPrompts] = useState<ReadonlySet<string>>(new Set());
+  // Which training photo each row shows; rows start on different photos.
+  const [photoChoice, setPhotoChoice] = useState<ReadonlyMap<string, number>>(new Map());
 
-  const groups: { batch: PreviewBatch; tiles: RenderTile[]; offset: number }[] = [];
-  let shown = 0;
-  for (const batch of batches) {
-    if (shown >= SHOWN_RENDERS) break;
-    if (removed.has(batch.id)) continue;
-    const tiles = tilesOf(batch)
-      .filter((tile) => !removed.has(tile.key))
-      .slice(0, SHOWN_RENDERS - shown);
-    if (tiles.length === 0) continue;
-    groups.push({ batch, tiles, offset: shown });
-    shown += tiles.length;
-  }
+  const rows = batches.filter((batch) => !removed.has(batch.id)).slice(0, SHOWN_ROWS);
 
-  // Seconds are shown only where two batches on screen would otherwise read the same.
-  const batchesPerMinute = new Map<string, number>();
-  for (const { batch } of groups) {
+  // Seconds are shown only where two rows on screen would otherwise read the same.
+  const rowsPerMinute = new Map<string, number>();
+  for (const batch of rows) {
     const minute = formatDateTime(batch.createdAt);
-    batchesPerMinute.set(minute, (batchesPerMinute.get(minute) ?? 0) + 1);
+    rowsPerMinute.set(minute, (rowsPerMinute.get(minute) ?? 0) + 1);
   }
   const dateOf = (batch: PreviewBatch) =>
-    formatDateTime(batch.createdAt, { seconds: (batchesPerMinute.get(formatDateTime(batch.createdAt)) ?? 0) > 1 });
-  // Every image the batch still holds, shown or not, since the delete removes them all.
-  const imagesIn = (batch: PreviewBatch) =>
-    tilesOf(batch).filter((tile) => tile.pathname && !removed.has(tile.key)).length;
+    formatDateTime(batch.createdAt, { seconds: (rowsPerMinute.get(formatDateTime(batch.createdAt)) ?? 0) > 1 });
 
-  const nextBatchDelete = (groupIndex: number) =>
-    groups.slice(groupIndex + 1).find(({ batch }) => !isBatchGenerating(batch))?.batch.id ?? null;
+  const nextDelete = (index: number) =>
+    rows.slice(index + 1).find((batch) => !isBatchGenerating(batch))?.id ?? null;
 
-  function successorOfRender(pathname: string): string | null {
-    const groupIndex = groups.findIndex(({ tiles }) => tiles.some((tile) => tile.pathname === pathname));
-    const deletable = groups[groupIndex].tiles.flatMap((tile) => (tile.pathname ? [tile.pathname] : []));
-    const position = deletable.indexOf(pathname);
-    return deletable[position + 1] ?? deletable[position - 1] ?? nextBatchDelete(groupIndex);
-  }
-
-  // Runs after the removed control has left the page. Focus moves only if it went with
-  // the control, so a click elsewhere while the request ran is left alone.
+  // Runs after the removed row has left the page. Focus moves only if it went with the
+  // row, so a click elsewhere while the request ran is left alone.
   useEffect(() => {
     const key = focusAfterDelete.current;
     if (key === undefined) return;
     focusAfterDelete.current = undefined;
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
-    const successor = Array.from(gridRef.current?.querySelectorAll<HTMLElement>("[data-delete-key]") ?? []).find(
+    const successor = Array.from(rowsRef.current?.querySelectorAll<HTMLElement>("[data-delete-key]") ?? []).find(
       (control) => control.dataset.deleteKey === key,
     );
     (successor ?? fallbackFocus.current)?.focus();
   }, [removed, fallbackFocus]);
 
-  async function runDelete(
-    key: string,
-    fallback: MessageKey,
-    request: () => Promise<void>,
-    successor: string | null,
-  ) {
-    setDeleting(key);
-    setFailure(null);
-    try {
-      await request();
-      focusAfterDelete.current = successor;
-      // The rows below close the gap rather than jump into it.
-      runViewTransition(() => setRemoved((current) => new Set(current).add(key)));
-      onDeleted();
-    } catch (cause) {
-      setFailure({ key, cause, fallback, retry: () => void runDelete(key, fallback, request, successor) });
-    } finally {
-      setDeleting(null);
-    }
-  }
-
-  async function deleteBatch(batch: PreviewBatch) {
+  async function deleteRow(batch: PreviewBatch, index: number) {
     const date = dateOf(batch);
-    const count = imagesIn(batch);
+    const count = batch.results?.renders?.length ?? 0;
     const confirmed = await confirm({
       title: count > 0 ? tCount("test.delete_batch_confirm", count, { date }) : t("test.delete_failed_batch_confirm", { date }),
       body: t(count > 0 ? "test.delete_batch_body" : "test.delete_render_body"),
       confirmLabel: t("test.delete_batch"),
     });
     if (!confirmed) return;
-    await runDelete(batch.id, "test.delete_batch_error", () =>
-      deletePreviewBatch(workflowId, batch.id),
-      nextBatchDelete(groups.findIndex((group) => group.batch.id === batch.id)),
-    );
+    const run = async () => {
+      setDeleting(batch.id);
+      setFailure(null);
+      try {
+        await deletePreviewBatch(workflowId, batch.id);
+        focusAfterDelete.current = nextDelete(index);
+        runViewTransition(() => setRemoved((current) => new Set(current).add(batch.id)));
+        onDeleted();
+      } catch (cause) {
+        setFailure({ key: batch.id, cause, retry: () => void run() });
+      } finally {
+        setDeleting(null);
+      }
+    };
+    await run();
   }
-
-  async function deleteRender(batch: PreviewBatch, pathname: string) {
-    const confirmed = await confirm({
-      title: t("test.delete_render_confirm"),
-      body: t("test.delete_render_body"),
-      confirmLabel: t("test.delete_render_action"),
-    });
-    if (!confirmed) return;
-    await runDelete(pathname, "test.delete_render_error", () =>
-      deletePreviewRender(workflowId, batch.id, pathname),
-      successorOfRender(pathname),
-    );
-  }
-
-  const errorFor = (key: string) =>
-    failure?.key === key ? (
-      <ActionError error={failure.cause} fallbackKey={failure.fallback} onRetry={failure.retry} />
-    ) : null;
 
   return (
-    <div ref={gridRef} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      {groups.map(({ batch, tiles, offset }) => {
+    <div ref={rowsRef} className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <div aria-hidden className="grid grid-cols-4 gap-2 text-caption text-muted-foreground max-sm:hidden">
+        <span>{t("test.your_photo")}</span>
+        {SWEEP_WEIGHTS.map((weight, index) => (
+          <span key={weight} className="tabular-nums">
+            {index === 0 ? t("test.weight_column", { weight: weight.toFixed(1) }) : weight.toFixed(1)}
+          </span>
+        ))}
+      </div>
+      {rows.map((batch, rowIndex) => {
         const date = dateOf(batch);
-        const count = imagesIn(batch);
+        const generating = isBatchGenerating(batch);
+        const failed = !generating && batchErrorMessage(batch);
+        const modelPrompt = batch.request.renders[0]?.prompt?.trim() ?? "";
+        const words = batch.request.description ?? modelPrompt;
+        const promptOpen = openPrompts.has(batch.id);
+        const photoIndex = photos.length ? (photoChoice.get(batch.id) ?? rowIndex) % photos.length : 0;
+        const photo = photos[photoIndex];
+        const listed = listedOf(batch);
         return (
           <div
             key={batch.id}
@@ -685,21 +624,45 @@ function RenderGrid({
             style={{ "--render-batch-name": `batch-${batch.id}` } as CSSProperties}
             className="grid grid-cols-[minmax(0,1fr)] gap-2"
           >
-            {/* Held at the Delete button's height, so its arrival does not grow the row. */}
-            <div className="flex min-h-(--control-height-sm) flex-wrap items-center justify-between gap-2">
-              <span aria-live="polite" className="text-caption text-muted-foreground tabular-nums">
-                {count > 0 ? (
-                  tCount("test.batch_heading", count, { date })
-                ) : isBatchGenerating(batch) ? (
+            <div className="flex min-h-(--control-height-sm) flex-wrap items-start justify-between gap-2">
+              <div className="grid min-w-[0px] flex-1 gap-1">
+                <span aria-live="polite" className="text-caption text-muted-foreground tabular-nums">
+                  {generating ? (
+                    <>
+                      {`${t("test.rendering")} · `}
+                      <BatchActivity batch={batch} />
+                    </>
+                  ) : (
+                    date
+                  )}
+                </span>
+                <p className="m-[0px] text-200 [overflow-wrap:anywhere]">{words}</p>
+                {batch.request.description && modelPrompt ? (
                   <>
-                    {`${date} · `}
-                    <BatchActivity batch={batch} />
+                    <button
+                      type="button"
+                      aria-expanded={promptOpen}
+                      className="w-fit cursor-pointer border-0 bg-transparent p-[0px] text-caption text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                      onClick={() =>
+                        setOpenPrompts((current) => {
+                          const next = new Set(current);
+                          if (next.has(batch.id)) next.delete(batch.id);
+                          else next.add(batch.id);
+                          return next;
+                        })
+                      }
+                    >
+                      {t(promptOpen ? "test.prompt_row_hide" : "test.prompt_row_show")}
+                    </button>
+                    {promptOpen ? (
+                      <p className="m-[0px] whitespace-pre-wrap font-mono text-caption text-muted-foreground [overflow-wrap:anywhere]">
+                        {modelPrompt}
+                      </p>
+                    ) : null}
                   </>
-                ) : (
-                  date
-                )}
-              </span>
-              {isBatchGenerating(batch) ? null : (
+                ) : null}
+              </div>
+              {generating ? null : (
                 <Button
                   variant="danger"
                   size="sm"
@@ -707,81 +670,94 @@ function RenderGrid({
                   aria-label={t("test.delete_batch_named", { date })}
                   busy={deleting === batch.id}
                   disabled={deleting !== null && deleting !== batch.id}
-                  onClick={() => void deleteBatch(batch)}
+                  onClick={() => void deleteRow(batch, rowIndex)}
                 >
                   {t("test.delete_batch")}
                 </Button>
               )}
             </div>
-            {batchPrompts(batch).map((batchPrompt) => (
-              <p
-                key={batchPrompt}
-                className="m-[0px] whitespace-pre-wrap text-caption text-muted-foreground [overflow-wrap:anywhere]"
-              >
-                {batchPrompt}
-              </p>
-            ))}
-            {errorFor(batch.id)}
-            <TileGrid>
-              {tiles.map((tile, position) => {
-                const index = offset + position;
-                const pathname = tile.pathname;
-                return (
-                  <Tile
-                    key={tile.key}
-                    imageUrl={tile.url}
-                    imageAlt={t("test.render_alt", { index: index + 1 })}
-                    tone={tileTone(index)}
-                    fit="contain"
-                    busy={!tile.url && !tile.failed}
-                    statusOverlay={
-                      tile.failed ? (
-                        <span className="font-medium text-destructive">
-                          {t("test.render_failed")}
-                        </span>
-                      ) : null
-                    }
-                    overlay={
-                      pathname ? (
-                        <Button
-                          size="sm"
-                          data-delete-key={pathname}
-                          aria-label={t("test.delete_render", {
-                            index: index + 1,
-                            seed: tile.seed ?? "—",
-                          })}
-                          busy={deleting === pathname}
-                          disabled={deleting !== null && deleting !== pathname}
-                          onClick={() => void deleteRender(batch, pathname)}
+            {failure?.key === batch.id ? (
+              <ActionError error={failure.cause} fallbackKey="test.delete_batch_error" onRetry={failure.retry} />
+            ) : null}
+            <div className="grid grid-cols-4 gap-2 max-sm:grid-cols-2">
+              <div className="grid gap-1">
+                {photo ? (
+                  <img
+                    src={photo.url}
+                    alt={t("test.your_photo_alt")}
+                    className="aspect-square w-full rounded-control bg-muted object-cover"
+                  />
+                ) : (
+                  <div className="aspect-square w-full rounded-control bg-muted" />
+                )}
+                {photos.length > 1 ? (
+                  <button
+                    type="button"
+                    className="w-fit cursor-pointer border-0 bg-transparent p-[0px] text-caption text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                    onClick={() => setPhotoChoice((current) => new Map(current).set(batch.id, photoIndex + 1))}
+                  >
+                    {t("test.your_photo_next")}
+                  </button>
+                ) : (
+                  <span className="text-caption text-muted-foreground">{t("test.your_photo")}</span>
+                )}
+              </div>
+              {generating ? (
+                batch.request.renders.slice(0, SWEEP_WEIGHTS.length).map((render, index) => (
+                  <div key={index} className="grid gap-1">
+                    <Skeleton className="aspect-square w-full rounded-control" />
+                    <span className="text-caption text-muted-foreground tabular-nums sm:hidden">
+                      {t("test.weight_column", { weight: (render.lora_weight ?? 0).toFixed(1) })}
+                    </span>
+                  </div>
+                ))
+              ) : failed ? (
+                <p className="col-span-3 m-[0px] self-center text-200 text-destructive">{t("test.render_failed")}</p>
+              ) : (
+                rendersByColumn(batch).map((render, index, columns) => {
+                  const on = listed.includes(render.pathname);
+                  const weight = render.lora_weight ?? null;
+                  return (
+                    <div key={render.pathname} className="grid gap-1">
+                      <button
+                        type="button"
+                        aria-pressed={on}
+                        aria-label={t(on ? "test.listing_remove" : "test.listing_add", {
+                          weight: weight?.toFixed(1) ?? "—",
+                          index: index + 1,
+                        })}
+                        onClick={() => onToggle(batch, render.pathname)}
+                        className={cn(
+                          "group relative block cursor-pointer overflow-hidden rounded-control border-2 bg-muted p-[0px]",
+                          on ? "border-primary" : "border-transparent hover:border-border",
+                        )}
+                      >
+                        <img src={render.url} alt="" className="block aspect-square w-full object-contain" />
+                        <span
+                          aria-hidden
                           className={cn(
-                            "w-(--control-height-sm) px-[0px]",
-                            // Shown on hover or focus with a mouse; a touch screen has no hover, so it stays.
-                            "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 aria-busy:opacity-100",
-                            failure?.key === pathname && "opacity-100",
+                            "absolute top-1 right-1 inline-flex items-center justify-center rounded-full text-caption font-medium",
+                            "h-[28px] min-w-[28px] sm:px-2",
+                            on ? "bg-primary text-primary-foreground" : "bg-card/90 text-foreground",
                           )}
                         >
-                          <Trash2 className="size-(--icon-size-sm)" aria-hidden />
-                        </Button>
-                      ) : null
-                    }
-                    meta={
-                      tile.seed !== null || tile.weight !== null ? (
-                        <span className="flex w-full justify-between gap-2 font-mono tabular-nums">
-                          {/* A random seed is known only once the render is done. */}
-                          {tile.seed === null
-                            ? t("test.render_label_weight", { weight: tile.weight?.toFixed(2) ?? "—" })
-                            : t("test.render_label", {
-                                seed: tile.seed,
-                                weight: tile.weight?.toFixed(2) ?? "—",
-                              })}
+                          <span className="sm:hidden">{on ? "✓" : "+"}</span>
+                          <span className="max-sm:hidden">{t(on ? "test.listing_on" : "test.listing_off")}</span>
                         </span>
-                      ) : null
-                    }
-                    below={pathname ? errorFor(pathname) : null}
-                  />
-                );
-              })}
-            </TileGrid>
+                      </button>
+                      <span className="text-caption text-muted-foreground tabular-nums">
+                        {/* The column headers name the weight on a wide screen, for a sweep row. */}
+                        {weight === null ? null : (
+                          <span className={cn(isSweep(batch, columns) && "sm:hidden")}>
+                            {t("test.weight_column", { weight: weight.toFixed(1) })}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         );
       })}

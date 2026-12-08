@@ -1,6 +1,6 @@
 import { DEFAULT_CLOTHING_MODE } from "../domain/workflow.js";
 
-const COLUMNS = `id, name, trigger_word, type, family, source_mode, current_step, description, clothing_mode, clothing_description, created_at, updated_at`;
+const COLUMNS = `id, name, trigger_word, type, family, source_mode, current_step, description, clothing_mode, clothing_description, recommended_weight, created_at, updated_at`;
 
 const toWorkflow = (row) => ({
   id: row.id,
@@ -13,6 +13,8 @@ const toWorkflow = (row) => ({
   description: row.description,
   clothingMode: row.clothing_mode,
   clothingDescription: row.clothing_description,
+  // numeric comes back from pg as a string.
+  recommendedWeight: row.recommended_weight === null ? null : Number(row.recommended_weight),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -78,6 +80,7 @@ export function makeWorkflowsRepo({ pool }) {
         description = null,
         clothingMode = null,
         clothingDescription = null,
+        recommendedWeight = null,
       },
       client = pool,
     ) {
@@ -91,10 +94,11 @@ export function makeWorkflowsRepo({ pool }) {
                 description  = COALESCE($7, description),
                 type         = COALESCE($8, type),
                 clothing_mode        = COALESCE($9, clothing_mode),
-                clothing_description = COALESCE($10, clothing_description)
+                clothing_description = COALESCE($10, clothing_description),
+                recommended_weight   = COALESCE($11, recommended_weight)
           WHERE id = $1
         RETURNING ${COLUMNS}`,
-        [id, name, triggerWord, family, sourceMode, currentStep, description, type, clothingMode, clothingDescription],
+        [id, name, triggerWord, family, sourceMode, currentStep, description, type, clothingMode, clothingDescription, recommendedWeight],
       );
       return rows[0] ? toWorkflow(rows[0]) : null;
     },

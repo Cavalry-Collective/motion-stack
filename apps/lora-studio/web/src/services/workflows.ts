@@ -218,6 +218,7 @@ const workflowSchema = z.object({
   // Defaulted, since the apps deploy apart.
   clothingMode: z.enum(CLOTHING_MODES).default("keep"),
   clothingDescription: z.string().nullable().default(null),
+  recommendedWeight: z.number().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -434,6 +435,7 @@ export type UpdateWorkflowInput = Partial<{
   source_mode: SourceMode;
   clothing_mode: ClothingMode;
   clothing_description: string;
+  recommended_weight: number;
 }>;
 
 export function updateWorkflow(id: string, patch: UpdateWorkflowInput): Promise<Workflow> {

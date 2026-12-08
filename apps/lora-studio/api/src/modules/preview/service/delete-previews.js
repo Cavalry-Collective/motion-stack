@@ -1,4 +1,4 @@
-import { notFound } from "../../../shared/utils/errors.js";
+import { badRequest, notFound } from "../../../shared/utils/errors.js";
 import { assertBatchSettled, ownedRenderFiles, rendersWithout } from "../domain/preview-batch.js";
 
 async function lockBatchOnWorkflow({ workflowsRepo, previewBatchesRepo }, workflowId, batchId, client) {
@@ -44,9 +44,31 @@ export function makeDeletePreviewRender({ workflowsRepo, previewBatchesRepo, sto
       const { removed, remaining } = rendersWithout(batch, pathname);
 
       if (remaining.length === 0) await previewBatchesRepo.remove(batch.id, client);
-      else await previewBatchesRepo.update(batch.id, { results: { ...batch.results, renders: remaining } }, client);
+      else {
+        await previewBatchesRepo.update(batch.id, { results: { ...batch.results, renders: remaining } }, client);
+        if (batch.listed.includes(pathname)) {
+          await previewBatchesRepo.setListed(batch.id, batch.listed.filter((listed) => listed !== pathname), client);
+        }
+      }
       return ownedRenderFiles(batch, [removed]);
     });
     await removeFiles(storagePort, files);
+  };
+}
+
+/**
+ * PUT /workflows/:id/previews/:batchId/listed — which of a finished batch's renders go on
+ * the listing. The list replaces the one stored.
+ */
+export function makeSetListedRenders({ workflowsRepo, previewBatchesRepo, withTransaction }) {
+  return async function setListedRenders(workflowId, batchId, { pathnames }) {
+    return withTransaction(async (client) => {
+      const batch = await lockBatchOnWorkflow({ workflowsRepo, previewBatchesRepo }, workflowId, batchId, client);
+      assertBatchSettled(batch);
+      const rendered = new Set((batch.results?.renders ?? []).map((render) => render.pathname));
+      const unknown = pathnames.find((pathname) => !rendered.has(pathname));
+      if (unknown) throw badRequest("RENDER_NOT_IN_BATCH", "That image is not in this batch.");
+      return previewBatchesRepo.setListed(batch.id, [...new Set(pathnames)], client);
+    });
   };
 }

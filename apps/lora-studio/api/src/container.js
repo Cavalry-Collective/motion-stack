@@ -49,7 +49,7 @@ import {
 } from "./modules/jobs/service/reconcile-runpod-jobs.js";
 import { makePreviewBatchesRepo } from "./modules/preview/repo/preview-batches.repo.js";
 import { makeCreatePreview } from "./modules/preview/service/create-preview.js";
-import { makeDeletePreviewBatch, makeDeletePreviewRender } from "./modules/preview/service/delete-previews.js";
+import { makeDeletePreviewBatch, makeDeletePreviewRender, makeSetListedRenders } from "./modules/preview/service/delete-previews.js";
 import { makeListPreviews } from "./modules/preview/service/list-previews.js";
 import { makeSuggestPrompt } from "./modules/preview/service/suggest-prompt.js";
 import { makeCivitaiPublisher } from "./modules/publishing/repo/civitai.publisher.js";
@@ -331,6 +331,7 @@ export function buildContainer({ env, overrides = {} } = {}) {
     listPreviews: asFunction(makeListPreviews).singleton(),
     deletePreviewBatch: asFunction(makeDeletePreviewBatch).singleton(),
     deletePreviewRender: asFunction(makeDeletePreviewRender).singleton(),
+    setListedRenders: asFunction(makeSetListedRenders).singleton(),
     suggestPrompt: asFunction(makeSuggestPrompt).singleton(),
 
     // Use cases — deliver: listing draft, deliverables, publish

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ConfirmProvider } from "@/components/molecules/ConfirmDialog";
 import { formatDateTime } from "@/lib/format-date";
-import { createPreview, deletePreviewBatch, deletePreviewRender, suggestPrompt } from "@/services/preview";
+import { createPreview, deletePreviewBatch, setListedRenders, suggestPrompt } from "@/services/preview";
 import type { PreviewBatch } from "@/services/preview";
 import type { TrainingTarget } from "@/services/training";
 import { renderRouted as render } from "@/test-utils";
@@ -19,11 +19,19 @@ vi.mock("@/services/preview", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/preview")>()),
   createPreview: vi.fn(),
   deletePreviewBatch: vi.fn(),
-  deletePreviewRender: vi.fn(),
+  setListedRenders: vi.fn(),
   suggestPrompt: vi.fn(),
 }));
 
 const previews = vi.hoisted(() => ({ state: { status: "ready", batches: [] as unknown[], error: null as unknown }, reload: vi.fn() }));
+vi.mock("../wizard/use-dataset-items", () => ({
+  useDatasetItems: () => ({
+    items: [
+      { id: "item-1", url: "/item-1.png", thumbnailUrl: "/item-1-small.webp" },
+      { id: "item-2", url: "/item-2.png", thumbnailUrl: null },
+    ],
+  }),
+}));
 vi.mock("../wizard/use-previews", () => ({ usePreviews: () => ({ ...previews.state, reload: previews.reload }) }));
 
 const target = (family: TrainingTarget["family"]) =>
@@ -35,65 +43,120 @@ beforeEach(() => {
 });
 
 describe("TestPanel", () => {
-  it("suggests a tag prompt for an SDXL LoRA", async () => {
-    vi.mocked(suggestPrompt).mockResolvedValue("ava_lora, 1person, solo, upper body");
-    render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
-    expect(screen.getByText("Danbooru tags")).toBeTruthy();
-
-    await userEvent.setup().click(screen.getByRole("button", { name: "Suggest" }));
-
-    expect(suggestPrompt).toHaveBeenCalledWith("wf-1", {});
-    await waitFor(() => expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLInputElement).value).toBe("ava_lora, 1person, solo, upper body"));
-  });
-
-  it("fills a prose prompt for an idea on a Flux LoRA", async () => {
-    vi.mocked(suggestPrompt).mockResolvedValue("ava_lora standing under neon signs at night");
-    render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("flux")} />);
-    expect(screen.getByText("Natural language")).toBeTruthy();
-
-    await userEvent.setup().click(screen.getByRole("button", { name: "Night" }));
-
-    expect(suggestPrompt).toHaveBeenCalledWith("wf-1", { idea: "Night" });
-    await waitFor(() => expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLInputElement).value).toMatch(/^ava_lora .*night/));
-  });
-
-  it("renders at the chosen weight with the weight, count and sampler settings behind Advanced, and labels each result", async () => {
+  it("turns the creator's own words into a prompt and renders it at three weights on one seed", async () => {
     const user = userEvent.setup();
+    let written: (prompt: string) => void = () => {};
+    vi.mocked(suggestPrompt).mockReturnValueOnce(new Promise((resolve) => (written = resolve)));
     vi.mocked(createPreview).mockRejectedValueOnce(new Error("offline")).mockResolvedValue({} as PreviewBatch);
-    const { rerender } = render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
+    render(<TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("sdxl")} />);
+    // The sampler settings wait behind Advanced, and the model's prompt behind its own link.
     expect(screen.queryByRole("spinbutton", { name: "Steps" })).toBe(null);
-    expect(screen.queryByRole("combobox", { name: "Renders" })).toBe(null);
+    expect(screen.queryByRole("textbox", { name: "Prompt" })).toBe(null);
 
-    await user.click(screen.getByRole("button", { name: /^Render 4/ }));
+    const words = screen.getByRole("textbox", { name: "What should Ava be doing?" });
+    const renderButton = screen.getByRole("button", { name: /^Render · / });
+    expect(renderButton.matches(":disabled")).toBe(true);
+    await user.type(words, "walking down a rainy street");
+    // A chip adds its phrase to the creator's words.
+    await user.click(screen.getByRole("button", { name: "+ At night" }));
+    expect((words as HTMLTextAreaElement).value).toBe("walking down a rainy street, at night");
+
+    await user.click(renderButton);
+    // While busy, Render keeps its label, spins, and ignores a second press.
+    expect(renderButton.getAttribute("aria-busy")).toBe("true");
+    await user.click(renderButton);
+    expect(suggestPrompt).toHaveBeenCalledTimes(1);
+    expect(suggestPrompt).toHaveBeenCalledWith("wf-1", { description: "walking down a rainy street, at night", reference_image: undefined });
+    written("ava_lora, 1person, walking, rain, street, night");
+
     const failure = await screen.findByRole("alert");
     expect(failure.textContent).toContain("Couldn't start rendering.");
-    expect(failure.parentElement!.contains(screen.getByRole("button", { name: /^Render 4/ }))).toBe(true);
+    expect(failure.parentElement!.contains(renderButton)).toBe(true);
+    vi.mocked(suggestPrompt).mockResolvedValueOnce("ava_lora, 1person, walking, rain, street, night");
     await user.click(within(failure).getByRole("button", { name: /try again/i }));
-    expect(createPreview).toHaveBeenCalledTimes(2);
-    expect(screen.queryByRole("alert")).toBe(null);
-
-    expect(createPreview).toHaveBeenCalledWith("wf-1", {
-      target_id: "target-1",
-      renders: Array.from({ length: 4 }, () => expect.objectContaining({ prompt: "ava_lora", lora_weight: 0.8, steps: 30, cfg: 7 })),
-    });
+    await waitFor(() => expect(createPreview).toHaveBeenCalledTimes(2));
+    const [, body] = vi.mocked(createPreview).mock.calls[1];
+    expect(body.description).toBe("walking down a rainy street, at night");
+    expect(body.renders.map((render) => render.lora_weight)).toEqual([0.6, 0.8, 1.0]);
+    expect(new Set(body.renders.map((render) => render.seed)).size).toBe(1);
+    expect(body.renders[0]).toEqual(expect.objectContaining({ prompt: "ava_lora, 1person, walking, rain, street, night", steps: 30, cfg: 7 }));
     expect(previews.reload).toHaveBeenCalled();
 
+    // The written prompt can be read and edited; an edited prompt is sent as it is.
+    await user.click(screen.getByRole("button", { name: "See or edit the prompt" }));
+    expect(screen.getByText("Danbooru tags")).toBeTruthy();
+    const prompt = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement;
+    expect(prompt.value).toBe("ava_lora, 1person, walking, rain, street, night");
+    await user.type(prompt, ", umbrella");
+    await user.click(renderButton);
+    await waitFor(() => expect(createPreview).toHaveBeenCalledTimes(3));
+    expect(suggestPrompt).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(createPreview).mock.calls[2][1]).toEqual(
+      expect.not.objectContaining({ description: expect.anything() }),
+    );
+    expect(vi.mocked(createPreview).mock.calls[2][1].renders[0].prompt).toBe("ava_lora, 1person, walking, rain, street, night, umbrella");
+
+    // Advanced holds the settings and a reference photo, which Render writes from.
+    vi.mocked(suggestPrompt).mockResolvedValueOnce("ava_lora, 1person, sitting, window light");
     await user.click(screen.getByRole("button", { name: "Advanced" }));
     expect(screen.getByRole("spinbutton", { name: "Steps" })).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Renders" })).toBeTruthy();
+    await user.upload(screen.getByLabelText("Reference image (optional)"), new File(["photo"], "pose.jpg", { type: "image/jpeg" }));
+    expect(await screen.findByRole("img", { name: "Reference image" })).toBeTruthy();
+    await user.click(renderButton);
+    await waitFor(() =>
+      expect(suggestPrompt).toHaveBeenLastCalledWith("wf-1", {
+        description: "walking down a rainy street, at night",
+        reference_image: { data: "cGhvdG8=", content_type: "image/jpeg" },
+      }),
+    );
+  });
 
-    // While a batch waits, its own heading says where the GPU worker is, in the place the
-    // image count takes once done. A random seed is not known yet, so its tile names the weight.
+  it("Surprise me writes a prose prompt for a Flux LoRA and shows it", async () => {
+    const user = userEvent.setup();
+    vi.mocked(suggestPrompt).mockResolvedValue("ava_lora standing under neon signs at night");
+    render(<TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("flux")} />);
+
+    await user.click(screen.getByRole("button", { name: "Surprise me" }));
+    expect(suggestPrompt).toHaveBeenCalledWith("wf-1", {});
+    await waitFor(() =>
+      expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement).value).toBe("ava_lora standing under neon signs at night"),
+    );
+    expect(screen.getByText("Natural language")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Render · / }).matches(":disabled")).toBe(false);
+  });
+
+  it("starts from the words and prompt the newest render used", async () => {
     previews.state.batches = [
-      { id: "batch-0", targetId: "target-1", status: "queued", jobId: "job-0", createdAt: new Date().toISOString(), request: { renders: [{ seed: 1, lora_weight: 0.8 }, { lora_weight: 0.8 }] }, results: null },
+      { id: "b2", targetId: "target-1", status: "succeeded", listed: [], createdAt: "2026-12-01T10:02:00.000Z", request: { description: "on a beach in a red dress", renders: [{ prompt: "ava_lora, red dress, beach" }] }, results: { renders: [] } },
+      { id: "b1", targetId: "target-1", status: "succeeded", listed: [], createdAt: "2026-12-01T10:01:00.000Z", request: { renders: [{ prompt: "ava_lora, older" }] }, results: { renders: [] } },
     ];
-    rerender(<ConfirmProvider><TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} /></ConfirmProvider>);
-    const waiting = screen.getByRole("group", { name: /^Renders from / });
-    expect(within(waiting).getByText(/^Waiting for a GPU \(/).parentElement!.textContent).toMatch(/ · Waiting for a GPU \(/);
-    expect(within(waiting).getByText("seed 1 · 0.80")).toBeTruthy();
-    expect(within(waiting).getByText("weight 0.80")).toBeTruthy();
+    render(<TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("sdxl")} />);
+    expect((screen.getByRole("textbox", { name: "What should Ava be doing?" }) as HTMLTextAreaElement).value).toBe("on a beach in a red dress");
+    await userEvent.setup().click(screen.getByRole("button", { name: "See or edit the prompt" }));
+    expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement).value).toBe("ava_lora, red dress, beach");
+  });
 
-    // A batch arriving swaps the grid inside a view transition, so it lands on top. The
+  it("shows each result beside a training photo, and picks renders for the listing", async () => {
+    const user = userEvent.setup();
+    vi.mocked(setListedRenders).mockRejectedValueOnce(new Error("offline")).mockResolvedValue({} as PreviewBatch);
+    const decision = vi.fn((picked: number) => <p>{`decision ${picked}`}</p>);
+    const sweep = [0.6, 0.8, 1.0].map((weight, index) => ({ pathname: `r${index}.png`, url: `/r${index}.png`, seed: 41, lora_weight: weight }));
+    previews.state.batches = [
+      { id: "batch-0", targetId: "target-1", status: "queued", jobId: "job-0", listed: [], createdAt: new Date().toISOString(), request: { description: "in the snow", renders: [0.6, 0.8, 1.0].map((weight) => ({ prompt: "ava_lora, snow", lora_weight: weight })) }, results: null },
+    ];
+    const panel = <ConfirmProvider><TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("sdxl")} decision={decision} /></ConfirmProvider>;
+    // renderRouted's rerender drops its router wrapper, so the panel mounts for good on the first rerender.
+    const { rerender } = render(panel);
+    rerender(panel);
+    // A render in progress sits on top with the creator's words and where the GPU is.
+    const waiting = screen.getByRole("group", { name: /^Renders from / });
+    expect(within(waiting).getByText(/^Waiting for a GPU \(/).parentElement!.textContent).toMatch(/^Rendering… · Waiting for a GPU \(/);
+    expect(within(waiting).getByText("in the snow")).toBeTruthy();
+    expect(within(waiting).getByRole("img", { name: "One of your training photos" }).getAttribute("src")).toBe("/item-1-small.webp");
+    // Nothing to judge yet, so the verdict waits.
+    expect(decision).not.toHaveBeenCalled();
+
+    // A batch arriving swaps the rows inside a view transition, so it lands on top. The
     // browser runs the update after taking its snapshot, a task later.
     const startViewTransition = vi.fn((update: () => void) => {
       const updateCallbackDone = new Promise<void>((resolve) => setTimeout(() => resolve(update())));
@@ -103,93 +166,56 @@ describe("TestPanel", () => {
     onTestFinished(() => {
       delete (document as { startViewTransition?: unknown }).startViewTransition;
     });
-
     previews.state.batches = [
-      {
-        id: "batch-1",
-        targetId: "target-1",
-        status: "succeeded",
-        createdAt: new Date().toISOString(),
-        request: { renders: [{ prompt: "ava_lora, 1person, beach at dusk", lora_weight: 0.8 }] },
-        results: { renders: [{ pathname: "r1.png", url: "/r1.png", seed: 4121, lora_weight: 0.8 }] },
-      },
+      { id: "batch-1", targetId: "target-1", status: "succeeded", listed: ["r1.png"], createdAt: new Date().toISOString(), request: { description: "on a beach at dusk", renders: sweep.map((render) => ({ prompt: "ava_lora, 1person, beach at dusk", lora_weight: render.lora_weight })) }, results: { renders: sweep } },
     ];
-    rerender(<ConfirmProvider><TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} /></ConfirmProvider>);
+    rerender(<ConfirmProvider><TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("sdxl")} decision={decision} /></ConfirmProvider>);
     expect(startViewTransition).toHaveBeenCalledOnce();
-    // Until the browser has its snapshot, the grid keeps the batches it had.
-    expect(screen.queryByText("seed 4121 · 0.80")).toBe(null);
-    expect(await screen.findByText("seed 4121 · 0.80")).toBeTruthy();
-    // Each batch says which prompt made it, so a result can be traced back and reused.
-    const finished = screen.getByRole("group", { name: /^Renders from / });
-    expect(within(finished).getByText("ava_lora, 1person, beach at dusk")).toBeTruthy();
+    // Until the browser has its snapshot, the rows stay as they were.
+    expect(screen.queryByText("on a beach at dusk")).toBe(null);
+    await screen.findByText("on a beach at dusk");
+    const row = screen.getByRole("group", { name: /^Renders from / });
+
+    // The row shows the creator's words; the model's prompt is one tap away.
+    expect(within(row).queryByText("ava_lora, 1person, beach at dusk")).toBe(null);
+    await user.click(within(row).getByRole("button", { name: "See prompt" }));
+    expect(within(row).getByText("ava_lora, 1person, beach at dusk")).toBeTruthy();
+
+    // The training photo can be swapped for another.
+    await user.click(within(row).getByRole("button", { name: "Your photo ▾" }));
+    expect(within(row).getByRole("img", { name: "One of your training photos" }).getAttribute("src")).toBe("/item-2.png");
+
+    // Each render is a toggle; the count and the verdict follow the picks.
+    expect(screen.getByText("1 picked for the listing")).toBeTruthy();
+    expect(decision).toHaveBeenLastCalledWith(1);
+    const first = within(row).getByRole("button", { name: "Add the render at weight 0.6 to the listing" });
+    expect(first.getAttribute("aria-pressed")).toBe("false");
+    expect(within(row).getByRole("button", { name: "Take the render at weight 0.8 off the listing" }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(first);
+    // A failed save puts the pick back and says so.
+    const failure = await screen.findByRole("alert");
+    expect(failure.textContent).toContain("Couldn't update the listing picks.");
+    expect(first.getAttribute("aria-pressed")).toBe("false");
+    await user.click(within(failure).getByRole("button", { name: /try again/i }));
+    expect(setListedRenders).toHaveBeenLastCalledWith("wf-1", "batch-1", ["r1.png", "r0.png"]);
+    await waitFor(() => expect(screen.getByText("2 picked for the listing")).toBeTruthy());
+    expect(decision).toHaveBeenLastCalledWith(2);
+    expect(screen.getByText("decision 2")).toBeTruthy();
   });
 
-  it("one prompt button suggests a prompt, then rewrites the creator's own words", async () => {
+  it("deletes a settled batch behind a confirm, keeping the keyboard's place", async () => {
     const user = userEvent.setup();
-    let answer: (prompt: string) => void = () => {};
-    vi.mocked(suggestPrompt).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
-    const prompt = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement;
-    // There is one prompt box and one button for it, never two competing ones.
-    expect(screen.queryByRole("button", { name: "Rewrite" })).toBe(null);
-
-    // Untouched, the box holds only the trigger word, so the button suggests.
-    const suggest = screen.getByRole("button", { name: "Suggest" });
-    await user.click(suggest);
-    expect(suggestPrompt).toHaveBeenCalledWith("wf-1", {});
-    // Only the control that started the work spins; the others keep their words.
-    expect(screen.getAllByRole("button").filter((button) => button.getAttribute("aria-busy") === "true")).toEqual([suggest]);
-    expect(screen.getByRole("button", { name: /^Render 4/ }).matches(":disabled")).toBe(true);
-    answer("ava_lora, 1person, standing, park, dusk, street light");
-    await waitFor(() => expect(prompt.value).toBe("ava_lora, 1person, standing, park, dusk, street light"));
-    expect(screen.getByRole("button", { name: "Suggest" })).toBeTruthy();
-
-    // Once the creator writes their own words, the same button rewrites them.
-    vi.mocked(suggestPrompt).mockResolvedValueOnce("ava_lora, 1person, sitting, cafe, night");
-    await user.clear(prompt);
-    await user.type(prompt, "sitting in a cafe at night");
-    await user.click(screen.getByRole("button", { name: "Rewrite" }));
-    expect(suggestPrompt).toHaveBeenLastCalledWith("wf-1", { description: "sitting in a cafe at night", reference_image: undefined });
-    await waitFor(() => expect(prompt.value).toBe("ava_lora, 1person, sitting, cafe, night"));
-    expect(screen.getByRole("button", { name: "Suggest" })).toBeTruthy();
-
-    // A reference photo sits behind Advanced; with one, the button writes from it.
-    vi.mocked(suggestPrompt).mockResolvedValueOnce("ava_lora, 1person, sitting, window light");
-    await user.click(screen.getByRole("button", { name: "Advanced" }));
-    await user.upload(screen.getByLabelText("Reference image (optional)"), new File(["photo"], "pose.jpg", { type: "image/jpeg" }));
-    expect(await screen.findByRole("img", { name: "Reference image" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Rewrite" }));
-    expect(suggestPrompt).toHaveBeenLastCalledWith("wf-1", {
-      description: undefined,
-      reference_image: { data: "cGhvdG8=", content_type: "image/jpeg" },
-    });
-
-    await user.click(screen.getByRole("button", { name: "Remove" }));
-    expect(screen.queryByRole("img", { name: "Reference image" })).toBe(null);
-  });
-
-  it("starts from the prompt the newest render used", () => {
-    previews.state.batches = [
-      { id: "b2", targetId: "target-1", status: "succeeded", request: { renders: [{ prompt: "ava_lora, red dress, beach" }] }, results: { renders: [] } },
-      { id: "b1", targetId: "target-1", status: "succeeded", request: { renders: [{ prompt: "ava_lora, older" }] }, results: { renders: [] } },
-    ];
-    render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
-    expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement).value).toBe("ava_lora, red dress, beach");
-  });
-
-  it("deletes one render or a whole settled batch behind a confirm, keeping the keyboard's place", async () => {
-    const user = userEvent.setup();
-    vi.mocked(deletePreviewRender).mockRejectedValueOnce(new Error("offline")).mockResolvedValue();
-    vi.mocked(deletePreviewBatch).mockResolvedValue();
+    vi.mocked(deletePreviewBatch).mockRejectedValueOnce(new Error("offline")).mockResolvedValue();
     // The two settled batches were made two seconds apart, inside one minute.
     const finishedAt = "2026-12-01T10:00:00.000Z";
     const failedAt = "2026-12-01T10:00:02.000Z";
     previews.state.batches = [
-      { id: "batch-3", targetId: "target-1", status: "queued", jobId: "job-3", createdAt: "2026-12-01T10:05:00.000Z", request: { renders: [{ seed: 7 }] }, results: null },
+      { id: "batch-3", targetId: "target-1", status: "queued", jobId: "job-3", listed: [], createdAt: "2026-12-01T10:05:00.000Z", request: { renders: [{ seed: 7 }] }, results: null },
       {
         id: "batch-2",
         targetId: "target-1",
         status: "succeeded",
+        listed: [],
         createdAt: finishedAt,
         request: { renders: [] },
         results: {
@@ -199,9 +225,9 @@ describe("TestPanel", () => {
           ],
         },
       },
-      { id: "batch-1", targetId: "target-1", status: "failed", createdAt: failedAt, request: { renders: [] }, results: { error: "CUDA out of memory" } },
+      { id: "batch-1", targetId: "target-1", status: "failed", listed: [], createdAt: failedAt, request: { renders: [] }, results: { error: "CUDA out of memory" } },
     ];
-    render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
+    render(<TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("sdxl")} />);
 
     // A batch still rendering offers no delete; the finished and the failed one do, each
     // named by its time. Batches inside one minute show their seconds to tell them apart.
@@ -212,55 +238,43 @@ describe("TestPanel", () => {
       `Delete batch from ${finishedDate}`,
       `Delete batch from ${failedDate}`,
     ]);
-    expect(screen.getByText(`${finishedDate} · 2 images`)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Delete image 1,/ })).toBe(null);
+    expect(screen.getByText("These renders failed.")).toBeTruthy();
 
     // Cancelling puts focus back on the control that asked.
-    const deleteFirst = screen.getByRole("button", { name: "Delete image 2, seed 11" });
-    await user.click(deleteFirst);
+    const deleteFinished = screen.getByRole("button", { name: `Delete batch from ${finishedDate}` });
+    await user.click(deleteFinished);
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(document.activeElement).toBe(deleteFirst));
+    await waitFor(() => expect(document.activeElement).toBe(deleteFinished));
 
-    await user.click(deleteFirst);
-    const confirmImage = await screen.findByRole("alertdialog", { name: "Delete this image?" });
-    await user.click(within(confirmImage).getByRole("button", { name: "Delete image" }));
-    expect(deletePreviewRender).toHaveBeenCalledWith("wf-1", "batch-2", "r1.png");
-    const failure = await screen.findByRole("alert");
-    expect(failure.textContent).toContain("Couldn't delete the image.");
-
-    // Once the image goes, focus moves to the next image's delete in the same batch.
-    await user.click(within(failure).getByRole("button", { name: /try again/i }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete image 2, seed 11" })).toBe(null));
-    const deleteSecond = screen.getByRole("button", { name: "Delete image 2, seed 12" });
-    await waitFor(() => expect(document.activeElement).toBe(deleteSecond));
-    expect(screen.queryByRole("alert")).toBe(null);
-    expect(previews.reload).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(`${finishedDate} · 1 image`)).toBeTruthy();
-
-    // The confirm names what goes: the image count and the batch's time, as its header does.
-    await user.click(screen.getByRole("button", { name: `Delete batch from ${finishedDate}` }));
-    const confirmBatch = await screen.findByRole("alertdialog", { name: `Delete 1 image from ${finishedDate}?` });
+    // The confirm names what goes: the image count and the batch's time.
+    await user.click(deleteFinished);
+    const confirmBatch = await screen.findByRole("alertdialog", { name: `Delete 2 images from ${finishedDate}?` });
     expect(within(confirmBatch).getByText("They are removed from Review. You can't undo this.")).toBeTruthy();
     await user.click(within(confirmBatch).getByRole("button", { name: "Delete batch" }));
     expect(deletePreviewBatch).toHaveBeenCalledWith("wf-1", "batch-2");
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete image 2, seed 12" })).toBe(null));
-    // Focus moves on to the next batch's Delete batch.
+    const failure = await screen.findByRole("alert");
+    expect(failure.textContent).toContain("Couldn't delete the batch.");
+
+    // Once it goes, focus moves on to the next batch's Delete batch.
+    await user.click(within(failure).getByRole("button", { name: /try again/i }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: `Delete batch from ${finishedDate}` })).toBe(null));
     const deleteFailed = screen.getByRole("button", { name: /^Delete batch from / });
     await waitFor(() => expect(document.activeElement).toBe(deleteFailed));
+    expect(previews.reload).toHaveBeenCalledTimes(1);
 
-    // With no delete left after it, focus lands on Render.
+    // With no delete left after it, focus lands on the words box, ready for the next try.
     await user.click(deleteFailed);
     await user.click(within(await screen.findByRole("alertdialog", { name: /^Delete the failed batch from / })).getByRole("button", { name: "Delete batch" }));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Render 4/ })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "What should Ava be doing?" })));
   });
 
   it("says when there is nothing rendered yet, and offers a retry when the renders cannot load", async () => {
-    const { unmount } = render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
+    const { unmount } = render(<TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("sdxl")} />);
     expect(screen.getByText("No renders yet")).toBeTruthy();
     unmount();
 
     previews.state = { status: "error", batches: [], error: new Error("boom") };
-    render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
+    render(<TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("sdxl")} />);
     await userEvent.setup().click(screen.getByRole("button", { name: /try again/i }));
     expect(previews.reload).toHaveBeenCalled();
   });

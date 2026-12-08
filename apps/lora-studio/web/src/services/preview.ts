@@ -72,10 +72,17 @@ const previewBatchSchema = z.object({
   id: z.string(),
   workflowId: z.string(),
   targetId: z.string(),
-  request: z.object({ renders: z.array(requestRenderSchema), run_id: z.string().optional() }),
+  request: z.object({
+    renders: z.array(requestRenderSchema),
+    run_id: z.string().optional(),
+    // What the creator asked for in their own words.
+    description: z.string().optional(),
+  }),
   results: resultsSchema,
   status: z.enum(PREVIEW_BATCH_STATUSES),
   jobId: z.string().nullable(),
+  // Pathnames of the renders picked for the listing. Defaulted, since the apps deploy apart.
+  listed: z.array(z.string()).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -96,7 +103,7 @@ const previewListSchema = z.object({
  */
 export function createPreview(
   workflowId: string,
-  body: { target_id: string; renders: PreviewRenderRequest[] },
+  body: { target_id: string; renders: PreviewRenderRequest[]; description?: string },
 ): Promise<PreviewBatch> {
   return apiRequest(`/workflows/${encodeURIComponent(workflowId)}/previews`, {
     method: "POST",
@@ -139,6 +146,14 @@ export function deletePreviewRender(workflowId: string, batchId: string, pathnam
   return apiRequest(
     `/workflows/${encodeURIComponent(workflowId)}/previews/${encodeURIComponent(batchId)}/renders?${query}`,
     { method: "DELETE" },
+  );
+}
+
+/** PUT /workflows/:id/previews/:batchId/listed — replaces which of a finished batch's renders go on the listing. */
+export function setListedRenders(workflowId: string, batchId: string, pathnames: string[]): Promise<PreviewBatch> {
+  return apiRequest(
+    `/workflows/${encodeURIComponent(workflowId)}/previews/${encodeURIComponent(batchId)}/listed`,
+    { method: "PUT", body: { pathnames }, schema: previewBatchSchema },
   );
 }
 

@@ -33,7 +33,7 @@ export function makeCreatePreview({
 }) {
   return async function createPreview(
     workflowId,
-    { target_id: targetId, checkpoint_id: renderCheckpointId, renders },
+    { target_id: targetId, checkpoint_id: renderCheckpointId, renders, description },
   ) {
     const workflow = await workflowsRepo.findById(workflowId);
     if (!workflow) throw notFound("WORKFLOW_NOT_FOUND", "That workflow was not found.");
@@ -97,7 +97,7 @@ export function makeCreatePreview({
       targetId: target.id,
       // `checkpoint_id` is recorded whether or not it was overridden, so a stored batch
       // says what it rendered on without re-deriving it from the target.
-      request: { renders, run_id: run.id, checkpoint_id: catalogEntry.id },
+      request: { renders, run_id: run.id, checkpoint_id: catalogEntry.id, ...(description ? { description } : {}) },
     });
     const job = await jobsRepo.insert({
       type: "preview",

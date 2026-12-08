@@ -32,7 +32,7 @@ export const MODEL_LISTING_SCHEMA = {
  * by {@link buildListingPrompt}.
  *
  * Placeholders: `{{name}}`, `{{type}}`, `{{trigger_word}}`, `{{description}}`,
- * `{{image_count}}`, `{{targets}}`, `{{sample_captions}}`.
+ * `{{image_count}}`, `{{targets}}`, `{{sample_captions}}`, `{{recommended_weight}}`.
  */
 export const DEFAULT_LISTING_PROMPT = `Draft a model listing for a LoRA.
 Workflow name: {{name}}
@@ -42,6 +42,7 @@ Trigger word: {{trigger_word}}
 Trained on {{image_count}} images.
 {{targets}}
 {{sample_captions}}
+{{recommended_weight}}
 Requirements:
 - Write clear Markdown.
 - Explain what the LoRA learns.
@@ -58,7 +59,7 @@ Return only the required JSON.`;
 
 /**
  * @param {{
- *   workflow: { name: string, type: string, triggerWord: string | null, description: string | null },
+ *   workflow: { name: string, type: string, triggerWord: string | null, description: string | null, recommendedWeight?: number | null },
  *   targets: { family: string, checkpointDisplay: string | null, checkpointId: string, params: Record<string, unknown> }[],
  *   imageCount: number,
  *   sampleCaptions: string[],
@@ -79,6 +80,10 @@ export function buildListingPrompt({ workflow, targets, imageCount, sampleCaptio
     ? `Notes from the author: ${workflow.description}`
     : "";
 
+  const weightBlock = workflow.recommendedWeight
+    ? `The author tested it and recommends a LoRA weight of ${workflow.recommendedWeight}. Centre recommended.weight_range on it.`
+    : "";
+
   const body = (template && template.trim()) || DEFAULT_LISTING_PROMPT;
   return body
     .replaceAll("{{name}}", workflow.name)
@@ -88,6 +93,7 @@ export function buildListingPrompt({ workflow, targets, imageCount, sampleCaptio
     .replaceAll("{{image_count}}", String(imageCount))
     .replaceAll("{{targets}}", targetsBlock)
     .replaceAll("{{sample_captions}}", captionsBlock)
+    .replaceAll("{{recommended_weight}}", weightBlock)
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

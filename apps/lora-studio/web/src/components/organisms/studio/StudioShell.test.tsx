@@ -30,6 +30,7 @@ function lora(currentStep: string): WorkflowDetail {
     description: null,
     clothingMode: "plain_fitted",
     clothingDescription: null,
+    recommendedWeight: null,
     createdAt: "2026-10-20T09:00:00.000Z",
     updatedAt: "2026-10-24T09:00:00.000Z",
     references: [],

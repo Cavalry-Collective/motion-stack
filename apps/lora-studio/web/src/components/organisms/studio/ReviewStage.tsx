@@ -9,10 +9,11 @@ import { EmptyState } from "@/components/molecules/EmptyState";
 import { ErrorState } from "@/components/molecules/ErrorState";
 import { SkeletonGroup } from "@/components/molecules/SkeletonGroup";
 import { PageHeader } from "@/components/templates/Page";
-import { t } from "@/i18n";
+import { t, tCount } from "@/i18n";
 import { errorCorrelationId, errorMessage } from "@/lib/error-message";
 import { Link, useRouter } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
+import { cn } from "@/lib/cn";
 import { updateWorkflow } from "@/services/workflows";
 import type { Workflow, WorkflowDetail } from "@/services/workflows";
 
@@ -62,24 +63,6 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
         title={t("review_stage.title")}
         description={ready && trained && target ? <Badge>{target.checkpointDisplay ?? target.checkpointId}</Badge> : null}
         className="mb-0"
-        actions={
-          ready && trained ? (
-            <div className="grid justify-items-end gap-1">
-              <Button busy={continuing} onClick={() => void continueToPublish()}>
-                {continuing ? t("train.continuing") : t("review_stage.continue")}
-              </Button>
-              {continueError ? (
-                <ActionError
-                  error={continueError}
-                  fallbackKey="review_stage.continue_error"
-                  onRetry={() => void continueToPublish()}
-                  align="end"
-                  className="max-w-(--measure)"
-                />
-              ) : null}
-            </div>
-          ) : null
-        }
       />
       {status === "error" ? (
         <ErrorState
@@ -98,7 +81,44 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
           <Skeleton className="h-[calc(var(--spacing-6)*6)] w-full rounded-2" />
         </SkeletonGroup>
       ) : trained && target ? (
-        <TestPanel workflowId={workflow.id} triggerWord={workflow.triggerWord} target={target} />
+        <TestPanel
+          workflowId={workflow.id}
+          name={workflow.name}
+          triggerWord={workflow.triggerWord}
+          target={target}
+          decision={(picked) => (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Card className="grid content-start gap-3">
+                <div className="grid gap-1">
+                  <h2 className="m-[0px] text-300 font-semibold">{t("review_stage.looks_right", { name: workflow.name })}</h2>
+                  <p className="m-[0px] text-200 text-muted-foreground">{tCount("review_stage.listing_count", picked)}</p>
+                </div>
+                <RecommendedWeight workflow={workflow} applyWorkflow={applyWorkflow} />
+                <div className="grid justify-items-start gap-1">
+                  <Button variant="primary" className="max-sm:w-full" busy={continuing} onClick={() => void continueToPublish()}>
+                    {continuing ? t("train.continuing") : t("review_stage.continue")}
+                  </Button>
+                  {continueError ? (
+                    <ActionError
+                      error={continueError}
+                      fallbackKey="review_stage.continue_error"
+                      onRetry={() => void continueToPublish()}
+                    />
+                  ) : null}
+                </div>
+              </Card>
+              <Card className="grid content-start gap-3">
+                <div className="grid gap-1">
+                  <h2 className="m-[0px] text-300 font-semibold">{t("review_stage.looks_wrong")}</h2>
+                  <p className="m-[0px] text-200 text-muted-foreground">{t("review_stage.looks_wrong_hint")}</p>
+                </div>
+                <Button asChild className="w-fit max-sm:w-full">
+                  <Link href={routes.studioStage(workflow.id, "train")}>{t("review_stage.train_again")}</Link>
+                </Button>
+              </Card>
+            </div>
+          )}
+        />
       ) : (
         <Card>
           <EmptyState
@@ -108,6 +128,60 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
           />
         </Card>
       )}
+    </div>
+  );
+}
+
+const RECOMMENDED_WEIGHTS = [0.6, 0.8, 1.0] as const;
+
+/**
+ * The weight the listing recommends, saved as soon as it is picked. Nothing is picked
+ * until the creator chooses, so the listing claims no weight it was not given.
+ */
+function RecommendedWeight({ workflow, applyWorkflow }: ReviewStageProps) {
+  const [saving, setSaving] = useState<number | null>(null);
+  const [error, setError] = useState<{ cause: unknown; retry: () => void } | null>(null);
+  const chosen = saving ?? workflow.recommendedWeight;
+
+  async function choose(weight: number) {
+    setSaving(weight);
+    setError(null);
+    try {
+      applyWorkflow(await updateWorkflow(workflow.id, { recommended_weight: weight }));
+    } catch (cause) {
+      setError({ cause, retry: () => void choose(weight) });
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  return (
+    <div className="grid gap-1">
+      <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-3">
+        <span id="recommended-weight-label" className="text-200 max-sm:col-span-3">
+          {t("review_stage.weight_label")}
+        </span>
+        <div role="radiogroup" aria-labelledby="recommended-weight-label" className="contents">
+          {RECOMMENDED_WEIGHTS.map((weight) => (
+            <button
+              key={weight}
+              type="button"
+              role="radio"
+              aria-checked={chosen === weight}
+              onClick={() => void choose(weight)}
+              className={cn(
+                "h-[36px] min-w-[52px] cursor-pointer rounded-control border px-2 text-200 tabular-nums",
+                chosen === weight
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-foreground hover:bg-accent",
+              )}
+            >
+              {weight.toFixed(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {error ? <ActionError error={error.cause} fallbackKey="review_stage.weight_error" onRetry={error.retry} /> : null}
     </div>
   );
 }

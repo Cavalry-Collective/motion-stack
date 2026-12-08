@@ -12,6 +12,7 @@ import {
   isAnyBatchGenerating,
   isBatchGenerating,
   isSweepRequest,
+  listingExamples,
   splitBatchResults,
 } from "./preview-model";
 
@@ -26,6 +27,7 @@ function batch(overrides: Partial<PreviewBatch> = {}): PreviewBatch {
     results: null,
     status: "queued",
     jobId: "job-1",
+    listed: [],
     createdAt: "2026-07-01T00:00:00.000Z",
     updatedAt: "2026-07-01T00:00:00.000Z",
     ...overrides,
@@ -127,5 +129,25 @@ describe("batch status helpers", () => {
   it("batchErrorMessage reads the failure reason only off a failed batch", () => {
     expect(batchErrorMessage(batch({ status: "failed", results: { error: "boom" } }))).toBe("boom");
     expect(batchErrorMessage(batch({ status: "succeeded" }))).toBeNull();
+  });
+});
+
+describe("listingExamples", () => {
+  const finished = (id: string, listed: string[]) =>
+    batch({
+      id,
+      status: "succeeded",
+      listed,
+      request: { renders: [{ prompt: `${id} prompt` }, { prompt: `${id} prompt` }] },
+      results: { renders: [`${id}-a.png`, `${id}-b.png`].map((pathname) => ({ pathname, url: `/${pathname}` })) },
+    });
+
+  it("offers every finished render until the creator picks any", () => {
+    expect(listingExamples([finished("b1", []), batch()]).map((example) => example.url)).toEqual(["/b1-a.png", "/b1-b.png"]);
+  });
+
+  it("offers only the picked renders once any is picked, across batches", () => {
+    const examples = listingExamples([finished("b2", ["b2-b.png"]), finished("b1", [])]);
+    expect(examples).toEqual([{ key: "b2-1", url: "/b2-b.png", prompt: "b2 prompt", targetId: "target-1" }]);
   });
 });

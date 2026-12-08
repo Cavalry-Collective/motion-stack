@@ -109,3 +109,22 @@ export function isAnyBatchGenerating(batches: PreviewBatch[]): boolean {
 export function batchErrorMessage(batch: PreviewBatch): string | null {
   return batch.status === "failed" ? (batch.results?.error ?? null) : null;
 }
+
+/** One example image the Listing card can offer — a succeeded preview render, the
+ * prompt that made it, and which target (LoRA) it came from. */
+export type ExampleImage = { key: string; url: string; prompt: string; targetId: string };
+
+/**
+ * The renders the listing offers as examples. Once the creator has picked any on Review,
+ * only the picked ones; before that, every finished render.
+ */
+export function listingExamples(batches: PreviewBatch[]): ExampleImage[] {
+  const picking = batches.some((batch) => batch.listed.length > 0);
+  return batches.flatMap((batch) =>
+    (batch.results?.renders ?? []).flatMap((render, index) =>
+      picking && !batch.listed.includes(render.pathname)
+        ? []
+        : [{ key: `${batch.id}-${index}`, url: render.url, prompt: batch.request.renders[index]?.prompt ?? "", targetId: batch.targetId }],
+    ),
+  );
+}

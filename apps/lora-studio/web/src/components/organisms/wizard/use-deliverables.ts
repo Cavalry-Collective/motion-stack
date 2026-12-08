@@ -5,9 +5,10 @@ import { listPreviews } from "@/services/preview";
 import { getDeliverables } from "@/services/publishing";
 import type { Deliverables } from "@/services/publishing";
 
-/** One example image the Listing card can offer — a succeeded preview render, the
- * prompt that made it, and which target (LoRA) it came from. */
-export type ExampleImage = { key: string; url: string; prompt: string; targetId: string };
+import { listingExamples } from "./preview-model";
+
+export type { ExampleImage } from "./preview-model";
+import type { ExampleImage } from "./preview-model";
 
 export type DeliverablesState = {
   status: "loading" | "error" | "ready";
@@ -30,14 +31,7 @@ export function useDeliverables(workflowId: string): DeliverablesState {
         getDeliverables(workflowId, { signal }),
         listPreviews(workflowId, { signal }),
       ]);
-      const examples = batches.flatMap((batch) =>
-        (batch.results?.renders ?? []).map((render, index) => ({
-          key: `${batch.id}-${index}`,
-          url: render.url,
-          prompt: batch.request.renders[index]?.prompt ?? "",
-          targetId: batch.targetId,
-        })),
-      );
+      const examples = listingExamples(batches);
       return { deliverables, examples };
     },
     [workflowId],

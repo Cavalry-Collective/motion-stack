@@ -49,12 +49,19 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await page.getByRole("button", { name: "Continue to review" }).click();
     await expect(page).toHaveURL(`/w/${id}/test`);
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
-    // The page leads with the prompt and Render; the render count sits behind Advanced.
-    await page.getByRole("button", { name: "Advanced" }).click();
-    await page.getByRole("combobox", { name: "Renders" }).selectOption("1");
-    await page.getByRole("button", { name: /^Render 1/ }).click();
+    // The creator says what they want in their own words; Render writes the prompt and
+    // renders it at three weights.
+    await page.getByRole("textbox", { name: /^What should .* be doing\?$/ }).fill("standing in a park at dusk");
+    await page.getByRole("button", { name: /^Render · / }).click();
     await completeOpenJobs(page.request, id, 1);
-    await expect(page.getByText(/^seed \S+ · 0\.80$/).first()).toBeVisible({ timeout: 60_000 });
+    const row = page.getByRole("group", { name: /^Renders from / }).first();
+    await expect(row.getByText("standing in a park at dusk")).toBeVisible({ timeout: 60_000 });
+    // Tapping a render puts it on the listing, and the verdict follows.
+    await row.getByRole("button", { name: "Add the render at weight 0.8 to the listing" }).click();
+    await expect(page.getByText("1 picked for the listing")).toBeVisible();
+    await expect(page.getByText("1 image goes on the listing.")).toBeVisible();
+    await page.getByRole("radiogroup", { name: "Recommended weight" }).getByRole("radio", { name: "0.8" }).click();
+    await expect(page.getByRole("radio", { name: "0.8" })).toHaveAttribute("aria-checked", "true");
   });
 
   await test.step("Publish — continue to the listing", async () => {

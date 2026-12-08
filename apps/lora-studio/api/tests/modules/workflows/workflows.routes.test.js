@@ -204,7 +204,7 @@ test("GET /workflows/:id returns the full wizard state; an unknown id is 404", a
   assert.equal(missing.json().error.code, "WORKFLOW_NOT_FOUND");
 });
 
-test("PATCH /workflows/:id renames, advances the step, and rejects an unknown step or trigger word", async () => {
+test("PATCH /workflows/:id renames, advances the step, sets the recommended weight, and rejects an unknown step or trigger word", async () => {
   const workflow = await createWorkflow();
 
   // "source" is no longer on the path (mode is chosen on Start); first real step is references.
@@ -217,6 +217,14 @@ test("PATCH /workflows/:id renames, advances the step, and rejects an unknown st
   assert.equal(patched.json().name, "Renamed");
   assert.equal(patched.json().currentStep, "references");
   assert.equal(patched.json().sourceMode, "dataset_expand");
+  assert.equal(patched.json().recommendedWeight, null, "no weight is recommended until the creator picks one");
+
+  const weighted = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { recommended_weight: 0.8 } });
+  assert.equal(weighted.json().recommendedWeight, 0.8);
+  for (const recommended_weight of [2.5, 0.83]) {
+    const refused = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { recommended_weight } });
+    assert.equal(refused.statusCode, 400);
+  }
 
   const badStep = await authed({
     method: "PATCH",

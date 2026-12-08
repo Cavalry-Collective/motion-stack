@@ -57,7 +57,15 @@ export const createPreviewSchema = z
     // The Preview tab composes its weight sweep and test grid client-side and sends them
     // as one batch, so the pipeline and the LoRA load once.
     renders: z.array(renderSchema).min(1).max(MAX_RENDERS),
+    // What the creator asked for in their own words, kept so Review can show it in place
+    // of the model's prompt.
+    description: z.string().trim().min(1).max(500).optional(),
   })
+  .strict();
+
+/** PUT /workflows/:id/previews/:batchId/listed: the batch's renders picked for the listing. */
+export const setListedRendersSchema = z
+  .object({ pathnames: z.array(z.string().min(1)).max(MAX_RENDERS) })
   .strict();
 
 export const listPreviewsQuerySchema = paginationQuerySchema.extend({

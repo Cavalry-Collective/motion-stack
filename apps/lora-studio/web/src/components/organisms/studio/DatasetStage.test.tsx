@@ -121,6 +121,7 @@ function lora(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
     description: null,
     clothingMode: "plain_fitted",
     clothingDescription: null,
+    recommendedWeight: null,
     createdAt: "2026-10-20T09:00:00.000Z",
     updatedAt: "2026-10-24T09:00:00.000Z",
     references: [{ id: "ref-1", position: 1, url: "/ref.png", thumbnailUrl: null, label: null }] as WorkflowDetail["references"],
