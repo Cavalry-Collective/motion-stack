@@ -151,7 +151,7 @@
   --border-strong: var(--gray-300);
   --input: var(--gray-300); /* form-control border */
   /* Neutral, like the checked state of a checkbox or radio: a red ring on an
-     autofocused empty field read as the invalid border (FR-030). */
+     autofocused empty field read as the invalid border. */
   --ring: var(--foreground);
 
   /* Primary — the single primary action per view; links share the hue */

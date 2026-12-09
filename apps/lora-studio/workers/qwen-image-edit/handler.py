@@ -189,8 +189,8 @@ MODEL_SPECS: dict[str, ModelSpec] = {
     ),
     # Krea is text-to-image. It has no documented path for editing a source image against
     # an instruction, so it is expected to fail this step. Carried at the operator's
-    # direction so the outcome is observed and recorded rather than assumed
-    # (spec FR-015). `flux` here is the plain FluxPipeline — no `image=` parameter.
+    # direction so the outcome is observed and recorded rather than assumed.
+    # `flux` here is the plain FluxPipeline — no `image=` parameter.
     "flux-krea-dev-nf4": ModelSpec(
         "black-forest-labs/FLUX.1-Krea-dev", "nf4",
         pipeline_class="flux", transformer_bf16_gb=23.8, text_encoder_bf16_gb=9.77,
@@ -964,7 +964,7 @@ def build_editor(model: str, progress, *, loaders: dict | None = None):
             # that says nothing useful in a comparison, so this generates from the
             # instruction alone and lets the *image* make the point — the result is a
             # competent picture of somebody else, which is exactly why a text-to-image
-            # model cannot produce identity-preserving training data (spec FR-015).
+            # model cannot produce identity-preserving training data.
             result = pipeline(guidance_scale=params["cfg"], **common).images[0]
         else:
             result = pipeline(

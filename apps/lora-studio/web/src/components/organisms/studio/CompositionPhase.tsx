@@ -21,8 +21,8 @@ const SIZE_LABEL_KEY: Record<DatasetSize, MessageKey> = {
 /**
  * The Compose bar (design/studio-redesign.html `.compose`): what varies across the
  * dataset. Character moves one face-to-body control; every other type picks values on
- * its coverage axes (FR-010). Once images exist the composition is fixed, and the bar
- * says so rather than erroring (FR-016).
+ * its coverage axes. Once images exist the composition is fixed, and the bar
+ * says so rather than erroring.
  */
 export function CompositionPhase({
   composed,

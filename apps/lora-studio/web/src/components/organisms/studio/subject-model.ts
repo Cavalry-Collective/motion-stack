@@ -9,7 +9,7 @@ import { stageStatus } from "./stage-model";
 /** The fewest images an uploaded dataset may train on. */
 export const MIN_UPLOADED_IMAGES = MIN_TRAINING_IMAGES;
 
-/** The most an uploaded dataset may hold (spec FR-008). */
+/** The most an uploaded dataset may hold. */
 export const MAX_UPLOADED_IMAGES = 200;
 
 export type SubjectDraft = {
@@ -26,7 +26,7 @@ export type BlockerField = "name" | "trigger" | "images";
 export type ContinueBlocker = { field: BlockerField; message: string };
 
 /**
- * What Continue still needs (spec US1 scenario 2), shown beside the button, or null when
+ * What Continue still needs, shown beside the button, or null when
  * nothing is missing. Checked in the order a creator fills the screen in, so the first
  * gap is the one named.
  */
@@ -75,7 +75,7 @@ function fileKind(file: File): string {
 }
 
 /**
- * The trigger word offered from the name until the creator types their own (FR-007):
+ * The trigger word offered from the name until the creator types their own:
  * the name's letters and digits, lower-cased and cut to eight, plus `_lora`. A rare
  * token trains cleaner than a real word, and the suffix keeps it from being one.
  */
@@ -108,7 +108,7 @@ export function isTriggerFollowing(name: string, savedTrigger: string | null): b
 export type SubjectLocks = {
   /** The plan is drafted for the type (backend `WORKFLOW_TYPE_SET`). */
   type: boolean;
-  /** Captions are written in the family's form (backend `WORKFLOW_FAMILY_SET`, FR-009). */
+  /** Captions are written in the family's form (backend `WORKFLOW_FAMILY_SET`). */
   family: boolean;
   /** Uploaded images would mix into a generated dataset, so they pin the source. */
   source: boolean;

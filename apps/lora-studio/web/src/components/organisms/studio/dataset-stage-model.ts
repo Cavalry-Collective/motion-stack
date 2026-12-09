@@ -153,7 +153,7 @@ export function bandProgress(entries: GalleryEntry[]): BandProgress[] | null {
 /**
  * The images an axis plan will hold, before the planner has written any: one per
  * combination of the chosen values, labelled the way the planner labels them, so the
- * gallery shows the count and the coverage while values are being picked (FR-010).
+ * gallery shows the count and the coverage while values are being picked.
  */
 export function plannedFromAxes(axes: PlanAxis[]): PlanSlot[] {
   const combinations = axes

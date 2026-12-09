@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
  * stage's LoRA type grid. Generic on purpose (no workflow vocabulary baked in) so it
  * stays in `molecules/` (apps/lora-studio/web/CLAUDE.md "No feature-specific atoms or
  * molecules"). The selected card takes a foreground border, never the primary colour,
- * which is kept for the one primary action per view (FR-030).
+ * which is kept for the one primary action per view.
  */
 export function OptionGrid({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (

@@ -10,7 +10,7 @@ import type { Activity } from "./activity-model";
 import { failedLabel } from "./activity-model";
 
 /**
- * Every action on one LoRA, in one menu (FR-026): Open, Rename, Duplicate, Stop or Retry
+ * Every action on one LoRA, in one menu: Open, Rename, Duplicate, Stop or Retry
  * for its current job, and Stop and Delete each behind a confirmation that names the LoRA.
  */
 export function LoraRowMenu({

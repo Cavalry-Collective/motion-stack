@@ -9,7 +9,7 @@ import { useSignOut } from "./use-sign-out";
  * The app's persistent chrome (design/studio-redesign.html `.topbar`). Sticky, so it
  * reserves its own space through `--header-height`; pages never re-derive that
  * clearance. It carries the wordmark (home), one compact jobs control and the cog,
- * which opens Settings (FR-029); worker health lives in Settings, not here.
+ * which opens Settings; worker health lives in Settings, not here.
  */
 export function Topbar() {
   const { signOut, pending, failed, dismissError } = useSignOut();

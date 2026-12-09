@@ -28,7 +28,7 @@ export type TabOption<T extends string> = {
  * active underline always stays on the bar's bottom rule.
  *
  * The active tab is underlined in the foreground colour: red is kept for the one
- * primary action and for links (FR-030).
+ * primary action and for links.
  */
 export function TabBar<T extends string>({
   options,

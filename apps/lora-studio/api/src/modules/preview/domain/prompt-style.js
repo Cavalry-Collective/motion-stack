@@ -53,7 +53,7 @@ export function buildPromptSuggestionPrompt({ family, type, triggerWord, caption
 }
 
 /**
- * The trigger word leads every test prompt (FR-019). A model that already led with it
+ * The trigger word leads every test prompt. A model that already led with it
  * is left alone; otherwise it is put first in the style's own separator.
  *
  * @param {{ prompt: string, triggerWord: string, family: string }} input

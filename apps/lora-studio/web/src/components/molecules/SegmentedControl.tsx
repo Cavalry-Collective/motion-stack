@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
  * Radix ToggleGroup owns roving focus and the arrow keys; in single mode it exposes a
  * radio group, which is the correct semantics for "one of these". The selected option
  * is a raised card surface on a muted track — never the primary colour, which is kept
- * for the one primary action per view (FR-030). That surface is one thumb behind the
+ * for the one primary action per view. That surface is one thumb behind the
  * options that glides to the new choice, so the eye follows the change.
  *
  * On a touch screen each option is at least a fingertip (44 px) tall and the track

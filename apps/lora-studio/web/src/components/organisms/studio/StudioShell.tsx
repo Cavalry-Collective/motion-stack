@@ -110,8 +110,7 @@ export type StudioHandoff = { workflow: WorkflowDetail; focus: string | null };
  * the stage to show, and draws the stage rail and the context line around the board.
  *
  * It hands the board the same props the wizard shell did, plus the step it resolved, so
- * a stage whose own screen has not been built yet can run today's board unchanged
- * (T020).
+ * a stage whose own screen has not been built yet can run today's board unchanged.
  */
 export function StudioShell({
   workflowId,

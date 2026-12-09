@@ -6,9 +6,9 @@ import { stageForStep } from "../studio/stage-model";
 import type { Activity } from "./activity-model";
 
 /**
- * What a LoRA is doing now (FR-025): running work with its progress and time left, or
+ * What a LoRA is doing now: running work with its progress and time left, or
  * a failure saying what failed and where. Nothing else, and never a button: actions
- * live in the row's menu (US5 scenario 1).
+ * live in the row's menu.
  */
 export function ActivityCell({ activity }: { activity: Activity | undefined }) {
   if (!activity) return null;

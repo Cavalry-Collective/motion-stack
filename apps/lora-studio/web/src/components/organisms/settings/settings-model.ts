@@ -277,7 +277,7 @@ export function plannerTypePromptKey(type: WorkflowType): `planner_type_${Workfl
   return `planner_type_${type}`;
 }
 
-/** Coverage axes plan every type but Character, which plans by composition (FR-010a). */
+/** Coverage axes plan every type but Character, which plans by composition. */
 export const COVERAGE_AXES_TYPES = WORKFLOW_TYPES.filter(
   (type): type is Exclude<WorkflowType, "character"> => type !== "character",
 );

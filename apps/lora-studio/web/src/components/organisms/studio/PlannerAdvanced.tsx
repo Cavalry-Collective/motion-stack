@@ -9,7 +9,7 @@ import { Link } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
 
 /**
- * Advanced (design/studio-redesign.html `advancedPanel`, FR-012): this LoRA's own copy of
+ * Advanced (design/studio-redesign.html `advancedPanel`): this LoRA's own copy of
  * the planner instructions. The type's default in Settings is never changed from here;
  * Reset to default drops the copy and the LoRA follows the default again.
  */

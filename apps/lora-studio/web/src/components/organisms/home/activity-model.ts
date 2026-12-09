@@ -63,7 +63,7 @@ export function runningProgress(job: JobInFlight, now: number): { pct: number | 
 
 /**
  * Each LoRA's activity from `GET /jobs` (running jobs and failures nobody has
- * dismissed), newest first (FR-025). A LoRA with work running shows that work; one
+ * dismissed), newest first. A LoRA with work running shows that work; one
  * with only a failure shows the failure; one with neither has no entry and an empty
  * cell. Finished jobs never reach this list.
  */

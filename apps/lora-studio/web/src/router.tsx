@@ -104,7 +104,7 @@ export const router = createBrowserRouter([
         element: <StudioStagePage />,
       },
       // Step addresses from before the studio: each redirects into its stage with the
-      // step in `?step=` (FR-004), so old links and every board's Next still land.
+      // step in `?step=`, so old links and every board's Next still land.
       {
         path: screenPath("wizard-start"),
         handle: { segment: "start" },

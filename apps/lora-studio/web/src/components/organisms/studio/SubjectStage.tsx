@@ -323,7 +323,7 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
       if (savableTrigger && savableTrigger !== workflow.triggerWord) patch.trigger_word = savableTrigger;
       if (family !== workflow.family) patch.family = family;
       applyWorkflow(await updateWorkflow(workflow.id, patch));
-      // Captions carry the trigger word, so they start only once it is saved (FR-014).
+      // Captions carry the trigger word, so they start only once it is saved.
       if (sourceMode === "upload_dataset" && !continuedBefore) {
         await runCaptions(workflow.id, { style: "natural_language", scope: "missing", overwrite_edited: false });
       }
@@ -605,7 +605,7 @@ type ImagesProps = {
   setUploading: (uploading: boolean) => void;
 };
 
-/** Up to four reference photos (FR-008); no slot is offered past the fourth. */
+/** Up to four reference photos; no slot is offered past the fourth. */
 function ReferencePhotos({
   workflow,
   locked,
@@ -754,7 +754,7 @@ function ReferencePhotos({
   );
 }
 
-/** The creator's own images, 10 to 200 (FR-008). Captioning starts at Continue. */
+/** The creator's own images, 10 to 200. Captioning starts at Continue. */
 function UploadedImages({ workflowId, count, locked, refresh, setSaveState, setError, setUploading }: ImagesProps & { workflowId: string; count: number }) {
   const { status, items, error: loadError, reload } = useDatasetItems(workflowId);
   const uploads = useImageUploads(async (file) => {

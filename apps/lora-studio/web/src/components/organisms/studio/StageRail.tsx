@@ -27,7 +27,7 @@ export function stageLabel(stage: StudioStage): string {
 }
 
 /**
- * The studio's only stage navigation (FR-002, design/studio-redesign.html `.rail`): the
+ * The studio's only stage navigation (design/studio-redesign.html `.rail`): the
  * five stages with a one-line live status each. A stage the LoRA has not reached is
  * shown but not linked. Below `lg` it lays out as a horizontal strip and drops the
  * status lines, which the stage screen itself repeats.

@@ -792,7 +792,7 @@ function LoraTableHead({
 }
 
 /**
- * Rename in place (US5 scenario 5): Enter or leaving the field saves; Escape keeps the name.
+ * Rename in place: Enter or leaving the field saves; Escape keeps the name.
  * Enter and Escape hand focus back to the row; leaving with Tab keeps wherever Tab went.
  */
 function RenameField({

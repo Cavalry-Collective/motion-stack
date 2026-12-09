@@ -99,7 +99,7 @@ export function makeManageTargets({
       // One checkpoint per LoRA: choosing another before
       // training replaces the choice, so switching is one action. A run that trained, or
       // is training, holds the choice: swapping would orphan its files. A stopped or
-      // failed run left none, so it frees the choice again (US3 scenario 3).
+      // failed run left none, so it frees the choice again.
       const existing = await trainingTargetsRepo.listByWorkflow(workflowId);
       for (const target of existing) {
         const runs = await runsRepo.listByTarget(target.id);

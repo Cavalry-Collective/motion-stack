@@ -68,7 +68,7 @@ export function nextVersionLabel(name: string): string {
  * The Publish stage: the
  * trained file, the same Test section as Train, an editable listing, and a guided
  * hand-off per site. Once a site has the model's link, the LoRA is live and the next
- * step is a v2 (FR-021 to FR-023).
+ * step is a v2.
  */
 export function PublishStage({
   workflow,

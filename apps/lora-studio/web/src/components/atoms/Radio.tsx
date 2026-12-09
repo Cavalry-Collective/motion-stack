@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
  * replaced. The browser's own dot painted black in light mode, a white glare in dark
  * mode, and a locked chosen option as a grey blob that read as unchosen.
  *
- * A chosen option takes the foreground colour, never the primary red (FR-030). Locked,
+ * A chosen option takes the foreground colour, never the primary red. Locked,
  * the chosen dot stays visible in the disabled colour. The dot grows in when picked.
  */
 export type RadioProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">;

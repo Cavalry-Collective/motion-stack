@@ -13,7 +13,7 @@ export function steppedMax(current: number, delta: -1 | 1): number {
   return Math.min(WORKERS_MAX_LIMIT, Math.max(0, current + delta));
 }
 
-/** Red is for the primary action and links (FR-030), so a busy worker reads green. */
+/** Red is for the primary action and links, so a busy worker reads green. */
 export const WORKER_STATUS_DOT: Record<WorkerStatus, "ok" | "warn" | "bad" | "neutral"> = {
   running: "ok",
   idle: "neutral",

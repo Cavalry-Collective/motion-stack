@@ -71,7 +71,7 @@ export function ValuePillsEditor({
               intent="neutral"
               className={cn(
                 "font-normal text-foreground",
-                // Picked is a selected state, so it takes neutral emphasis, never red (FR-030).
+                // Picked is a selected state, so it takes neutral emphasis, never red.
                 selectable &&
                   (picked
                     ? "border-foreground bg-foreground text-foreground-inverse"

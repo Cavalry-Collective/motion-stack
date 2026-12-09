@@ -111,7 +111,7 @@ describe("dirty tracking", () => {
     const loaded = settings();
     const draft = defaultsDraftFrom(loaded);
     expect(isDefaultsDirty(draft, loaded)).toBe(false);
-    // A row stored before image size left Settings still loads clean (FR-015).
+    // A row stored before image size left Settings still loads clean.
     expect(loaded.defaults.image_size).toBe("1024");
     expect(
       isDefaultsDirty({ ...draft, edit_model: "qwen-image-edit-2511" }, loaded),

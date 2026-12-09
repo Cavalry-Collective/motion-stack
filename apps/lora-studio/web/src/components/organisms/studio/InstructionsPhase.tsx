@@ -9,8 +9,8 @@ import { t } from "@/i18n";
 /**
  * The Instructions bar (design/studio-redesign.html): how many are written, what they
  * were written for, how many the creator changed, and the ways to ask again. Regenerate
- * all keeps the creator's edits; Reset all is the one that gives them up (FR-011, US2
- * scenario 3). Regenerate all's menu offers the same with guidance, so a second try can
+ * all keeps the creator's edits; Reset all is the one that gives them up.
+ * Regenerate all's menu offers the same with guidance, so a second try can
  * keep the steering the first write had. Change composition goes back to Compose while
  * no image exists yet.
  */

@@ -88,7 +88,7 @@ export type TrainStageProps = {
 /**
  * The Train stage: one
  * checkpoint per LoRA chosen from its family, its time estimate, live progress and Stop,
- * and once trained, the Test section (FR-017 to FR-020).
+ * and once trained, the Test section.
  */
 export function TrainStage({
   workflow,

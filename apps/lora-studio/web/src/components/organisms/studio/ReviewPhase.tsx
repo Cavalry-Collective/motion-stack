@@ -8,7 +8,7 @@ import { RampUpLine } from "./GenerationPhase";
 
 /**
  * The Review bar (design/studio-redesign.html): the image count, failures with one way
- * to retry them all, captions on demand, and the redo for every caption (FR-013, FR-014).
+ * to retry them all, captions on demand, and the redo for every caption.
  * Captions write themselves; "Write N captions" is the retry after a failed run, and
  * "Rewrite captions" redoes them all. A caption run shows its progress here only, so the
  * rest of the screen stays usable. Images being redone report their ramp-up below.

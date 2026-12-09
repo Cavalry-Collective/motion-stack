@@ -423,7 +423,7 @@ class TestCapacityGuard:
         worker.check_device_can_run(plan("flux", vram_gib=8.0), device)
 
     def test_sdxl_is_not_refused_on_a_card_that_holds_sdxl_but_not_flux(self):
-        # FR-017: each job is sized against its own requirement. 23.6 GiB holds SDXL's
+        # each job is sized against its own requirement. 23.6 GiB holds SDXL's
         # 17.52 and not FLUX's 33.54.
         device = card("NVIDIA RTX A5000", SMALL_CARD_GIB)
         sdxl = worker.plan_load(

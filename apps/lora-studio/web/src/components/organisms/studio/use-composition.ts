@@ -8,7 +8,7 @@ import { productImageCount } from "../wizard/plan-model";
 type Composition = { kind: "recipe"; focus: number; size: DatasetSize } | { kind: "axes"; axes: PlanAxis[] };
 
 /**
- * Saves the composition while it is being moved (spec US2 scenario 1, FR-010): the
+ * Saves the composition while it is being moved: the
  * Character's focus and size, or another type's selected axis values. One request is in
  * flight at a time, always for the newest value — a drag fires many changes, and each
  * round trip answers the latest rather than every step, so the gallery follows the

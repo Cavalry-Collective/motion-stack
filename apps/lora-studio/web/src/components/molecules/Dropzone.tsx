@@ -86,7 +86,7 @@ export function Dropzone({
       ) : null}
       {/* inline-flex, not the default inline: an inline box gives the absolutely
           positioned input a zero-height containing block, and it spills sideways. */}
-      {/* Secondary: the screen's one primary action is its Continue (FR-030). */}
+      {/* Secondary: the screen's one primary action is its Continue. */}
       <label className={cn("relative inline-flex", size === "row" && "ml-auto")}>
         <Button asChild variant="secondary" busy={busy} aria-disabled={disabled || undefined}>
           {/* Button draws its spinner only for a real <button>, so the span carries it. */}

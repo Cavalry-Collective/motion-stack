@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
  * The one range control (design/studio-redesign.html `.range`). Radix owns pointer
  * drag, keyboard steps and the slider ARIA; this layer only draws it: a foreground fill
  * on a neutral track and a card thumb ringed in the foreground colour, so the brand red
- * stays reserved for the primary action (FR-030).
+ * stays reserved for the primary action.
  *
  * `onValueChange` fires on every step of a drag (for live previews); `onValueCommit`
  * fires once when the drag or key press ends.

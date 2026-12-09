@@ -15,7 +15,7 @@ import { DESTINATION_SITES } from "./DestinationHandoff";
  *
  * The trigger-word step sits under Dataset for now: today's flow reaches it after
  * captions, and filing it under Subject would send the creator back a stage. It moves
- * when Subject collects the trigger word itself (tasks US1).
+ * when Subject collects the trigger word itself.
  */
 const SEGMENT_STAGE: Record<WizardSegment, StudioStage> = {
   start: "subject",
@@ -144,7 +144,7 @@ export type StageSummaryInput = StageProgress & {
 };
 
 /**
- * The rail's one-line status for a stage (FR-002), drawn only from what the workflow
+ * The rail's one-line status for a stage, drawn only from what the workflow
  * detail already holds. Where it does not know (training, publishing), it says how far
  * the LoRA has got rather than inventing a figure.
  */

@@ -121,7 +121,7 @@ describe("SettingsForm sections", () => {
     expect(screen.getByLabelText("Planner instructions (all types)")).toBeTruthy();
     expect(screen.getByLabelText("Planner instructions · Character")).toBeTruthy();
     expect(screen.getByLabelText("Trigger word instructions")).toBeTruthy();
-    // Image size is not a setting (FR-015).
+    // Image size is not a setting.
     expect(screen.queryByLabelText(/image size/i)).toBe(null);
     // Every prompt box reads at body size, not caption size.
     expect(screen.getByLabelText("Planner instructions (all types)").className).toContain("text-200");
