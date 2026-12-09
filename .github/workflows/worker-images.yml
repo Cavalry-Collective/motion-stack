@@ -67,5 +67,5 @@ jobs:
           build-args: |
             GIT_SHA=${{ github.sha }}
           tags: |
-            ghcr.io/${{ steps.image.outputs.owner }}/cavalry-lora-studio-${{ matrix.worker }}:v1
-            ghcr.io/${{ steps.image.outputs.owner }}/cavalry-lora-studio-${{ matrix.worker }}:${{ github.sha }}
+            ghcr.io/${{ steps.image.outputs.owner }}/motion-stack-lora-studio-${{ matrix.worker }}:v1
+            ghcr.io/${{ steps.image.outputs.owner }}/motion-stack-lora-studio-${{ matrix.worker }}:${{ github.sha }}

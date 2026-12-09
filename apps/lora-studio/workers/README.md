@@ -293,7 +293,7 @@ use. Nothing here was verified by *running* it against RunPod, Vercel, or a GPU.
 
 ## Images
 
-Images: `ghcr.io/<owner>/cavalry-lora-studio-*`, built and pushed by
+Images: `ghcr.io/<owner>/motion-stack-lora-studio-*`, built and pushed by
 `.github/workflows/worker-images.yml`. **Take an image tag from the build record**
 (`gh run list --workflow=worker-images.yml`), never from `git rev-parse HEAD`: the workflow
 only triggers on `apps/lora-studio/workers/**`, so a later docs commit has no image and a template pointing

@@ -71,7 +71,7 @@ The LoRA is marked as published once a link has been added for either platform. 
 
 LoRA Studio runs on your own provider accounts. You pay each provider directly and only for what you use.
 
-1. **Fork this repository.** Enable Actions on your fork and run the `worker-images` workflow. This builds the three GPU worker images and pushes them to GHCR as `ghcr.io/<owner>/cavalry-lora-studio-<worker>:v1`. Make the packages public or provide RunPod with credentials to access your registry.
+1. **Fork this repository.** Enable Actions on your fork and run the `worker-images` workflow. This builds the three GPU worker images and pushes them to GHCR as `ghcr.io/<owner>/motion-stack-lora-studio-<worker>:v1`. Make the packages public or provide RunPod with credentials to access your registry.
 2. **Create a Neon Postgres database.** Run `DATABASE_URL=<direct connection string> pnpm migrate`. After the initial migration, CI applies new migrations on every push to `main` using the `NEON_DATABASE_URL_UNPOOLED` repository secret.
 3. **Create three RunPod Serverless endpoints**, one for each worker image: `qwen-image-edit`, `lora-train` and `preview-render`. Follow the settings in [Create the endpoints](apps/lora-studio/workers/README.md#create-the-endpoints) and set `HF_TOKEN` on each template. The FLUX model weights are gated on Hugging Face.
 4. **Create two Vercel projects from your fork.**
