@@ -82,8 +82,10 @@ const CLOCK = {
   trainClicked: 205,
   trained: 870,             // about 11 minutes of training, test renders included
   trainDone: 885,
-  linkTyped: 1050,          // download, listing, the upload on Civitai
-  publishDone: 1056,
+  reviewRendered: 960,      // one prompt at three weights, about a minute on a warm worker
+  reviewDone: 985,          // pick the listing images and the weight
+  linkTyped: 1150,          // download, listing, the upload on Civitai
+  publishDone: 1156,
 }
 /* The clock is drawn as an overlay, dark and monospaced like a speedrun splits
    timer, so it reads as added to the recording rather than part of the app. */
@@ -95,7 +97,7 @@ const CLOCK_HTML = `<body style="margin:0;background:transparent">
   <div id="splits" style="display:flex;gap:12px"></div>
 </div>
 <script>
-  const names = ['SUBJECT', 'DATASET', 'TRAIN', 'PUBLISH']
+  const names = ['SUBJECT', 'DATASET', 'TRAIN', 'REVIEW', 'PUBLISH']
   const colours = { done: '#7ee2a8', live: '#ffffff', next: '#5d6370' }
   window.show = (total, splits) => {
     document.getElementById('total').textContent = total
@@ -108,6 +110,7 @@ const STAGES = [
   { name: 'Subject', ends: 'subjectDone' },
   { name: 'Dataset', ends: 'datasetDone' },
   { name: 'Train', ends: 'trainDone' },
+  { name: 'Review', ends: 'reviewDone' },
   { name: 'Publish', ends: 'publishDone' },
 ]
 
@@ -367,7 +370,7 @@ await hold(1100)
 await clickOn(page.getByRole('button', { name: 'Continue to training' }))
 mark('datasetDone')
 
-/* 3. Train: the base checkpoint, epoch by epoch, then the trainer's test renders. */
+/* 3. Train: the base checkpoint, epoch by epoch. */
 await page.waitForURL(/\/train/)
 const checkpoint = page.getByRole('radio', { name: 'SDXL 1.0 base' })
 await checkpoint.waitFor()
@@ -393,15 +396,43 @@ await page.getByText('Trained').filter({ visible: true }).first().waitFor({ time
 await settleImages()
 training.end()
 mark('trained')
-await hold(700)
-await bringIntoView(page.getByText(/^seed \S+ · /).first())
-await settleImages()
-await hold(1000)
-await backToTop()
-await clickOn(page.getByRole('button', { name: 'Continue to publish' }))
+await hold(900)
+await clickOn(page.getByRole('button', { name: 'Continue to review' }))
 mark('trainDone')
 
-/* 4. Publish: download, copy the listing, open Civitai, paste the link back. */
+/* 4. Review: say what the LoRA should be doing, render it at three weights, and pick
+   what goes on the listing. */
+await page.waitForURL(/\/test/)
+const ask = page.getByRole('textbox', { name: /^What should .* be doing\?$/ })
+await ask.waitFor()
+await hold(400)
+await typeInto(ask, 'reading in a cafe by the window')
+await clickOn(page.getByRole('button', { name: '+ Close-up' }))
+await clickOn(page.getByRole('button', { name: /^Render · / }))
+const rendering = fastForward(1600)
+const [previewJob] = await settledOpenJobs(loraId)
+await finishJob(previewJob, async output => {
+  for (const render of output.renders) await paintFile(render.pathname, previewPose(render.lora_weight ?? 0.8))
+})
+const resultRow = page.getByRole('group', { name: /^Renders from / }).first()
+await resultRow.getByRole('button', { name: /to the listing$/ }).first().waitFor({ timeout: 30000 })
+await settleImages()
+rendering.end()
+mark('reviewRendered')
+await bringIntoView(resultRow)
+await hold(1100)
+await clickOn(resultRow.getByRole('button', { name: 'Add the render at weight 0.8 to the listing' }))
+await clickOn(resultRow.getByRole('button', { name: 'Add the render at weight 1.0 to the listing' }))
+const weights = page.getByRole('radiogroup', { name: 'Recommended weight' })
+await bringIntoView(weights)
+await clickOn(weights.getByRole('radio', { name: '0.8' }))
+await hold(700)
+const toPublish = page.getByRole('button', { name: 'Continue to publish' })
+await bringIntoView(toPublish)
+await clickOn(toPublish)
+mark('reviewDone')
+
+/* 5. Publish: download, copy the listing, open Civitai, paste the link back. */
 await page.waitForURL(/\/publish/)
 await page.getByRole('heading', { name: 'Destinations' }).waitFor()
 await hold(350)
