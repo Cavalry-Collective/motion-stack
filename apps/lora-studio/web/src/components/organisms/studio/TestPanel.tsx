@@ -151,7 +151,8 @@ export function TestPanel({
     ? drawn.source.filter((batch) => batch.targetId === target.id)
     : targetBatches;
   // Once the renders load, start from the newest one's words and prompt, so a refresh
-  // keeps what made the images on screen. Batches arrive newest first.
+  // keeps what made the images on screen. Batches arrive newest first. Anything the
+  // creator typed before they arrived is kept: any edit counts as restored.
   const [promptRestored, setPromptRestored] = useState(false);
   if (!promptRestored && status === "ready") {
     setPromptRestored(true);
@@ -172,6 +173,7 @@ export function TestPanel({
 
   function addIdea(label: MessageKey) {
     const phrase = t(label).toLowerCase();
+    setPromptRestored(true);
     setDescription((current) => (current.trim() ? `${current.trim().replace(/,$/, "")}, ${phrase}` : phrase));
     setPromptSource("description");
   }
@@ -193,6 +195,7 @@ export function TestPanel({
     setError(null);
     try {
       setPrompt(await suggestPrompt(workflowId, {}));
+      setPromptRestored(true);
       setDescription("");
       setPromptSource("own");
       setPromptOpen(true);
@@ -263,6 +266,7 @@ export function TestPanel({
             placeholder={t("test.ask_placeholder")}
             className="text-300"
             onChange={(event) => {
+              setPromptRestored(true);
               setDescription(event.target.value);
               setPromptSource("description");
             }}
@@ -327,6 +331,7 @@ export function TestPanel({
               value={prompt}
               className={cn(tags && "font-mono")}
               onChange={(event) => {
+                setPromptRestored(true);
                 setPrompt(event.target.value);
                 setPromptSource("own");
               }}

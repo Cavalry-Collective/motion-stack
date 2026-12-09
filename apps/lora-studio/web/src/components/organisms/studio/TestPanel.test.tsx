@@ -136,9 +136,33 @@ describe("TestPanel", () => {
     expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement).value).toBe("ava_lora, red dress, beach");
   });
 
+  it("keeps what the creator typed when the renders load after it", async () => {
+    const user = userEvent.setup();
+    vi.mocked(suggestPrompt).mockResolvedValue("ava_lora, 1person, park, dusk");
+    vi.mocked(createPreview).mockResolvedValue({} as PreviewBatch);
+    previews.state = { status: "loading", batches: [], error: null };
+    const panel = <ConfirmProvider><TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("sdxl")} /></ConfirmProvider>;
+    const { rerender } = render(panel);
+    rerender(panel);
+    await user.type(screen.getByRole("textbox", { name: "What should Ava be doing?" }), "standing in a park at dusk");
+
+    previews.state = {
+      status: "ready",
+      batches: [{ id: "b1", targetId: "target-1", status: "succeeded", listed: [], createdAt: "2026-12-01T10:01:00.000Z", request: { renders: [{ prompt: "ava_lora, trainer sample" }] }, results: { renders: [] } }],
+      error: null,
+    };
+    rerender(<ConfirmProvider><TestPanel workflowId="wf-1" name="Ava" triggerWord="ava_lora" target={target("sdxl")} /></ConfirmProvider>);
+    expect((screen.getByRole("textbox", { name: "What should Ava be doing?" }) as HTMLTextAreaElement).value).toBe("standing in a park at dusk");
+
+    await user.click(screen.getByRole("button", { name: /^Render · / }));
+    await waitFor(() => expect(createPreview).toHaveBeenCalled());
+    expect(suggestPrompt).toHaveBeenCalledWith("wf-1", { description: "standing in a park at dusk", reference_image: undefined });
+    expect(vi.mocked(createPreview).mock.calls[0][1].description).toBe("standing in a park at dusk");
+  });
+
   it("shows each result beside a training photo, and picks renders for the listing", async () => {
     const user = userEvent.setup();
-    vi.mocked(setListedRenders).mockRejectedValueOnce(new Error("offline")).mockResolvedValue({} as PreviewBatch);
+    vi.mocked(setListedRenders).mockRejectedValueOnce(new Error("offline")).mockResolvedValue(["r1.png", "r0.png"]);
     const decision = vi.fn((picked: number) => <p>{`decision ${picked}`}</p>);
     const sweep = [0.6, 0.8, 1.0].map((weight, index) => ({ pathname: `r${index}.png`, url: `/r${index}.png`, seed: 41, lora_weight: weight }));
     previews.state.batches = [

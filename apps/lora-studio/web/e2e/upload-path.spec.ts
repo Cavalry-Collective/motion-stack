@@ -51,13 +51,23 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
     // The creator says what they want in their own words; Render writes the prompt and
     // renders it at three weights.
+    // Wait for the page to settle, as a person reading it would: the trainer's own
+    // renders arrive first, and the stage restarts once if the fresh LoRA differs.
+    await expect(page.getByRole("group", { name: /^Renders from / }).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
     await page.getByRole("textbox", { name: /^What should .* be doing\?$/ }).fill("standing in a park at dusk");
     await page.getByRole("button", { name: /^Render · / }).click();
     await completeOpenJobs(page.request, id, 1);
     const row = page.getByRole("group", { name: /^Renders from / }).first();
     await expect(row.getByText("standing in a park at dusk")).toBeVisible({ timeout: 60_000 });
     // Tapping a render puts it on the listing, and the verdict follows.
+    const saved = page.waitForResponse((response) => response.url().includes("/listed"));
     await row.getByRole("button", { name: "Add the render at weight 0.8 to the listing" }).click();
+    await saved;
+    await expect(page.getByText("1 picked for the listing")).toBeVisible();
+    await expect(page.getByText("Couldn't update the listing picks.")).toHaveCount(0);
+    // The pick is saved, not only shown: it survives a reload.
+    await page.reload();
     await expect(page.getByText("1 picked for the listing")).toBeVisible();
     await expect(page.getByText("1 image goes on the listing.")).toBeVisible();
     await page.getByRole("radiogroup", { name: "Recommended weight" }).getByRole("radio", { name: "0.8" }).click();

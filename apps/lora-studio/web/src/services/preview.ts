@@ -149,12 +149,15 @@ export function deletePreviewRender(workflowId: string, batchId: string, pathnam
   );
 }
 
+// The batch this route returns carries no render URLs, so only the picks are read from it.
+const listedRendersSchema = z.object({ listed: z.array(z.string()) });
+
 /** PUT /workflows/:id/previews/:batchId/listed — replaces which of a finished batch's renders go on the listing. */
-export function setListedRenders(workflowId: string, batchId: string, pathnames: string[]): Promise<PreviewBatch> {
+export function setListedRenders(workflowId: string, batchId: string, pathnames: string[]): Promise<string[]> {
   return apiRequest(
     `/workflows/${encodeURIComponent(workflowId)}/previews/${encodeURIComponent(batchId)}/listed`,
-    { method: "PUT", body: { pathnames }, schema: previewBatchSchema },
-  );
+    { method: "PUT", body: { pathnames }, schema: listedRendersSchema },
+  ).then((batch) => batch.listed);
 }
 
 const promptSuggestionSchema = z.object({ prompt: z.string() });
