@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Navigate } from "react-router";
 
 import { ErrorState } from "@/components/molecules/ErrorState";
-import { Page } from "@/components/templates/Page";
+import { UtilityPage } from "@/components/templates/Page";
 import { errorCorrelationId, errorMessage } from "@/lib/error-message";
 import { usePathname, useSearchParams } from "@/lib/navigation";
 import { RETURN_TO_PARAM, routes, safeReturnTo } from "@/lib/routes";
@@ -105,13 +105,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 function SessionCheckFailed() {
   const { error, retry } = useSession();
   return (
-    <Page>
+    <UtilityPage>
       <ErrorState
         title={errorMessage(error, "session.check_error")}
         correlationId={errorCorrelationId(error)}
         onRetry={retry}
       />
-    </Page>
+    </UtilityPage>
   );
 }
 
@@ -121,7 +121,6 @@ export function RequireSession({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
 
-  // The app frame's own loading state, so the wait looks like every other one.
   if (state === "unknown") return <AppLoading />;
   // The server failed or did not answer: saying so beats a sign-in screen the user
   // has no reason to see, or a skeleton that never ends.

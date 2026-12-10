@@ -23,7 +23,7 @@ import { WizardRedirect } from "@/pages/wizard/WizardRedirect";
  * hand-written path or a registered screen with no route.
  *
  * Three nesting layers, each earning its place:
- *   - `AppShell` — the one shared layout, wrapped by the session guard. Login lives
+ *   - `AppShell` — the one shared layout, inside the session guard. Login lives
  *     outside it, which is the whole chrome-less opt-out (apps/lora-studio/web/CLAUDE.md:
  *     chrome-less routes are a denylist, not an allowlist).
  *   - `StudioStagePage` — the studio shell for each `/w/:id/<stage>`; old step
@@ -56,14 +56,13 @@ export const router = createBrowserRouter([
             opts a view change out (apps/lora-studio/web/CLAUDE.md "Navigation chrome,
             overlays & scroll"). */}
         <ScrollRestoration />
-        {/* The shell is outside the guard so the top bar is on screen while the boot
-            probe runs, rather than the whole document being blank until it answers.
-            The guard still decides whether any screen renders inside it. */}
-        <AppShell>
-          <RequireSession>
+        {/* The guard is outside the shell so a visitor who turns out to be signed out
+            never sees the app frame before the sign-in screen. */}
+        <RequireSession>
+          <AppShell>
             <Outlet />
-          </RequireSession>
-        </AppShell>
+          </AppShell>
+        </RequireSession>
       </>
     ),
     errorElement: <RouteErrorPage />,

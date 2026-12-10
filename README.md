@@ -50,7 +50,7 @@ Publish your LoRA to Civitai or Tensor.Art. Neither platform provides an upload 
 3. Open the platform's upload page and upload your model.
 4. Paste your published model's link back into the studio.
 
-The LoRA is marked as published once a link has been added for either platform. Select **Duplicate as v2** to start the next version from a copy of the existing LoRA.
+The LoRA is marked as published once a link has been added for either platform. Select **Duplicate as v2** to start the next version. The copy keeps the Subject stage: the name, trigger word, type, family, reference photos and any uploaded images. The dataset, training and publishing start again.
 
 ## Settings
 

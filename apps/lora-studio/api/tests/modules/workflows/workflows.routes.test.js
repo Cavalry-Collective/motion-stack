@@ -266,7 +266,7 @@ test("DELETE /workflows/:id removes it and every file it stored; deleting again 
   assert.equal(again.statusCode, 404);
 });
 
-test("POST /workflows/:id/duplicate starts v2 with the same references and plan, and none of its items", async () => {
+test("POST /workflows/:id/duplicate copies the Subject stage onto files of its own, and nothing after it", async () => {
   const name = `Dup ${randomUUID().slice(0, 8)}`;
   const workflow = await createWorkflow({ name, type: "character", family: "flux" });
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -278,42 +278,65 @@ test("POST /workflows/:id/duplicate starts v2 with the same references and plan,
     url: `/internal/v1/workflows/${workflow.id}`,
     payload: { clothing_mode: "custom", clothing_description: "a black wetsuit" },
   });
-  await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}/plan`, payload: { recipe: { focus: 70 } } });
   await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}/plan`, payload: { planner_prompt: "Own shell\n{{slots}}" } });
   await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/plan`, payload: {} });
+  await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/targets`, payload: {} });
   const original = (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}` })).json();
 
   const duplicated = await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/duplicate` });
   assert.equal(duplicated.statusCode, 201);
   const copy = duplicated.json();
   assert.equal(copy.name, `${name} v2`);
+  assert.equal(copy.type, "character");
   assert.equal(copy.family, "flux");
-  // v2 is usually how a creator remakes the set in other clothing, so it starts from v1's.
-  assert.equal(copy.clothingMode, "custom");
-  assert.equal(copy.clothingDescription, "a black wetsuit");
+  assert.equal(copy.triggerWord, original.triggerWord);
 
+  // Everything from Dataset on starts again: clothing, the plan, its instructions, the
+  // training checkpoint.
   const state = (await authed({ method: "GET", url: `/internal/v1/workflows/${copy.id}` })).json();
-  assert.equal(state.itemSummary.total, 0, "items are never duplicated");
-  assert.deepEqual(state.plan.recipe, { focus: 70, size: "standard" });
-  assert.equal(state.plan.plannerPrompt, "Own shell\n{{slots}}");
-  assert.equal(state.plan.slots.length, original.plan.slots.length);
+  assert.notEqual(state.clothingMode, "custom");
+  assert.equal(state.clothingDescription, null);
+  assert.equal(state.plan, null);
+  assert.equal(state.itemSummary.total, 0);
+  assert.deepEqual((await authed({ method: "GET", url: `/internal/v1/workflows/${copy.id}/targets` })).json().data, []);
 
-  // The references are the same stored files under new rows, and every slot points at the
-  // copy's own reference rather than the original's.
-  assert.deepEqual(state.references.map((each) => each.pathname), original.references.map((each) => each.pathname));
-  const copyReferenceIds = new Set(state.references.map((each) => each.id));
-  const originalReferenceIds = new Set(original.references.map((each) => each.id));
-  for (const slot of state.plan.slots.filter((each) => each.source_reference_id ?? each.sourceReferenceId)) {
-    const referenceId = slot.source_reference_id ?? slot.sourceReferenceId;
-    assert.ok(copyReferenceIds.has(referenceId) && !originalReferenceIds.has(referenceId), `${slot.slot_id ?? slot.slotId} remapped`);
+  // The reference photos are copies under the new LoRA's folder, so deleting the original
+  // cannot take them with it.
+  assert.equal(state.references.length, 2);
+  for (const reference of state.references) assert.match(reference.pathname, new RegExp(`workflows/${copy.id}/references/`));
+  await authed({ method: "DELETE", url: `/internal/v1/workflows/${workflow.id}` });
+  const afterDelete = (await authed({ method: "GET", url: `/internal/v1/workflows/${copy.id}` })).json();
+  for (const reference of afterDelete.references) {
+    assert.equal((await authed({ method: "GET", url: reference.url })).statusCode, 200, "the copy's photo outlives the original");
   }
 
   // The next free version, whichever version is duplicated.
-  assert.equal((await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/duplicate` })).json().name, `${name} v3`);
-  assert.equal((await authed({ method: "POST", url: `/internal/v1/workflows/${copy.id}/duplicate` })).json().name, `${name} v4`);
+  assert.equal((await authed({ method: "POST", url: `/internal/v1/workflows/${copy.id}/duplicate` })).json().name, `${name} v3`);
 
   const missing = await authed({ method: "POST", url: `/internal/v1/workflows/${randomUUID()}/duplicate` });
   assert.equal(missing.statusCode, 404);
+});
+
+test("POST /workflows/:id/duplicate of an uploaded dataset copies the images, without their captions", async () => {
+  const workflow = await createWorkflow({ name: `Upload dup ${randomUUID().slice(0, 8)}` });
+  await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { source_mode: "upload_dataset" } });
+  const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#c00" } }).png().toBuffer();
+  const uploaded = await uploadFiles(app, cookie, `/internal/v1/workflows/${workflow.id}/uploads`, [
+    { field: "files", filename: "a.png", contentType: "image/png", data: png },
+    { field: "files", filename: "b.png", contentType: "image/png", data: png },
+  ]);
+  const [first] = uploaded.json().data;
+  await authed({ method: "PATCH", url: `/internal/v1/items/${first.id}`, payload: { caption: "a red square" } });
+
+  const copy = (await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/duplicate` })).json();
+  assert.equal(copy.sourceMode, "upload_dataset");
+  const items = (await authed({ method: "GET", url: `/internal/v1/workflows/${copy.id}/items` })).json().data;
+  assert.equal(items.length, 2);
+  for (const item of items) {
+    assert.equal(item.status, "generated");
+    assert.equal(item.caption, null, "captions belong to Dataset, which starts again");
+    assert.match(item.url, new RegExp(`workflows/${copy.id}/uploads/`));
+  }
 });
 
 test("POST /workflows/:id/terminate-jobs marks every non-terminal job terminated", async () => {
