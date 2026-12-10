@@ -13,7 +13,19 @@ import { readCached, writeCached } from "@/lib/resource-cache";
 import { renderRouted as render } from "@/test-utils";
 
 import { workflowCacheKey } from "../studio/workflow-cache";
+import { ConnectionsNotice } from "./ConnectionsNotice";
 import { LoraTable } from "./LoraTable";
+
+const connectionsState = vi.hoisted(() => ({ runpod: true, planner: true }));
+vi.mock("@/services/settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/settings")>()),
+  getSettings: vi.fn(async () => ({
+    tokens: {},
+    endpoints: {},
+    defaults: {},
+    connections: { ...connectionsState, plannerProvider: "grok" },
+  })),
+}));
 
 vi.mock("@/services/workflows", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/workflows")>()),
@@ -122,6 +134,25 @@ describe("LoraTable", () => {
     await user.click(screen.getByRole("menuitem", { name: "Stop training" }));
     expect(terminateJob).toHaveBeenCalledWith("job-1");
     expect(await screen.findByText("Stopped")).toBeTruthy();
+  });
+
+  it("warns on Home while a service the studio needs has no key, with a link to set it up", async () => {
+    const { unmount } = render(<ConnectionsNotice />);
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    unmount();
+
+    connectionsState.runpod = false;
+    connectionsState.planner = false;
+    try {
+      render(<ConnectionsNotice />);
+      expect((await screen.findByRole("status")).textContent).toContain("Connect RunPod and Grok before you make a LoRA.");
+      expect(screen.getByRole("link", { name: "Open Connections" }).getAttribute("href")).toBe(
+        "/settings?section=connections&platform=runpod&from=%2Fworkflows",
+      );
+    } finally {
+      connectionsState.runpod = true;
+      connectionsState.planner = true;
+    }
   });
 
   it("leaves the activity empty when nothing runs or failed", async () => {

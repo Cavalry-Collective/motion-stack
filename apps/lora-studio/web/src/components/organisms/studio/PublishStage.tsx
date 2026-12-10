@@ -29,6 +29,7 @@ import { DESTINATIONS, clearPublish, draftListing, readStoredListing, recordPubl
 import type { DeliverableTarget, Destination, Listing, Publish } from "@/services/publishing";
 import { duplicateWorkflow } from "@/services/workflows";
 import type { WorkflowDetail } from "@/services/workflows";
+import { useConnections } from "@/lib/use-connections";
 
 import { useDeliverables } from "../wizard/use-deliverables";
 import { useUrlState } from "../wizard/use-url-state";
@@ -80,6 +81,7 @@ export function PublishStage({
   /** Re-reads the LoRA, so the stage rail marks Publish done the moment a link lands. */
   refresh?: () => Promise<void>;
 }) {
+  const connections = useConnections();
   const router = useRouter();
   const { confirm } = useConfirm();
   const { status, deliverables, examples, error: loadError, reload } = useDeliverables(workflow.id);
@@ -313,7 +315,7 @@ export function PublishStage({
               title={t("publish.listing")}
               trail={
                 listing ? (
-                  <Button size="sm" busy={busy === "drafting"} onClick={() => void draft("listing")}>
+                  <Button size="sm" busy={busy === "drafting"} disabled={!connections.planner} onClick={() => void draft("listing")}>
                     {busy === "drafting" ? t("publish.drafting") : t("publish.redraft")}
                   </Button>
                 ) : null
@@ -328,7 +330,7 @@ export function PublishStage({
               <EmptyState
                 title={t("publish.no_listing")}
                 action={
-                  <Button busy={busy === "drafting"} onClick={() => void draft("listing")}>
+                  <Button busy={busy === "drafting"} disabled={!connections.planner} onClick={() => void draft("listing")}>
                     {busy === "drafting" ? t("publish.drafting") : t("publish.draft")}
                   </Button>
                 }

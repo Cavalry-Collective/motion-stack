@@ -33,6 +33,7 @@ import {
 import type { PreviewBatch } from "@/services/preview";
 import type { Family, TrainingTarget } from "@/services/training";
 import { useJobsInFlight } from "@/store/jobs";
+import { useConnections } from "@/lib/use-connections";
 
 /** What the Test section needs of a target; Train passes its target, Publish its deliverable. */
 export type TestTarget = Pick<
@@ -54,6 +55,7 @@ import { readReferenceImage } from "./reference-image";
 import type { ReferenceImage } from "./reference-image";
 import { workerActivity } from "./worker-activity";
 import { WorkerActivityLine } from "./WorkerActivityLine";
+import { ConnectAction } from "./ConnectAction";
 
 const RENDER_DEFAULTS: Record<
   Family,
@@ -101,6 +103,7 @@ export function TestPanel({
   target: TestTarget;
   decision?: (picked: number) => ReactNode;
 }) {
+  const connections = useConnections();
   const { status, batches, error: loadError, reload } = usePreviews(workflowId);
   const { items } = useDatasetItems(workflowId);
   const { reload: reloadJobs } = useJobsInFlight();
@@ -294,15 +297,19 @@ export function TestPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Button
-            variant="primary"
-            className="max-sm:w-full"
-            busy={busy === "rendering"}
-            disabled={!canRender && busy !== "rendering"}
-            onClick={() => void render()}
-          >
-            {t("test.render_weights", { time: formatMinutes(estimate.seconds) })}
-          </Button>
+          {connections.runpod ? (
+            <Button
+              variant="primary"
+              className="max-sm:w-full"
+              busy={busy === "rendering"}
+              disabled={!canRender && busy !== "rendering"}
+              onClick={() => void render()}
+            >
+              {t("test.render_weights", { time: formatMinutes(estimate.seconds) })}
+            </Button>
+          ) : (
+            <ConnectAction service="runpod" />
+          )}
           <button
             type="button"
             aria-expanded={promptOpen}

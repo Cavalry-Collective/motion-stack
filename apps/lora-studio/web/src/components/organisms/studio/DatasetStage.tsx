@@ -56,12 +56,14 @@ import {
   normalizeAxesCatalog,
   productImageCount,
 } from "../wizard/plan-model";
+import { useConnections } from "@/lib/use-connections";
 import { useNow } from "@/lib/use-now";
 import { useDatasetItems } from "../wizard/use-dataset-items";
 import { useUrlState } from "../wizard/use-url-state";
 import type { SaveState } from "../wizard/WizardShell";
 import { CLOTHING_LABEL_KEY, ClothingChoice } from "./ClothingChoice";
 import { CompositionPhase } from "./CompositionPhase";
+import { ConnectAction } from "./ConnectAction";
 import { DatasetGallery } from "./DatasetGallery";
 import {
   MIN_TRAINING_IMAGES,
@@ -657,6 +659,8 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     return <ActionError error={error.cause} fallbackKey={error.fallback} onRetry={retry} />;
   }
 
+  const connections = useConnections();
+
   const continueBlocker =
     phase === "review" && (status === "ready" || status === "error")
       ? reviewBlocker({ loadFailed: status === "error", counts, progress })
@@ -673,6 +677,9 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
           {t("dataset.stop_generating")}
         </Button>
       );
+    }
+    if (phase === "review" && counts.missingCaption > 0 && !connections.planner) {
+      return <ConnectAction service={connections.plannerProvider} />;
     }
     if (phase === "review") {
       // While the images load nothing is known yet, so Continue keeps its own words.
@@ -715,6 +722,9 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         </SplitButton>
       );
     }
+    if ((phase === "compose" || phase === "instructions") && !connections.planner && !plan?.slots.some((slot) => slot.instruction)) {
+      return <ConnectAction service={connections.plannerProvider} />;
+    }
     if (phase === "compose") {
       const tooMany = imageCount > MAX_DATASET_SIZE;
       // Training refuses a smaller dataset, so it is refused here, before any is made.
@@ -742,6 +752,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         </SplitButton>
       );
     }
+    if (!connections.runpod) return <ConnectAction service="runpod" />;
     // The count the bar will show once generation starts, reference photo included.
     const toGenerate = imagesToGenerate(plannedSlots);
     const tooFew = toGenerate < MIN_TRAINING_IMAGES;
@@ -786,7 +797,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
             : []
         }
         editedCount={editedCount}
-        disabled={busy !== null}
+        disabled={busy !== null || !connections.planner}
         onChangeComposition={hasItems ? undefined : () => setPhaseParam("compose", { history: "push" })}
         onRegenerateAll={() => void write(true)}
         onRegenerateWithGuidance={() => setGuidanceFrom("regenerate")}

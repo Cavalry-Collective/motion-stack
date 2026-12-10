@@ -1,6 +1,7 @@
 import { badRequest, notFound } from "../../../shared/utils/errors.js";
 import { withRecommendedDefaults } from "../domain/recommended-defaults.js";
 import { envPlaintext, mergeSection, mergeTokens, saveEveryProblems, toSettingsView } from "../domain/settings.js";
+import { isTestMode } from "../../../shared/utils/runtime-mode.js";
 
 export function makeUpdateSettings({ settingsRepo, tokenCipher, env }) {
   return async function updateSettings(patch) {
@@ -21,6 +22,6 @@ export function makeUpdateSettings({ settingsRepo, tokenCipher, env }) {
       defaults,
     });
 
-    return toSettingsView(updated, tokenCipher.decrypt, envPlaintext(env));
+    return toSettingsView(updated, tokenCipher.decrypt, envPlaintext(env), { stubbed: isTestMode(env) });
   };
 }

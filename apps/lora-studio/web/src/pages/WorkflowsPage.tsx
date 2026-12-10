@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/atoms/Button";
+import { ConnectionsNotice } from "@/components/organisms/home/ConnectionsNotice";
 import { LoraTable } from "@/components/organisms/home/LoraTable";
 import { Page, PageHeader } from "@/components/templates/Page";
 import { t } from "@/i18n";
@@ -25,6 +26,7 @@ export function WorkflowsPage() {
           )
         }
       />
+      <ConnectionsNotice />
       <LoraTable onFirstRunChange={setFirstRun} />
     </Page>
   );

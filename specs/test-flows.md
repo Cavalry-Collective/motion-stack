@@ -68,6 +68,7 @@ Paths: `backend/` is `apps/lora-studio/api/tests/`, `frontend/` is `apps/lora-st
   7. Clearing an endpoint id falls back to its env var.
   8. Endpoint health answers for every kind.
   8a. The RunPod balance answers with the account's credit and spend per hour.
+  8b. Settings say whether RunPod and the chosen planner have a key; test mode's stubs count as ready.
   9. Workers list the pool, its maximum, queue and worker states.
   10. A pool maximum is set within 0 to 10, and becomes the pool's intended limit; anything else is 400.
   11. Reset-workers drains and restores the endpoint.
@@ -77,7 +78,7 @@ Paths: `backend/` is `apps/lora-studio/api/tests/`, `frontend/` is `apps/lora-st
   15. Every settings and endpoint route needs a session.
   16. Changing the password: wrong current 401, too short 400, the new password re-gates sign-in, and the session that changed it carries on.
   17. Checkpoints: the catalogue starts with the three seeded bases. Adding one checks its id, family and single https source; a taken id is 409. Marking it as base unmarks the family's previous base, and the Train stage's catalogue shows the change. The base cannot be deleted or unmarked (`CHECKPOINT_IS_BASE`), a checkpoint a target uses cannot be deleted (`CHECKPOINT_IN_USE`), and an unused one is deleted.
-- **Lower levels:** provider probe URLs and headers in `backend/modules/settings/token-probes.test.js`; the RunPod admin adapter, its balance query included, in `backend/modules/runpod/rest-runpod-admin.test.js`; the top bar's RunPod credit link and its low-credit wording in `Topbar.test.tsx`; Terminate all refusing a stopped pool and retrying its restore in `backend/modules/runpod/cycle-endpoint-workers.test.js`; form behaviour in `SettingsForm.test.tsx`, `WorkersSection.test.tsx` and `CheckpointsSection.test.tsx`; the id a checkpoint's name suggests, and when closing its dialog would lose typing, in `checkpoints-model.test.ts`; the Train stage's catalogue cache forgetting a Settings change in `services/training.test.ts`.
+- **Lower levels:** provider probe URLs and headers in `backend/modules/settings/token-probes.test.js`; the RunPod admin adapter, its balance query included, in `backend/modules/runpod/rest-runpod-admin.test.js`; the top bar's RunPod credit link and its low-credit wording in `Topbar.test.tsx`; which connections are ready, the planner following the chosen provider, in `backend/modules/settings/settings.domain.test.js`; Train offering Connect RunPod in place of starting a run while RunPod has no key in `TrainStage.test.tsx`; Home's warning and its link to Connections in `LoraTable.test.tsx`; Terminate all refusing a stopped pool and retrying its restore in `backend/modules/runpod/cycle-endpoint-workers.test.js`; form behaviour in `SettingsForm.test.tsx`, `WorkersSection.test.tsx` and `CheckpointsSection.test.tsx`; the id a checkpoint's name suggests, and when closing its dialog would lose typing, in `checkpoints-model.test.ts`; the Train stage's catalogue cache forgetting a Settings change in `services/training.test.ts`.
 
 ## 5. Manage LoRAs from Home
 - **Test file:** `e2e/manage-loras.spec.ts` (desktop and phone width)

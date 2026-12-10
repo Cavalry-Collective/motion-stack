@@ -59,6 +59,10 @@ const settingsSchema = z.object({
   // The recommended value of each prompt and training recipe, for Reset to recommended.
   // Optional so a backend that predates it still loads; the reset buttons stay off then.
   recommended: z.record(z.string(), z.unknown()).optional(),
+  // Whether RunPod and the chosen planner have a key. Optional so an older backend still loads.
+  connections: z
+    .object({ runpod: z.boolean(), planner: z.boolean(), plannerProvider: z.enum(PLANNER_PROVIDERS) })
+    .optional(),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;

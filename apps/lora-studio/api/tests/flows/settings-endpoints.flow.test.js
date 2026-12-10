@@ -159,6 +159,13 @@ test("An operator configures Settings and checks endpoints", async (t) => {
     }
   });
 
+  await t.test("settings say which connections are ready, and test mode's stubs count as ready", async () => {
+    const response = await authed({ method: "GET", url: "/internal/v1/settings" });
+
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.json().connections, { runpod: true, planner: true, plannerProvider: "grok" });
+  });
+
   await t.test("endpoint health answers for every kind at once, with the counts it read", async () => {
     const response = await authed({ method: "GET", url: "/internal/v1/runpod/endpoints/health" });
 

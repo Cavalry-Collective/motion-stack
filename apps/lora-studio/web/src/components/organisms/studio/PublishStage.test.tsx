@@ -12,6 +12,16 @@ import { renderRouted as render } from "@/test-utils";
 
 import { PublishStage, nextVersionLabel } from "./PublishStage";
 
+const connectionsState = vi.hoisted(() => ({ runpod: true, planner: true }));
+vi.mock("@/services/settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/settings")>()),
+  getSettings: vi.fn(async () => ({
+    tokens: {},
+    endpoints: {},
+    defaults: {},
+    connections: { ...connectionsState, plannerProvider: "grok" },
+  })),
+}));
 vi.mock("@/services/publishing", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/publishing")>()),
   draftListing: vi.fn(),

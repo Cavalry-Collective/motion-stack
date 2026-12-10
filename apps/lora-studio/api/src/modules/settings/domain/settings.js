@@ -1,6 +1,7 @@
 // Pure settings rules — no I/O, no framework, no crypto keys: the cipher arrives as a
 // pair of functions so this ring stays testable in isolation.
 
+import { DEFAULT_PLANNER_PROVIDER } from "../../gemini/domain/gemini-port.js";
 import { recommendedForReset, withRecommendedDefaults } from "./recommended-defaults.js";
 
 export const TOKEN_NAMES = ["runpod", "civitai", "tensorart", "gemini", "xai"];
@@ -141,13 +142,35 @@ export function envPlaintext(env) {
  * @param {(blob: object) => string} decrypt
  * @param {{ tokens?: Record<string, string | undefined>, endpoints?: Record<string, string | undefined> } | null} [envPlaintextValue]
  */
-export function toSettingsView(settings, decrypt, envPlaintextValue = null) {
-  return {
+export function toSettingsView(settings, decrypt, envPlaintextValue = null, { stubbed = false } = {}) {
+  const view = {
     tokens: maskTokens(settings.tokensEncrypted, decrypt, envPlaintextValue?.tokens),
     endpoints: viewEndpoints(settings.endpoints, envPlaintextValue?.endpoints),
     // Fill gaps with best-practice recommendations so Settings is never blank.
     defaults: withRecommendedDefaults(settings.defaults),
     recommended: recommendedForReset(),
+  };
+  return { ...view, connections: connectionsReady(view, { stubbed }) };
+}
+
+/** The key each planner provider signs in with. */
+const PLANNER_TOKEN = { grok: "xai", gemini: "gemini" };
+
+/**
+ * Whether the providers the studio cannot work without have a key: RunPod for every
+ * GPU job, and the chosen planner for instructions, captions and listings. The
+ * publishing sites are left out, because publishing is a hand-off that needs no key.
+ *
+ * @param {{ tokens: Record<string, { present: boolean }>, defaults: { planner_provider?: string } }} view
+ * @param {{ stubbed?: boolean }} [options]  test mode, where every provider is a stub
+ */
+export function connectionsReady(view, { stubbed = false } = {}) {
+  const plannerProvider = view.defaults.planner_provider ?? DEFAULT_PLANNER_PROVIDER;
+  const plannerToken = PLANNER_TOKEN[plannerProvider] ?? PLANNER_TOKEN[DEFAULT_PLANNER_PROVIDER];
+  return {
+    runpod: stubbed || Boolean(view.tokens.runpod?.present),
+    planner: stubbed || Boolean(view.tokens[plannerToken]?.present),
+    plannerProvider,
   };
 }
 

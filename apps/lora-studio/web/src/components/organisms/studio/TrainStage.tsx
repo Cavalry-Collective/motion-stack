@@ -42,6 +42,7 @@ import type {
 import { updateWorkflow } from "@/services/workflows";
 import type { Workflow, WorkflowDetail } from "@/services/workflows";
 import { useJobsInFlight } from "@/store/jobs";
+import { useConnections } from "@/lib/use-connections";
 
 import {
   estimateTraining,
@@ -55,6 +56,7 @@ import type { SaveState } from "../wizard/WizardShell";
 import { runPercent, secondsLeft, trainPhase } from "./train-stage-model";
 import { workerActivity } from "./worker-activity";
 import { WorkerActivityLine } from "./WorkerActivityLine";
+import { ConnectAction } from "./ConnectAction";
 
 /** How often a waiting run's clock ticks. */
 const ACTIVITY_CLOCK_MS = 1000;
@@ -280,6 +282,7 @@ export function TrainStage({
   const retrying =
     latest?.status === "failed" || latest?.status === "terminated";
   const paramsHref = routes.settings("training", { family: family ?? undefined });
+  const connections = useConnections();
   const primary =
     phase === "training" ? (
       <>
@@ -296,6 +299,8 @@ export function TrainStage({
       >
         {busy === "continuing" ? t("train.continuing") : t("train.continue")}
       </Button>
+    ) : !connections.runpod ? (
+      <ConnectAction service="runpod" />
     ) : (
       <Button
         variant="primary"
@@ -405,7 +410,7 @@ export function TrainStage({
                   return (
                     // A pointer can pick a checkpoint anywhere on its row. The keyboard
                     // keeps the radio group's own arrow keys, so the row has no key handler.
-                    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+                     
                     <tr
                       key={checkpoint.id}
                       className={cn(

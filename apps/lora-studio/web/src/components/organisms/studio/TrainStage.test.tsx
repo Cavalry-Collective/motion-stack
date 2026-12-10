@@ -11,6 +11,16 @@ import { renderRouted as render } from "@/test-utils";
 
 import { TrainStage } from "./TrainStage";
 
+const connectionsState = vi.hoisted(() => ({ runpod: true, planner: true }));
+vi.mock("@/services/settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/settings")>()),
+  getSettings: vi.fn(async () => ({
+    tokens: {},
+    endpoints: {},
+    defaults: {},
+    connections: { ...connectionsState, plannerProvider: "grok" },
+  })),
+}));
 vi.mock("@/services/training", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/training")>()),
   createTarget: vi.fn(),
@@ -91,7 +101,7 @@ describe("TrainStage", () => {
     unmount();
 
     state.targets.targets = [target("sdxl-1.0", "SDXL 1.0 base")];
-    renderStage();
+    const { unmount: unmount2 } = renderStage();
     expect(screen.getByRole("radio", { name: "SDXL 1.0 base" })).toHaveProperty("checked", true);
     expect(screen.getByRole("button", { name: /^Train for SDXL 1\.0 base · ~\d+ min$/ })).toBe(primary());
     vi.mocked(startTraining).mockReturnValue(new Promise(() => {}));
@@ -100,6 +110,18 @@ describe("TrainStage", () => {
     // While it starts, the button spins but keeps its words, so it keeps its width.
     expect(primary().getAttribute("aria-busy")).toBe("true");
     expect(screen.getByRole("button", { name: /^Train for SDXL 1\.0 base · ~\d+ min$/ })).toBe(primary());
+    unmount2();
+
+    // With no RunPod key, training cannot start; the action opens RunPod's connection instead.
+    connectionsState.runpod = false;
+    try {
+      renderStage();
+      const connect = await screen.findByRole("link", { name: "Connect RunPod" });
+      expect(connect.getAttribute("href")).toBe("/settings?section=connections&platform=runpod&from=%2Fw%2Fwf-1%2Ftrain");
+      expect(screen.queryByRole("button", { name: /^Train for/ })).toBeNull();
+    } finally {
+      connectionsState.runpod = true;
+    }
   });
 
   it("shows a clicked checkpoint as chosen at once, and lets it go if the save fails", async () => {

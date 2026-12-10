@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  connectionsReady,
   envEndpointPlaintext,
   maskToken,
   mergeSection,
@@ -22,6 +23,34 @@ test("a masked token reveals presence and the last four characters only", () => 
   assert.deepEqual(maskToken("rp_live_9c41"), { present: true, last4: "9c41" });
   assert.deepEqual(maskToken(null), { present: false, last4: null });
   assert.deepEqual(maskToken(""), { present: false, last4: null });
+});
+
+test("a connection is ready when its key is set, and the planner follows the chosen provider", () => {
+  const tokens = (present) => ({
+    runpod: { present: present.includes("runpod") },
+    gemini: { present: present.includes("gemini") },
+    xai: { present: present.includes("xai") },
+  });
+  const grok = { planner_provider: "grok" };
+  const gemini = { planner_provider: "gemini" };
+
+  assert.deepEqual(connectionsReady({ tokens: tokens([]), defaults: grok }), {
+    runpod: false,
+    planner: false,
+    plannerProvider: "grok",
+  });
+  assert.deepEqual(connectionsReady({ tokens: tokens(["runpod", "gemini"]), defaults: grok }), {
+    runpod: true,
+    planner: false,
+    plannerProvider: "grok",
+  });
+  assert.deepEqual(connectionsReady({ tokens: tokens(["gemini"]), defaults: gemini }).planner, true);
+  // Test mode swaps every provider for its stub, so nothing waits on a key there.
+  assert.deepEqual(connectionsReady({ tokens: tokens([]), defaults: grok }, { stubbed: true }), {
+    runpod: true,
+    planner: true,
+    plannerProvider: "grok",
+  });
 });
 
 test("merging tokens distinguishes absent, blank, and explicitly cleared", () => {
