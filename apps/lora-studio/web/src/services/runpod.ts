@@ -108,3 +108,17 @@ export function terminateWorker(kind: EndpointName, workerId: string): Promise<v
     method: "POST",
   }).then(() => undefined);
 }
+
+const balanceSchema = z.object({ balance: z.number(), spendPerHour: z.number() });
+
+export type RunpodBalance = z.infer<typeof balanceSchema>;
+
+/** GET /runpod/balance — the RunPod account's credit in US dollars, and its spend per hour. */
+export function getRunpodBalance(options: { signal?: AbortSignal } = {}): Promise<RunpodBalance> {
+  return apiRequest("/runpod/balance", {
+    schema: z.object({ data: balanceSchema }),
+    signal: options.signal,
+    // The backend waits up to 15 s on RunPod itself.
+    timeoutMs: WRITE_TIMEOUT_MS,
+  }).then((response) => response.data);
+}

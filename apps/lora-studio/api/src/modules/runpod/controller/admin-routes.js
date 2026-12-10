@@ -16,11 +16,21 @@ const poolSchema = z.object({ workers_max: z.number().int().min(0).max(WORKERS_M
  * test-mode gated, unlike ./routes.js — this runs against the real endpoint (or the
  * test-mode stub admin port) whenever it is called.
  */
-export function runpodAdminRoutes({ cycleEndpointWorkers, checkReadiness, listEndpointHealth, listWorkers, managePool }) {
+export function runpodAdminRoutes({
+  cycleEndpointWorkers,
+  checkReadiness,
+  listEndpointHealth,
+  listWorkers,
+  managePool,
+  runpodAdminPort,
+}) {
   return async function routes(app) {
     // Read-only and unparameterised, so it answers for every endpoint at once — the
     // question it serves ("is anything picking jobs up?") is never about one kind.
     app.get("/runpod/endpoints/health", async () => ({ data: await listEndpointHealth() }));
+
+    // A plain read with no rule to apply, so it goes straight to the port.
+    app.get("/runpod/balance", async () => ({ data: await runpodAdminPort.getBalance() }));
 
     app.post("/runpod/:kind/reset-workers", async (request) =>
       cycleEndpointWorkers(kindSchema.parse(request.params.kind)),

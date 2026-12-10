@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/components/organisms/auth/SessionProvider";
 import { getSignInStatus } from "@/services/auth";
 import { listJobsInFlight } from "@/services/jobs";
+import { getRunpodBalance } from "@/services/runpod";
 import { AppShell } from "@/components/templates/AppShell";
 import { renderRouted as render } from "@/test-utils";
 
@@ -17,7 +18,12 @@ vi.mock("@/services/jobs", () => ({
   terminateJob: vi.fn(() => Promise.resolve()),
 }));
 
+vi.mock("@/services/runpod", () => ({
+  getRunpodBalance: vi.fn(() => Promise.resolve({ balance: 25, spendPerHour: 0 })),
+}));
+
 const getSignInStatusMock = vi.mocked(getSignInStatus);
+const getRunpodBalanceMock = vi.mocked(getRunpodBalance);
 const listJobsInFlightMock = vi.mocked(listJobsInFlight);
 
 beforeEach(() => vi.clearAllMocks());
@@ -71,10 +77,40 @@ describe("Topbar during the boot session probe", () => {
 
     await waitFor(() => expect(listJobsInFlightMock).toHaveBeenCalled());
     expect(screen.getByRole("link", { name: "Motion Stack LoRA Studio" })).toBeTruthy();
+    expect(getRunpodBalanceMock).toHaveBeenCalled();
   });
 });
 
 describe("Topbar contents", () => {
+  it("shows the RunPod credit as a link to RunPod's billing page, and says when it runs low", async () => {
+    getSignInStatusMock.mockResolvedValue("signed-in");
+
+    const { unmount } = render(
+      <SessionProvider>
+        <AppShell>
+          <span />
+        </AppShell>
+      </SessionProvider>,
+    );
+
+    const credit = await screen.findByRole("link", { name: /^RunPod credit \$25\.00/ });
+    expect(credit.getAttribute("href")).toBe("https://www.console.runpod.io/user/billing");
+    expect(credit.getAttribute("target")).toBe("_blank");
+    unmount();
+
+    getRunpodBalanceMock.mockResolvedValueOnce({ balance: 3.2, spendPerHour: 0.69 });
+    render(
+      <SessionProvider>
+        <AppShell>
+          <span />
+        </AppShell>
+      </SessionProvider>,
+    );
+    const low = await screen.findByRole("link", { name: /^RunPod credit \$3\.20/ });
+    expect(low.textContent).toContain("low");
+    expect(low.getAttribute("title")).toBe("Spending $0.69 an hour");
+  });
+
   it("carries no worker counters and no section links beside the wordmark", async () => {
     getSignInStatusMock.mockResolvedValue("signed-in");
 
@@ -92,6 +128,6 @@ describe("Topbar contents", () => {
     // The shell's own skip link is not part of the bar.
     expect(
       screen.getAllByRole("link").map((link) => link.textContent).filter((text) => text !== "Skip to content"),
-    ).toEqual(["Motion Stack LoRA Studio"]);
+    ).toEqual(["Motion Stack LoRA Studio", "RunPod credit $25.00"]);
   });
 });

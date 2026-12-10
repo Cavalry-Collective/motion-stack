@@ -13,12 +13,16 @@ import { makeResolveRunpodApiKey } from "./runpod-api-key.js";
 //     verified on production (2026-10-25); no uptime field, so `startedAt` carries it
 //   POST  api.runpod.ai/v2/{id}/purge-queue             -> {removed, status}
 //     the Serverless job API's own operation (docs.runpod.io operation reference)
+//   POST  api.runpod.io/graphql  myself { clientBalance currentSpendPerHr }
+//     the account's credit, which no REST endpoint reports; verified on production (2026-12-11)
 //
 // `fetchImpl` is injectable so this is unit-tested against fakes rather than a live
 // endpoint (apps/lora-studio/api/CLAUDE.md "Testing the rings").
 
 const WORKERS_BASE_URL = "https://api.runpod.io/v2/serverless";
 const SERVERLESS_BASE_URL = "https://api.runpod.ai/v2";
+const GRAPHQL_URL = "https://api.runpod.io/graphql";
+const BALANCE_QUERY = "query { myself { clientBalance currentSpendPerHr } }";
 
 /**
  * @param {{
@@ -98,6 +102,19 @@ export function makeRestRunpodAdmin({ env, settingsRepo, tokenCipher, fetchImpl 
     async purgeQueue(endpointId) {
       const body = await request("POST", `${SERVERLESS_BASE_URL}/${encodeURIComponent(endpointId)}/purge-queue`);
       return { removed: typeof body?.removed === "number" ? body.removed : 0 };
+    },
+
+    async getBalance() {
+      const body = await request("POST", GRAPHQL_URL, { query: BALANCE_QUERY });
+      const account = body?.data?.myself;
+      // GraphQL answers 200 with an `errors` array, so a refused query reaches here.
+      if (body?.errors?.length || typeof account?.clientBalance !== "number") {
+        throw badGateway("RUNPOD_INVALID_RESPONSE", "RunPod returned no account balance.");
+      }
+      return {
+        balance: account.clientBalance,
+        spendPerHour: typeof account.currentSpendPerHr === "number" ? account.currentSpendPerHr : 0,
+      };
     },
 
     canTerminateWorker: false,

@@ -33,6 +33,10 @@ export function makeStubRunpodAdmin() {
       return { removed: 0 };
     },
 
+    async getBalance() {
+      return { balance: 25, spendPerHour: 0 };
+    },
+
     canTerminateWorker: false,
   };
 }

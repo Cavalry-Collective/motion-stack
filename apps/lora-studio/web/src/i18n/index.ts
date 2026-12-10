@@ -79,3 +79,8 @@ export function tCount(key: PluralKey, count: number, values?: Record<string, st
 export function formatList(items: readonly string[]): string {
   return new Intl.ListFormat(PLURAL_LOCALE[activeLocale], { type: "conjunction" }).format(items);
 }
+
+/** A US dollar amount as the language writes it: "$12.35", "US$12.35". */
+export function formatUsd(amount: number): string {
+  return new Intl.NumberFormat(PLURAL_LOCALE[activeLocale], { style: "currency", currency: "USD" }).format(amount);
+}

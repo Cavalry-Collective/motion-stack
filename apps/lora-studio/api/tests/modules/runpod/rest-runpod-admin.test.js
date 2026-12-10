@@ -168,3 +168,25 @@ test("a RunPod error on the worker list surfaces as a gateway failure", async ()
     return true;
   });
 });
+
+test("getBalance asks RunPod's GraphQL API for the account's credit and current spend", async () => {
+  const { calls, admin } = buildAdapter({
+    responder: () => ok({ data: { myself: { clientBalance: 12.345, currentSpendPerHr: 0.69 } } }),
+  });
+
+  assert.deepEqual(await admin.getBalance(), { balance: 12.345, spendPerHour: 0.69 });
+  assert.equal(calls[0].url, "https://api.runpod.io/graphql");
+  assert.equal(calls[0].options.method, "POST");
+  assert.equal(calls[0].options.headers.authorization, "Bearer env-key");
+  assert.match(JSON.parse(calls[0].options.body).query, /myself \{ clientBalance currentSpendPerHr \}/);
+});
+
+test("a balance answer with GraphQL errors or no balance is a failure, not a silent 0", async () => {
+  for (const body of [{ errors: [{ message: "unauthorised" }] }, { data: { myself: {} } }]) {
+    const { admin } = buildAdapter({ responder: () => ok(body) });
+    await assert.rejects(admin.getBalance(), (error) => {
+      assert.equal(error.code, "RUNPOD_INVALID_RESPONSE");
+      return true;
+    });
+  }
+});

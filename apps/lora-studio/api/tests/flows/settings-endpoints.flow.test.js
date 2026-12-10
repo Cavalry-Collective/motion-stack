@@ -174,6 +174,15 @@ test("An operator configures Settings and checks endpoints", async (t) => {
     assert.equal(data[0].queue.inQueue, 0);
   });
 
+  await t.test("the RunPod balance answers with the account's credit and current spend", async () => {
+    const response = await authed({ method: "GET", url: "/internal/v1/runpod/balance" });
+
+    assert.equal(response.statusCode, 200);
+    const { data } = response.json();
+    assert.equal(typeof data.balance, "number");
+    assert.equal(typeof data.spendPerHour, "number");
+  });
+
   await t.test("workers lists the pool with its maximum, queue and each worker's state", async () => {
     const response = await authed({ method: "GET", url: "/internal/v1/runpod/preview/workers" });
 
@@ -344,6 +353,7 @@ test("An operator configures Settings and checks endpoints", async (t) => {
       ["DELETE", "/internal/v1/settings/checkpoints/sdxl-1.0"],
       ["POST", "/internal/v1/settings/tokens/runpod/test"],
       ["GET", "/internal/v1/runpod/endpoints/health"],
+      ["GET", "/internal/v1/runpod/balance"],
       ["GET", "/internal/v1/runpod/preview/workers"],
       ["POST", "/internal/v1/runpod/qwen_edit/reset-workers"],
     ]) {

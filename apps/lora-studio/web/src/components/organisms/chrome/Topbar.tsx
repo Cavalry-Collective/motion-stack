@@ -2,13 +2,14 @@ import { useSession } from "@/components/organisms/auth/SessionProvider";
 
 import { Brand } from "./Brand";
 import { JobsIndicator } from "./JobsIndicator";
+import { RunpodBalance } from "./RunpodBalance";
 import { SettingsCog } from "./SettingsCog";
 import { useSignOut } from "./use-sign-out";
 
 /**
  * The app's persistent chrome (design/studio-redesign.html `.topbar`). Sticky, so it
  * reserves its own space through `--header-height`; pages never re-derive that
- * clearance. It carries the wordmark (home), one compact jobs control and the cog,
+ * clearance. It carries the wordmark (home), the RunPod credit, one compact jobs control and the cog,
  * which opens Settings; worker health lives in Settings, not here.
  */
 export function Topbar() {
@@ -35,6 +36,7 @@ export function Topbar() {
     >
       <Brand />
       <div className="ml-auto flex min-w-[0px] items-center gap-3 text-caption text-muted-foreground">
+        {state === "signed-in" ? <RunpodBalance /> : null}
         {state === "signed-in" ? <JobsIndicator /> : null}
         <SettingsCog
           onSignOut={signOut}

@@ -19,6 +19,8 @@
 // @property {(endpointId: string) => Promise<EndpointWorker[]>} listWorkers
 // @property {(endpointId: string) => Promise<{ removed: number }>} purgeQueue
 //   Drops every job still waiting in the queue; running jobs are untouched.
+// @property {() => Promise<{ balance: number, spendPerHour: number }>} getBalance
+//   The account's credit in US dollars, and what its running workers cost an hour.
 // @property {boolean} canTerminateWorker
 //   False until a per-worker terminate is proven on RunPod. Until then an operator stops workers per pool, by draining.
 
