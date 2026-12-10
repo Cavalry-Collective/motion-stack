@@ -39,7 +39,7 @@ describe("StageRail", () => {
     expect(unreached.map((text) => text.replace(/^\d/, "").split(",")[0])).toEqual(["Train", "Review", "Publish"]);
   });
 
-  it("says what each stage holds, from the data it already has", () => {
+  it("counts the finished stages in dots and words", () => {
     render(
       <StageRail
         workflowId="wf-1"
@@ -48,16 +48,14 @@ describe("StageRail", () => {
       />,
     );
 
-    expect(screen.getByText("3 references · SDXL")).toBeTruthy();
-    expect(screen.getByText("24 images · captioned")).toBeTruthy();
-    expect(screen.getAllByText("Not started")).toHaveLength(3);
-    // Each finished stage fills a dot, counted in words beside them.
+    // No status line under a stage's name; each finished stage fills a dot, counted in words.
+    expect(screen.queryByText("3 references · SDXL")).toBeNull();
     expect(screen.getByText("1 of 5 stages done")).toBeTruthy();
     expect(document.querySelectorAll('[data-stage-dot="done"]')).toHaveLength(1);
     expect(document.querySelectorAll('[data-stage-dot="current"]')).toHaveLength(1);
   });
 
-  it("says Publish is done, and where the LoRA is live, once a site has its link", () => {
+  it("says Publish is done once a site has its link", () => {
     render(
       <StageRail
         workflowId="wf-1"
@@ -66,7 +64,6 @@ describe("StageRail", () => {
       />,
     );
 
-    expect(screen.getByText("Live on civitai and tensor.art")).toBeTruthy();
     expect(screen.getByRole("link", { name: /^Publish\s*, done/ }).getAttribute("aria-current")).toBe("step");
     expect(screen.getByText("5 of 5 stages done")).toBeTruthy();
   });

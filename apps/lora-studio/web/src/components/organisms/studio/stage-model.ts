@@ -1,12 +1,9 @@
-import { formatList, t, tCount } from "@/i18n";
 import { STUDIO_STAGES, segmentForWorkflowStep } from "@/lib/routes";
 import type { StudioStage, WizardSegment } from "@/lib/routes";
-import { workflowFamilyLabel } from "@/lib/workflow-labels";
 import type { ItemSummary, Plan, SourceMode, WorkflowFamily } from "@/services/workflows";
 
 import { isSegmentReachable, progressPath, resolveWizardSegment } from "../wizard/wizard-model";
 import type { WizardProgress } from "../wizard/wizard-model";
-import { DESTINATION_SITES } from "./DestinationHandoff";
 
 /**
  * The studio's five stages over the wizard's step model. The backend keeps its `current_step` values; this file is the one place that
@@ -142,39 +139,3 @@ export type StageSummaryInput = StageProgress & {
   plan: Plan | null;
   itemSummary: ItemSummary;
 };
-
-/**
- * The rail's one-line status for a stage, drawn only from what the workflow
- * detail already holds. Where it does not know (training, publishing), it says how far
- * the LoRA has got rather than inventing a figure.
- */
-export function stageSummary(stage: StudioStage, workflow: StageSummaryInput): string {
-  const status = stageStatus(stage, workflow);
-  if (status === "locked") return t("studio.status_not_started");
-
-  if (stage === "subject") {
-    const family = workflow.family ? workflowFamilyLabel(workflow.family) : null;
-    const source =
-      workflow.sourceMode === "upload_dataset"
-        ? tCount("studio.status_images", workflow.itemSummary.total)
-        : tCount("studio.status_references", workflow.references.length);
-    return family ? t("studio.status_pair", { first: source, second: family }) : source;
-  }
-
-  if (stage === "dataset") {
-    const { total, captioned } = workflow.itemSummary;
-    if (total > 0 && captioned === total) return tCount("studio.status_captioned", total);
-    if (total > 0) return tCount("studio.status_images", total);
-    const planned = workflow.plan?.slots.filter((slot) => !slot.skipped).length ?? 0;
-    return planned > 0 ? tCount("studio.status_planned", planned) : t("studio.status_in_progress");
-  }
-
-  if (stage === "publish" && status === "done") {
-    const sites = (workflow.publishedOn ?? []).map(
-      (destination) => DESTINATION_SITES[destination as keyof typeof DESTINATION_SITES] ?? destination,
-    );
-    return t("studio.status_live", { sites: formatList(sites) });
-  }
-
-  return status === "done" ? t("studio.status_done") : t("studio.status_in_progress");
-}

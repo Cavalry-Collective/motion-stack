@@ -11,7 +11,7 @@ import { STUDIO_STAGES, routes } from "@/lib/routes";
 import type { StudioStage } from "@/lib/routes";
 
 import { StageDots } from "./StageDots";
-import { isStageReachable, stageStatus, stagesDone, stageSummary } from "./stage-model";
+import { isStageReachable, stageStatus, stagesDone } from "./stage-model";
 import type { StageSummaryInput } from "./stage-model";
 
 const STAGE_LABEL_KEY: Record<StudioStage, MessageKey> = {
@@ -28,9 +28,8 @@ export function stageLabel(stage: StudioStage): string {
 
 /**
  * The studio's only stage navigation (design/studio-redesign.html `.rail`): the
- * five stages with a one-line live status each. A stage the LoRA has not reached is
- * shown but not linked. Below `lg` it lays out as a horizontal strip and drops the
- * status lines, which the stage screen itself repeats.
+ * stages. A stage the LoRA has not reached is shown but not linked. Below `lg` it lays
+ * out as a horizontal strip.
  *
  * While the LoRA is still loading (`workflow` null) the stage names, which come from
  * the route, still draw; only the statuses and links wait.
@@ -88,11 +87,6 @@ export function StageRail({
                   {status === "done" ? <span className="sr-only">{t("studio.stage_done_sr")}</span> : null}
                   {!reachable && !isCurrent ? <span className="sr-only">{t("studio.stage_locked_sr")}</span> : null}
                 </span>
-                {workflow ? (
-                  <span className="truncate text-caption text-muted-foreground max-lg:hidden">
-                    {stageSummary(stage, workflow)}
-                  </span>
-                ) : null}
               </span>
             </>
           );
