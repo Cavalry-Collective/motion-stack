@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { isTestMode } from "../utils/runtime-mode.js";
+
 // One Zod schema, parsed once at boot — fail fast on missing/invalid config
 // (apps/lora-studio/api/CLAUDE.md "Configuration"; stacks/vercel-csr/backend.md "Bindings").
 // Grows as the app grows: add a key here (never read process.env from an inner ring)
@@ -71,6 +73,10 @@ const envSchema = z.object({
   // Unset means every request is production (fail closed).
   TEST_MODE_SIGNAL: optionalText,
 
+  // Local development only: every visit is signed in. Refused at boot outside test mode
+  // and on Vercel (loadEnv), so it can never reach a deployment.
+  DEV_AUTO_SIGN_IN: optionalText,
+
   // Error monitoring (shared/aspects/error-monitoring.js). Unset turns it off. The
   // Vercel Marketplace Sentry integration sets NEXT_PUBLIC_SENTRY_DSN rather than
   // SENTRY_DSN, so loadEnv falls back to it.
@@ -100,6 +106,11 @@ export function loadEnv(source = process.env) {
       .map((issue) => `  - ${issue.path.join(".")}: ${issue.message}`)
       .join("\n");
     throw new Error(`Invalid environment configuration:\n${issues}`);
+  }
+  if (result.data.DEV_AUTO_SIGN_IN && (!isTestMode(result.data) || source.VERCEL)) {
+    throw new Error(
+      "Invalid environment configuration:\n  - DEV_AUTO_SIGN_IN: allowed only in test mode, and never on Vercel",
+    );
   }
   return result.data;
 }

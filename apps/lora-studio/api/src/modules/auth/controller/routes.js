@@ -26,6 +26,7 @@ import {
  */
 export function authRoutes({
   env,
+  readSessionEpoch,
   getSignInStatus,
   setUpPassword,
   authenticate,
@@ -49,12 +50,19 @@ export function authRoutes({
       reply.header("cache-control", "no-store");
     });
 
-    app.get("/auth/status", async (request) => ({
-      status: await getSignInStatus({
+    app.get("/auth/status", async (request, reply) => {
+      const status = await getSignInStatus({
         session: readSignedCookie(request, SESSION_COOKIE),
         signIn: readSignedCookie(request, SIGN_IN_COOKIE),
-      }),
-    }));
+      });
+      // DEV_AUTO_SIGN_IN (local test mode only, enforced in loadEnv): a studio that has a
+      // password signs every visit straight in.
+      if (env.DEV_AUTO_SIGN_IN && status !== "signed-in" && status !== "setup-required") {
+        issueSession(reply, { env, epoch: await readSessionEpoch() });
+        return { status: "signed-in" };
+      }
+      return { status };
+    });
 
     app.post("/auth/setup", async (request, reply) => {
       const { sessionEpoch } = await setUpPassword(setupSchema.parse(request.body));
