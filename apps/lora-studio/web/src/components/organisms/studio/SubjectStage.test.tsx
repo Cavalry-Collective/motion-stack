@@ -427,10 +427,6 @@ describe("SubjectStage on a saved LoRA", () => {
     renderStage(lora({ currentStep: "trigger", itemSummary: { total: 24, captioned: 24, byStatus: {} } }));
     const flux = within(screen.getByRole("radiogroup", { name: "Base model family" })).getByRole("radio", { name: "Flux" });
     expect(flux.matches(":disabled")).toBe(true);
-    // Label, then why it is locked, then the control.
-    const note = screen.getByText("Locked: captions are already written for SDXL.");
-    const control = screen.getByRole("radiogroup", { name: "Base model family" });
-    expect(note.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

@@ -126,7 +126,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const ids = useId();
   const blockerId = `${ids}-blocker`;
   const typeLockId = `${ids}-type-lock`;
-  const familyLockId = `${ids}-family-lock`;
 
   const [name, setName] = useState(workflow?.name ?? "");
   const [nameFrom, setNameFrom] = useState(workflow?.name ?? "");
@@ -482,14 +481,8 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
           <Label asChild>
             <span>{t("subject.family_label")}</span>
           </Label>
-          {locks.family ? (
-            <LockReason id={familyLockId}>
-              {t("subject.locked_family", { family: workflowFamilyLabel(family) })}
-            </LockReason>
-          ) : null}
           <SegmentedControl
             label={t("subject.family_label")}
-            aria-describedby={locks.family ? familyLockId : undefined}
             options={WORKFLOW_FAMILIES.map((candidate) => ({
               value: candidate,
               label: workflowFamilyLabel(candidate),
