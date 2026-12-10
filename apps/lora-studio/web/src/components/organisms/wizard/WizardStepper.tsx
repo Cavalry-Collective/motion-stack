@@ -63,7 +63,7 @@ export function WizardStepper({
           const numeral = cn(
             "font-mono text-caption text-foreground-disabled",
             done && "text-success",
-            viewing && "text-primary",
+            viewing && "text-link",
           );
 
           const body = (

@@ -51,14 +51,16 @@ const button = cva(
           "border-transparent bg-transparent text-destructive hover:bg-destructive-subtle hover:text-destructive active:bg-destructive-subtle",
           boxlessDisabled,
         ],
-        /** Filled red: the action that confirms a destructive step, as in ConfirmDialog. */
+        /** Filled red: the action that confirms a destructive step, as in ConfirmDialog.
+            It fills with the primary red, which carries a white label in both themes;
+            --destructive is the red for text, brighter in the dark theme. */
         destructive: [
-          "border-destructive bg-destructive text-destructive-foreground hover:border-destructive-strong hover:bg-destructive-strong active:border-destructive-strong active:bg-destructive-strong",
+          "border-primary bg-primary text-destructive-foreground hover:border-primary-hover hover:bg-primary-hover active:border-primary-active active:bg-primary-active",
           boxedDisabled,
         ],
         /** An action that reads as a link — the topbar's Sign out. */
         link: [
-          "border-transparent bg-transparent text-link underline-offset-2 hover:text-primary-hover hover:underline active:text-primary-active",
+          "border-transparent bg-transparent text-link underline-offset-2 hover:text-link-hover hover:underline",
           boxlessDisabled,
         ],
       },
