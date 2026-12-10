@@ -5,6 +5,7 @@ import { Button } from "@/components/atoms/Button";
 import { Card } from "@/components/atoms/Card";
 import { Inset } from "@/components/atoms/Inset";
 import { useConfirm } from "@/components/molecules/ConfirmDialog";
+import { Disclosure } from "@/components/molecules/Disclosure";
 import { EmptyState } from "@/components/molecules/EmptyState";
 import { MenuItem } from "@/components/molecules/MenuPop";
 import { SegmentedControl } from "@/components/molecules/SegmentedControl";
@@ -768,8 +769,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         axes={axesDraft}
         onAxes={handleAxes}
         locked={hasItems || busy === "writing"}
-        advancedOpen={advancedOpen}
-        onToggleAdvanced={() => setAdvancedParam(advancedOpen ? null : "1")}
         clothing={
           workflow.type === "character" ? (
             <ClothingChoice workflow={workflow} locked={hasItems} save={saveClothing} />
@@ -788,13 +787,11 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         }
         editedCount={editedCount}
         disabled={busy !== null}
-        advancedOpen={advancedOpen}
         onChangeComposition={hasItems ? undefined : () => setPhaseParam("compose", { history: "push" })}
         onRegenerateAll={() => void write(true)}
         onRegenerateWithGuidance={() => setGuidanceFrom("regenerate")}
         regenerateRef={regenerateButton}
         onResetAll={() => void handleResetAll()}
-        onToggleAdvanced={() => setAdvancedParam(advancedOpen ? null : "1")}
       />
     ) : phase === "generating" ? (
       <GenerationPhase progress={progress} bands={bandProgress(entries)} rampUp={rampUp} />
@@ -965,33 +962,40 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
                   {errorAt("bar")}
                 </Inset>
               ) : null}
-              {advancedOpen && (phase === "compose" || phase === "instructions") ? (
-                <PlannerAdvanced
-                  plannerPrompt={plan?.plannerPrompt ?? null}
-                  plannerPromptDefault={workflow.plan?.plannerPromptDefault ?? null}
-                  typeLabel={workflowTypeLabel(workflow.type)}
-                  disabled={busy !== null}
-                  effort={
-                    composed && phase === "compose" ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-200 font-medium">{t("composition.size_label")}</span>
-                        <SegmentedControl
-                          label={t("composition.size_label")}
-                          options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(SIZE_LABEL_KEY[candidate]) }))}
-                          value={size}
-                          disabled={hasItems || busy === "writing"}
-                          onValueChange={handleSize}
-                        />
-                      </div>
-                    ) : null
-                  }
-                  onSave={(text) =>
-                    void run(null, "dataset.save_error", async () => applyPlan(await updatePlannerPrompt(workflow.id, text)), {
-                      place: "bar",
-                      saves: true,
-                    })
-                  }
-                />
+              {phase === "compose" || phase === "instructions" ? (
+                <Disclosure
+                  summary={t("dataset.advanced")}
+                  open={advancedOpen}
+                  onOpenChange={(open) => setAdvancedParam(open ? "1" : null)}
+                  className={cn(drawer && "lg:pr-[calc(var(--drawer-width)+var(--spacing-3))]")}
+                >
+                  <PlannerAdvanced
+                    plannerPrompt={plan?.plannerPrompt ?? null}
+                    plannerPromptDefault={workflow.plan?.plannerPromptDefault ?? null}
+                    typeLabel={workflowTypeLabel(workflow.type)}
+                    disabled={busy !== null}
+                    effort={
+                      composed && phase === "compose" ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-200 font-medium">{t("composition.size_label")}</span>
+                          <SegmentedControl
+                            label={t("composition.size_label")}
+                            options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(SIZE_LABEL_KEY[candidate]) }))}
+                            value={size}
+                            disabled={hasItems || busy === "writing"}
+                            onValueChange={handleSize}
+                          />
+                        </div>
+                      ) : null
+                    }
+                    onSave={(text) =>
+                      void run(null, "dataset.save_error", async () => applyPlan(await updatePlannerPrompt(workflow.id, text)), {
+                        place: "bar",
+                        saves: true,
+                      })
+                    }
+                  />
+                </Disclosure>
               ) : null}
               {body}
             </section>

@@ -21,13 +21,11 @@ export function InstructionsPhase({
   writtenFor,
   editedCount,
   disabled,
-  advancedOpen,
   onChangeComposition,
   onRegenerateAll,
   onRegenerateWithGuidance,
   regenerateRef,
   onResetAll,
-  onToggleAdvanced,
 }: {
   writing: boolean;
   /** The write in flight came from Regenerate all or its menu, not from Reset all. */
@@ -37,7 +35,6 @@ export function InstructionsPhase({
   writtenFor: string[];
   editedCount: number;
   disabled: boolean;
-  advancedOpen: boolean;
   /** Absent once images exist, since Compose is locked then. */
   onChangeComposition?: () => void;
   onRegenerateAll: () => void;
@@ -45,7 +42,6 @@ export function InstructionsPhase({
   /** Lets the guidance dialog put focus back on Regenerate all when it closes. */
   regenerateRef?: Ref<SplitButtonHandle>;
   onResetAll: () => void;
-  onToggleAdvanced: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-200">
@@ -81,9 +77,6 @@ export function InstructionsPhase({
         >
           {t("dataset.regenerate_all")}
         </SplitButton>
-        <Button variant="ghost" size="sm" aria-expanded={advancedOpen} onClick={onToggleAdvanced}>
-          {t("dataset.advanced")}
-        </Button>
       </span>
     </div>
   );

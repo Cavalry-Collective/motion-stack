@@ -2,7 +2,6 @@ import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/atoms/Badge";
-import { Button } from "@/components/atoms/Button";
 import { Chip } from "@/components/atoms/Chip";
 import { Slider } from "@/components/atoms/Slider";
 import { t } from "@/i18n";
@@ -24,8 +23,6 @@ export function CompositionPhase({
   axes,
   onAxes,
   locked,
-  advancedOpen,
-  onToggleAdvanced,
   clothing,
 }: {
   composed: boolean;
@@ -35,8 +32,6 @@ export function CompositionPhase({
   axes: PlanAxis[];
   onAxes: (axes: PlanAxis[]) => void;
   locked: boolean;
-  advancedOpen: boolean;
-  onToggleAdvanced: () => void;
   /** What a character's images wear, decided beside the rest of what the set covers. */
   clothing?: ReactNode;
 }) {
@@ -65,11 +60,6 @@ export function CompositionPhase({
             className="w-(--drawer-width) max-w-full"
           />
         ) : null}
-        <span className="ml-auto flex items-center">
-          <Button variant="ghost" size="sm" aria-expanded={advancedOpen} onClick={onToggleAdvanced}>
-            {t("dataset.advanced")}
-          </Button>
-        </span>
       </div>
       {composed ? null : <AxisPicker catalog={catalog} axes={axes} onAxes={onAxes} disabled={locked} />}
       {clothing}

@@ -230,6 +230,10 @@ describe("Compose", () => {
     expect(within(screen.getByRole("radiogroup", { name: "Effort" })).getByRole("radio", { name: "Standard" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Max" }));
     expect(updatePlanComposition).toHaveBeenLastCalledWith("wf-1", { focus: 60, size: "max" });
+    // The same Advanced row closes it again.
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    expect(screen.getByRole("button", { name: "Advanced" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull();
   });
 
   it("writes an instruction for every planned image and shows each under its tile", async () => {

@@ -13,6 +13,9 @@ export type DisclosureProps = {
   summary: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
+  /** Controlled open state, for a reveal kept in the address. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /**
    * Show the content with no way to collapse it. Read-only surfaces pass this: they
    * disable every control underneath them, which would otherwise disable this trigger
@@ -26,6 +29,8 @@ export function Disclosure({
   summary,
   children,
   defaultOpen = false,
+  open,
+  onOpenChange,
   forceOpen = false,
   className,
 }: DisclosureProps) {
@@ -41,6 +46,8 @@ export function Disclosure({
   return (
     <Collapsible.Root
       defaultOpen={defaultOpen}
+      open={open}
+      onOpenChange={onOpenChange}
       className={cn("border-t border-border pt-3", className)}
     >
       <Collapsible.Trigger
