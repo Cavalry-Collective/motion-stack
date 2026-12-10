@@ -359,9 +359,9 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
     if (!failed) void continueNow.current();
   }, [waitingForUpload, uploading, error?.place, workflow]);
 
+  // A photo can come before the name; the LoRA is then created untitled, to rename.
   function createWithReferences(sendReferences: (workflowId: string) => Promise<Reference[]>) {
-    const trimmed = name.trim();
-    return trimmed && !creating ? create(trimmed, sendReferences) : Promise.resolve();
+    return creating ? Promise.resolve() : create(name.trim() || t("subject.untitled"), sendReferences);
   }
 
   const retryActions = {
@@ -571,7 +571,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
               setSaveState={setSaveState}
               setError={setError}
               setUploading={trackUpload}
-              canCreate={name.trim().length > 0}
               creating={creating}
               createWithReferences={createWithReferences}
             />
@@ -613,13 +612,10 @@ function ReferencePhotos({
   setSaveState,
   setError,
   setUploading,
-  canCreate,
   creating,
   createWithReferences,
 }: ImagesProps & {
   workflow: WorkflowDetail | null;
-  /** The new-LoRA screen has a name, so a photo can create the LoRA. */
-  canCreate: boolean;
   creating: boolean;
   createWithReferences: (sendReferences: (workflowId: string) => Promise<Reference[]>) => Promise<void>;
 }) {
@@ -646,7 +642,6 @@ function ReferencePhotos({
     ...landed.filter((reference) => !listedIds.has(reference.id) && (!workflow || reference.workflowId === workflow.id)),
   ].sort((a, b) => a.position - b.position);
   const slotsLeft = MAX_REFERENCES - references.length;
-  const nameFirst = !workflow && !canCreate;
 
   async function send(workflowId: string, files: File[]): Promise<Reference[]> {
     target.current = { workflowId, added: [] };
@@ -731,12 +726,11 @@ function ReferencePhotos({
       {slotsLeft > 0 && !locked ? (
         <Dropzone
           title={t("references.dropzone_title")}
-          hint={withNameFirst(nameFirst, tCount("references.slots_left", slotsLeft))}
+          hint={tCount("references.slots_left", slotsLeft)}
           browseLabel={uploads.uploading ? t("references.uploading") : t("references.browse")}
           inputLabel={t("references.add_alt")}
           accept={REFERENCE_TYPES}
           multiple
-          disabled={nameFirst}
           busy={uploads.uploading || creating}
           onFiles={(files) => void handleFiles(files)}
         />

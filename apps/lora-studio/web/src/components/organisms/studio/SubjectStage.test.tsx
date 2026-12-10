@@ -143,8 +143,22 @@ describe("SubjectStage on a new LoRA", () => {
     const missing = document.getElementById(primary().getAttribute("aria-describedby")!)!;
     expect(missing.textContent).toBe("Needs a name");
     expect(missing.className).toBe("sr-only");
-    // Browse is greyed out until the LoRA has a name, and the hint says so.
-    expect(screen.getByText("Name your LoRA first · PNG or JPEG · 4 slots left")).toBeTruthy();
+    // A photo can come before the name.
+    expect(screen.getByText("PNG or JPEG · 4 slots left")).toBeTruthy();
+    expect(screen.getByLabelText("Add a reference").matches(":disabled")).toBe(false);
+  });
+
+  it("takes a photo before the name, creating the LoRA as Untitled LoRA", async () => {
+    const user = userEvent.setup();
+    createMock.mockResolvedValue({ ...lora({ id: "wf-untitled", name: "Untitled LoRA" }) } as Workflow);
+    addReferenceMock.mockResolvedValue(reference(1));
+    renderStage(null);
+
+    await user.upload(screen.getByLabelText("Add a reference"), new File(["x"], "front.png", { type: "image/png" }));
+
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-untitled/subject"));
+    expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ name: "Untitled LoRA" }));
+    expect(addReferenceMock).toHaveBeenCalledWith("wf-untitled", expect.any(File));
   });
 
   it("takes a photo as soon as the name has text, and creates the LoRA before sending it", async () => {
@@ -153,15 +167,11 @@ describe("SubjectStage on a new LoRA", () => {
     addReferenceMock.mockResolvedValue(reference(1));
     renderStage(null);
     const browse = screen.getByLabelText("Add a reference");
-    expect(browse.matches(":disabled")).toBe(true);
 
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Mei");
     // Still in the name field: nothing is saved yet, but the screen has moved on.
     expect(createMock).not.toHaveBeenCalled();
     expect(screen.getByText("Needs at least one reference photo")).toBeTruthy();
-    expect(browse.matches(":disabled")).toBe(false);
-    expect(screen.getByText("PNG or JPEG · 4 slots left")).toBeTruthy();
-
     await user.upload(browse, new File(["x"], "front.png", { type: "image/png" }));
 
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-new/subject"));

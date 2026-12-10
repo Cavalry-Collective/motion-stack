@@ -610,6 +610,7 @@ export const cn: Record<keyof typeof en, string> = {
   "subject.locked_family": "已锁定：已按 {family} 写好标注。",
   "subject.locked_source": "已锁定：此 LoRA 已有图片。",
   "subject.name_first": "请先填写名称",
+  "subject.untitled": "未命名 LoRA",
   "subject.create_error": "无法创建此 LoRA。",
   "subject.continue_error": "无法进入数据集。",
   "studio.stages_label": "阶段",
