@@ -774,7 +774,7 @@ export const en = {
   "composition.step_instructions": "Instructions",
   "composition.step_images": "Images",
   "composition.images_count": "{count} images",
-  "composition.size_label": "Set size",
+  "composition.size_label": "Effort",
   "composition.size_standard": "Standard",
   "composition.size_max": "Max",
   "composition.focus_label": "Focus",

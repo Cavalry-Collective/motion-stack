@@ -7,6 +7,7 @@ import { Inset } from "@/components/atoms/Inset";
 import { useConfirm } from "@/components/molecules/ConfirmDialog";
 import { EmptyState } from "@/components/molecules/EmptyState";
 import { MenuItem } from "@/components/molecules/MenuPop";
+import { SegmentedControl } from "@/components/molecules/SegmentedControl";
 import { ActionError } from "@/components/molecules/ActionError";
 import { Banner } from "@/components/molecules/Banner";
 import { ErrorState } from "@/components/molecules/ErrorState";
@@ -31,6 +32,7 @@ import { terminateJob } from "@/services/jobs";
 import { getSettings } from "@/services/settings";
 import type { AxesCatalog } from "@/services/settings";
 import {
+  DATASET_SIZES,
   generatePlan,
   regeneratePlanSlot,
   removePlanSlot,
@@ -88,6 +90,11 @@ import { derivePhase } from "./stage-model";
 import type { DatasetPhase } from "./stage-model";
 import { useComposition } from "./use-composition";
 import { WriteGuidanceDialog } from "./WriteGuidanceDialog";
+
+const SIZE_LABEL_KEY: Record<DatasetSize, MessageKey> = {
+  standard: "composition.size_standard",
+  max: "composition.size_max",
+};
 
 /** Where a fresh character plan opens: equal thirds (composition.js DEFAULT_FOCUS). */
 const DEFAULT_FOCUS = 50;
@@ -757,8 +764,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         composed={composed}
         focus={focus}
         onFocus={handleFocus}
-        size={size}
-        onSize={handleSize}
         catalog={catalog}
         axes={axesDraft}
         onAxes={handleAxes}
@@ -967,6 +972,20 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
                   plannerPromptDefault={workflow.plan?.plannerPromptDefault ?? null}
                   typeLabel={workflowTypeLabel(workflow.type)}
                   disabled={busy !== null}
+                  effort={
+                    composed && phase === "compose" ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-200 font-medium">{t("composition.size_label")}</span>
+                        <SegmentedControl
+                          label={t("composition.size_label")}
+                          options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(SIZE_LABEL_KEY[candidate]) }))}
+                          value={size}
+                          disabled={hasItems || busy === "writing"}
+                          onValueChange={handleSize}
+                        />
+                      </div>
+                    ) : null
+                  }
                   onSave={(text) =>
                     void run(null, "dataset.save_error", async () => applyPlan(await updatePlannerPrompt(workflow.id, text)), {
                       place: "bar",

@@ -5,18 +5,10 @@ import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
 import { Chip } from "@/components/atoms/Chip";
 import { Slider } from "@/components/atoms/Slider";
-import { SegmentedControl } from "@/components/molecules/SegmentedControl";
 import { t, tCount } from "@/i18n";
-import type { MessageKey } from "@/i18n";
-import { DATASET_SIZES } from "@/services/workflows";
-import type { DatasetSize, PlanAxis } from "@/services/workflows";
+import type { PlanAxis } from "@/services/workflows";
 
 import type { CatalogAxis } from "../wizard/plan-model";
-
-const SIZE_LABEL_KEY: Record<DatasetSize, MessageKey> = {
-  standard: "composition.size_standard",
-  max: "composition.size_max",
-};
 
 /**
  * The Compose bar (design/studio-redesign.html `.compose`): what varies across the
@@ -28,8 +20,6 @@ export function CompositionPhase({
   composed,
   focus,
   onFocus,
-  size,
-  onSize,
   catalog,
   axes,
   onAxes,
@@ -42,8 +32,6 @@ export function CompositionPhase({
   composed: boolean;
   focus: number;
   onFocus: (focus: number) => void;
-  size: DatasetSize;
-  onSize: (size: DatasetSize) => void;
   catalog: CatalogAxis[];
   axes: PlanAxis[];
   onAxes: (axes: PlanAxis[]) => void;
@@ -67,15 +55,6 @@ export function CompositionPhase({
             </Badge>
           ) : null}
         </span>
-        {composed ? (
-          <SegmentedControl
-            label={t("composition.size_label")}
-            options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(SIZE_LABEL_KEY[candidate]) }))}
-            value={size}
-            disabled={locked}
-            onValueChange={onSize}
-          />
-        ) : null}
         {composed ? (
           <Slider
             min={0}

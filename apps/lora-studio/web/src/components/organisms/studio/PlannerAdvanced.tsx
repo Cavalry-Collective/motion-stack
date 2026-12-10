@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useState } from "react";
 
 import { Button } from "@/components/atoms/Button";
@@ -19,12 +20,15 @@ export function PlannerAdvanced({
   typeLabel,
   disabled,
   onSave,
+  effort,
 }: {
   plannerPrompt: string | null;
   plannerPromptDefault: string | null;
   typeLabel: string;
   disabled: boolean;
   onSave: (text: string | null) => void;
+  /** How large a set to plan, where the plan offers a choice. */
+  effort?: ReactNode;
 }) {
   const [draft, setDraft] = useState(plannerPrompt ?? plannerPromptDefault ?? "");
   const [savedFrom, setSavedFrom] = useState(plannerPrompt);
@@ -38,6 +42,7 @@ export function PlannerAdvanced({
 
   return (
     <Inset className="grid gap-2">
+      {effort}
       <Field
         label={t("dataset.planner_label")}
         help={custom ? t("dataset.planner_custom") : t("dataset.planner_default", { type: typeLabel })}

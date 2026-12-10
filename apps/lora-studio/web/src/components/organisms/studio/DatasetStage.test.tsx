@@ -211,7 +211,7 @@ beforeEach(() => {
 });
 
 describe("Compose", () => {
-  it("re-bands the planned images while the slider moves, and Max widens the set", async () => {
+  it("re-bands the planned images while the slider moves, and Max effort under Advanced widens the set", async () => {
     vi.mocked(updatePlanComposition).mockResolvedValue(
       plan([slot("S01", "close"), slot("S02", "body"), slot("S03", "body")]),
     );
@@ -224,8 +224,10 @@ describe("Compose", () => {
     await waitFor(() => expect(within(band("Full body")).getAllByRole("button")).toHaveLength(2));
     expect(within(band("Bust")).queryAllByRole("button")).toHaveLength(0);
 
-    // Standard is the default; Max keeps the Focus position.
-    expect(screen.getByRole("radio", { name: "Standard" }).getAttribute("aria-checked")).toBe("true");
+    // Effort sits under Advanced. Standard is the default; Max keeps the Focus position.
+    expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    expect(within(screen.getByRole("radiogroup", { name: "Effort" })).getByRole("radio", { name: "Standard" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Max" }));
     expect(updatePlanComposition).toHaveBeenLastCalledWith("wf-1", { focus: 60, size: "max" });
   });
