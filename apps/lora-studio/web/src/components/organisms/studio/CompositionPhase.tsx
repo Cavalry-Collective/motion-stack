@@ -5,7 +5,7 @@ import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
 import { Chip } from "@/components/atoms/Chip";
 import { Slider } from "@/components/atoms/Slider";
-import { t, tCount } from "@/i18n";
+import { t } from "@/i18n";
 import type { PlanAxis } from "@/services/workflows";
 
 import type { CatalogAxis } from "../wizard/plan-model";
@@ -23,7 +23,6 @@ export function CompositionPhase({
   catalog,
   axes,
   onAxes,
-  imageCount,
   locked,
   advancedOpen,
   onToggleAdvanced,
@@ -35,8 +34,6 @@ export function CompositionPhase({
   catalog: CatalogAxis[];
   axes: PlanAxis[];
   onAxes: (axes: PlanAxis[]) => void;
-  /** Null while the first plan is still being composed, so no count is claimed. */
-  imageCount: number | null;
   locked: boolean;
   advancedOpen: boolean;
   onToggleAdvanced: () => void;
@@ -68,8 +65,7 @@ export function CompositionPhase({
             className="w-(--drawer-width) max-w-full"
           />
         ) : null}
-        <span className="ml-auto flex items-center gap-3 text-200">
-          {imageCount === null ? null : <span className="tabular-nums">{tCount("dataset.image_count", imageCount)}</span>}
+        <span className="ml-auto flex items-center">
           <Button variant="ghost" size="sm" aria-expanded={advancedOpen} onClick={onToggleAdvanced}>
             {t("dataset.advanced")}
           </Button>

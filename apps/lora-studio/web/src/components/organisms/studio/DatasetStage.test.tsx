@@ -333,14 +333,11 @@ describe("Compose", () => {
     }
   });
 
-  it("plans another type from its coverage axes, the count following the chosen values", async () => {
+  it("plans another type from its coverage axes, the image count following the chosen values", async () => {
     vi.mocked(updatePlanSettings).mockImplementation(async (_id, patch) => plan([], { axes: patch.axes ?? [], recipe: null }));
     renderStage(lora({ type: "object", plan: plan([], { recipe: null, axes: [{ name: "viewpoint", values: ["front view", "front-right quarter view", "right side view"] }, { name: "setting", values: ["plain studio backdrop", "tabletop indoors", "on a shelf", "outdoors"] }, { name: "lighting", values: ["soft diffuse light", "daylight"] }] }) }));
-    expect(screen.getByText("24 images")).toBeTruthy();
-
     await userEvent.setup().click(within(screen.getByRole("group", { name: "lighting values" })).getByRole("button", { name: "daylight" }));
 
-    expect(screen.getByText("12 images")).toBeTruthy();
     expect(updatePlanSettings).toHaveBeenCalledWith("wf-1", expect.objectContaining({ image_count: 12 }));
   });
 
@@ -842,11 +839,9 @@ describe("Review", () => {
 
 describe("the four data states and the address", () => {
   it("draws placeholders while the images load, and a retry when they fail", async () => {
-    // Until the images arrive the bar would assert "0 images", so it is not drawn.
     datasetItems.state = { status: "loading", items: [], jobs: [], error: null, isStale: false };
     const { unmount } = renderStage(lora({ plan: WRITTEN, itemSummary: { total: 3, captioned: 0, byStatus: {} } }));
     expect(screen.queryByRole("button", { name: /^Open / })).toBe(null);
-    expect(screen.queryByText("0 images")).toBe(null);
     unmount();
 
     // Nothing is composed on a stored list from the last visit: a plan may exist by now.
@@ -861,13 +856,11 @@ describe("the four data states and the address", () => {
     expect(updatePlanComposition).toHaveBeenCalled();
     expect(primary().textContent).toBe("Write instructions");
     expect(primary().matches(":disabled")).toBe(true);
-    expect(screen.queryByText("0 images")).toBe(null);
     composing.unmount();
 
     datasetItems.state = { status: "error", items: [], jobs: [], error: new Error("boom"), isStale: false };
     renderStage(lora({ plan: WRITTEN, itemSummary: { total: 3, captioned: 0, byStatus: {} } }));
     expect(screen.getByText("Couldn't load the images.")).toBeTruthy();
-    expect(screen.queryByText("0 images")).toBe(null);
     expect(screen.queryByRole("button", { name: "Rewrite captions" })).toBe(null);
     expect(document.getElementById(primary().getAttribute("aria-describedby")!)!.textContent).toBe("Images didn't load");
     await userEvent.setup().click(screen.getByRole("button", { name: /try again/i }));

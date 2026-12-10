@@ -767,7 +767,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         catalog={catalog}
         axes={axesDraft}
         onAxes={handleAxes}
-        imageCount={planPending ? null : imageCount}
         locked={hasItems || busy === "writing"}
         advancedOpen={advancedOpen}
         onToggleAdvanced={() => setAdvancedParam(advancedOpen ? null : "1")}
