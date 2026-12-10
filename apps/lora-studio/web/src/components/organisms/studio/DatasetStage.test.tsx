@@ -519,7 +519,7 @@ describe("Generating", () => {
     datasetItems.state.jobs = [{ ...batch, status: "queued", progress: null, createdAt: new Date().toISOString() } as Job];
     renderStage(lora({ plan: WRITTEN, itemSummary: { total: 2, captioned: 0, byStatus: {} } }));
 
-    expect(screen.getByText(/^1 waiting for a GPU/)).toBeTruthy();
+    expect(screen.getByText(/^1 batch of images waiting for a GPU/)).toBeTruthy();
     expect(screen.queryByText(/min left/)).toBe(null);
   });
 });
@@ -534,7 +534,7 @@ describe("Generating, after a retry", () => {
 
     expect(screen.queryByRole("button", { name: "Stop generating" })).toBe(null);
     expect(screen.getByText("a portrait S02")).toBeTruthy();
-    expect(screen.getByText(/^1 waiting for a GPU/)).toBeTruthy();
+    expect(screen.getByText(/^1 batch of images waiting for a GPU/)).toBeTruthy();
   });
 
   it("does not offer Continue while the images are still loading and some are generating", () => {
