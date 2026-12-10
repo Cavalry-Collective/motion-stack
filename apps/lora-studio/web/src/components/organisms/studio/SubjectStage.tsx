@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
 
 import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
@@ -125,7 +124,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const pickingFile = useRef(false);
   const ids = useId();
   const blockerId = `${ids}-blocker`;
-  const typeLockId = `${ids}-type-lock`;
 
   const [name, setName] = useState(workflow?.name ?? "");
   const [nameFrom, setNameFrom] = useState(workflow?.name ?? "");
@@ -454,13 +452,12 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
         </div>
         {errorAt("name")}
 
-        <fieldset className="m-0 grid gap-2 border-0 p-0" aria-describedby={locks.type ? typeLockId : undefined}>
+        <fieldset className="m-0 grid gap-2 border-0 p-0">
           {/* asChild keeps the fieldset's real <legend>; Label supplies the shared label type.
               mb-2: a legend is not a grid item, so the fieldset's gap does not reach it. */}
           <Label asChild className="mb-2 p-0">
             <legend>{t("subject.type_label")}</legend>
           </Label>
-          {locks.type ? <LockReason id={typeLockId}>{t("subject.locked_type")}</LockReason> : null}
           <OptionGrid className="grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
             {WORKFLOW_TYPES.map((candidate) => (
               <OptionCard
@@ -575,15 +572,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
 /** Leads a greyed-out drop area's hint with what unlocks it. */
 function withNameFirst(nameFirst: boolean, hint: string): string {
   return nameFirst ? `${t("subject.name_first")} · ${hint}` : hint;
-}
-
-/** Why a control is greyed out, so a rule does not read as a fault. */
-function LockReason({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <p id={id} className="m-0 text-caption text-muted-foreground">
-      {children}
-    </p>
-  );
 }
 
 type ImagesProps = {

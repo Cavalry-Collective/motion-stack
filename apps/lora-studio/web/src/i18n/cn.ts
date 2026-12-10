@@ -606,7 +606,6 @@ export const cn: Record<keyof typeof en, string> = {
   "subject.blocker_images": "还需要 {count} 张图片",
   "subject.blocker_trigger": "触发词需为一个词",
   "subject.trigger_invalid": "只能用一个词：字母、数字和 _，不能有空格。",
-  "subject.locked_type": "已锁定：数据集计划已按此类型起草。",
   "subject.name_first": "请先填写名称",
   "subject.untitled": "未命名 LoRA",
   "subject.create_error": "无法创建此 LoRA。",

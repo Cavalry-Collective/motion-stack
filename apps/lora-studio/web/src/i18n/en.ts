@@ -610,7 +610,6 @@ export const en = {
   "subject.blocker_images": "Needs {count} more images",
   "subject.blocker_trigger": "Needs a one-word trigger word",
   "subject.trigger_invalid": "Use one word: letters, digits and _ only, no spaces.",
-  "subject.locked_type": "Locked: the dataset plan was drafted for this type.",
   "subject.name_first": "Name your LoRA first",
   "subject.untitled": "Untitled LoRA",
   "subject.create_error": "Couldn't create this LoRA.",

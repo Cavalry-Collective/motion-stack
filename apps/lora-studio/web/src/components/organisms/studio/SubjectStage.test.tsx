@@ -382,8 +382,6 @@ describe("SubjectStage on a saved LoRA", () => {
 
     renderStage(lora({ currentStep: "plan", plan: {} as WorkflowDetail["plan"] }));
     expect(screen.getByRole("radio", { name: /Location/ }).matches(":disabled")).toBe(true);
-    expect(screen.getByRole("group", { name: "Type" }).getAttribute("aria-describedby")).toBeTruthy();
-    expect(screen.getByText("Locked: the dataset plan was drafted for this type.")).toBeTruthy();
   });
 
   it("refuses a trigger word that is not one token, without saving it", async () => {
