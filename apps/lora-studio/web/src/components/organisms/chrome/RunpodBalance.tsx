@@ -40,9 +40,13 @@ export function RunpodBalance() {
       target="_blank"
       rel="noreferrer"
       title={balance.spendPerHour > 0 ? t("balance.spend", { amount: formatUsd(balance.spendPerHour) }) : undefined}
-      className={cn("whitespace-nowrap tabular-nums text-muted-foreground hover:text-link-hover", low && "text-destructive")}
+      // Hidden on phones, where the bar has room only for the jobs control and the cog.
+      className={cn(
+        "whitespace-nowrap tabular-nums text-muted-foreground hover:text-link-hover max-sm:hidden",
+        low && "text-destructive",
+      )}
     >
-      <span className="max-sm:sr-only">{t("balance.label")} </span>
+      <span>{t("balance.label")} </span>
       {formatUsd(balance.balance)}
       {low ? ` · ${t("balance.low")}` : null}
     </a>
