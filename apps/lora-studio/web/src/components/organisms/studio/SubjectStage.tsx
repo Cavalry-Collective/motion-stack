@@ -127,7 +127,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const blockerId = `${ids}-blocker`;
   const typeLockId = `${ids}-type-lock`;
   const familyLockId = `${ids}-family-lock`;
-  const sourceLockId = `${ids}-source-lock`;
 
   const [name, setName] = useState(workflow?.name ?? "");
   const [nameFrom, setNameFrom] = useState(workflow?.name ?? "");
@@ -527,7 +526,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
                 <SegmentedControl
                   size="sm"
                   label={t("subject.source_label")}
-                  aria-describedby={locks.source ? sourceLockId : undefined}
                   options={[
                     { value: "dataset_expand", label: t("subject.source_references") },
                     { value: "upload_dataset", label: t("subject.source_upload") },
@@ -540,7 +538,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
                 />
               }
             />
-            {locks.source ? <LockReason id={sourceLockId}>{t("subject.locked_source")}</LockReason> : null}
           </div>
           {sourceMode === "upload_dataset" ? (
             workflow ? (

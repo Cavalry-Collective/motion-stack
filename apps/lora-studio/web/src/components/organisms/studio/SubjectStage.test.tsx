@@ -485,8 +485,6 @@ describe("SubjectStage with the creator's own dataset", () => {
       name: "Generate from photos",
     });
     expect(references.matches(":disabled")).toBe(true);
-    const note = screen.getByText("Locked: this LoRA already has images.");
-    expect(note.compareDocumentPosition(screen.getByRole("radiogroup", { name: "Source" })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it("draws placeholders while the images load, and a retry when they fail", async () => {
