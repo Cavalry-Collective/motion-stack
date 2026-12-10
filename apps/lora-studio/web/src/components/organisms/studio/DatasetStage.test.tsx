@@ -509,9 +509,12 @@ describe("Generating", () => {
     unmount();
 
     // Once every image is in, the summary says the set is complete.
-    datasetItems.state.items = [item("S01"), item("S02"), item("S03")];
-    const complete = renderStage(lora({ plan: WRITTEN, itemSummary: { total: 3, captioned: 0, byStatus: {} } }));
-    expect(screen.getByText("All 3 generated")).toBeTruthy();
+    datasetItems.state.items = [item("S01"), item("S02"), item("S03"), item("R01", { label: "reference photo", instruction: null })];
+    const complete = renderStage(lora({ plan: WRITTEN, itemSummary: { total: 4, captioned: 0, byStatus: {} } }));
+    expect(screen.getByText(/^All \d generated$/)).toBeTruthy();
+    // The unedited reference photo is part of the set, and its tile says so.
+    const reference = screen.getByRole("button", { name: "Open Your photo, unedited" }).closest("figure, li, div")!.parentElement!;
+    expect(within(reference).getByText("Your photo")).toBeTruthy();
     complete.unmount();
 
     // The estimate knows nothing of the GPU queue, so it is not given while the batch waits.

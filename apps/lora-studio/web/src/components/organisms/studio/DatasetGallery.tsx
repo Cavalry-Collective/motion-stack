@@ -9,6 +9,8 @@ import type { GalleryEntry } from "./dataset-stage-model";
 import { captionParts, displayLabel, isWaiting } from "./dataset-stage-model";
 import type { DatasetPhase } from "./stage-model";
 
+const REFERENCE_SLOT_ID = "R01";
+
 /**
  * The Dataset stage's one gallery (design/studio-redesign.html `.bands`). Every phase
  * draws the same tiles in the same places, so the creator never reorients: a planned
@@ -117,7 +119,15 @@ function GalleryTile({
   transitionName?: string;
 }) {
   const { slot, item } = entry;
-  const label = slot ? (slot.band ? captionFor(slot) : slot.label) : (item?.label ?? String(index + 1).padStart(2, "0"));
+  // Generating adds the reference photo to the set unedited, under its own id and no plan slot.
+  const reference = !slot && item?.slotId === REFERENCE_SLOT_ID;
+  const label = reference
+    ? t("dataset.reference_name")
+    : slot
+      ? slot.band
+        ? captionFor(slot)
+        : slot.label
+      : (item?.label ?? String(index + 1).padStart(2, "0"));
   const rendered = phase === "generating" || phase === "review";
   const imageUrl = rendered ? (item?.thumbnailUrl ?? item?.url ?? null) : null;
   const waiting = rendered && (!item || isWaiting(item));
@@ -166,9 +176,17 @@ function GalleryTile({
               <span className="font-mono">{slot.slotId}</span>
               {edited ? <Badge intent="info">{t("dataset.edited")}</Badge> : null}
             </span>
+          ) : reference ? (
+            <span className="flex min-h-4 basis-full items-center gap-1">
+              <span className="font-mono">{REFERENCE_SLOT_ID}</span>
+              <Badge intent="info">{t("dataset.reference_badge")}</Badge>
+            </span>
           ) : null}
-          <span title={label} className={cn("line-clamp-2 min-h-[2lh] min-w-0 basis-full", slot && "text-muted-foreground")}>
-            {displayLabel(label)}
+          <span
+            title={reference ? undefined : label}
+            className={cn("line-clamp-2 min-h-[2lh] min-w-0 basis-full", (slot || reference) && "text-muted-foreground")}
+          >
+            {reference ? t("dataset.reference_note") : displayLabel(label)}
           </span>
         </>
       }
