@@ -3,7 +3,6 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { isTestMode } from "../utils/runtime-mode.js";
 
 // One Zod schema, parsed once at boot — fail fast on missing/invalid config
 // (apps/lora-studio/api/CLAUDE.md "Configuration"; stacks/vercel-csr/backend.md "Bindings").
@@ -73,8 +72,8 @@ const envSchema = z.object({
   // Unset means every request is production (fail closed).
   TEST_MODE_SIGNAL: optionalText,
 
-  // Local development only: every visit is signed in. Refused at boot outside test mode
-  // and on Vercel (loadEnv), so it can never reach a deployment.
+  // Local development only: every visit to localhost is signed in. Refused at boot on
+  // Vercel or with NODE_ENV=production (loadEnv), so it can never reach a deployment.
   DEV_AUTO_SIGN_IN: optionalText,
 
   // Error monitoring (shared/aspects/error-monitoring.js). Unset turns it off. The
@@ -107,9 +106,9 @@ export function loadEnv(source = process.env) {
       .join("\n");
     throw new Error(`Invalid environment configuration:\n${issues}`);
   }
-  if (result.data.DEV_AUTO_SIGN_IN && (!isTestMode(result.data) || source.VERCEL)) {
+  if (result.data.DEV_AUTO_SIGN_IN && (source.VERCEL || result.data.NODE_ENV === "production")) {
     throw new Error(
-      "Invalid environment configuration:\n  - DEV_AUTO_SIGN_IN: allowed only in test mode, and never on Vercel",
+      "Invalid environment configuration:\n  - DEV_AUTO_SIGN_IN: allowed only on a local machine, never on Vercel or in production",
     );
   }
   return result.data;

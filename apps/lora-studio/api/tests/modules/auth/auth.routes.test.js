@@ -123,3 +123,24 @@ test("logging out revokes the session cookie", async () => {
   const cleared = loggedOut.cookies.find((entry) => entry.name === "lora_studio_session");
   assert.equal(cleared.value, "");
 });
+
+test("auto sign-in signs in a visit to localhost only, never one arriving through a public tunnel", async () => {
+  const local = await buildTestApp({ envOverrides: { DEV_AUTO_SIGN_IN: "1" } });
+  try {
+    const status = (host) => local.inject({ method: "GET", url: "/internal/v1/auth/status", headers: { host } });
+
+    const atLocalhost = await status("localhost:3100");
+    assert.equal(atLocalhost.json().status, "signed-in");
+    assert.ok(atLocalhost.cookies.find((entry) => entry.name === "lora_studio_session"));
+
+    const throughTunnel = await local.inject({
+      method: "GET",
+      url: "/internal/v1/auth/status",
+      headers: { host: "annotated-platforms-glass-crawford.trycloudflare.com", "x-forwarded-host": "localhost" },
+    });
+    assert.notEqual(throughTunnel.json().status, "signed-in");
+    assert.equal(throughTunnel.cookies.find((entry) => entry.name === "lora_studio_session"), undefined);
+  } finally {
+    await local.close();
+  }
+});

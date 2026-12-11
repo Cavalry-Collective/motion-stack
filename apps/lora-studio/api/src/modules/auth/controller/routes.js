@@ -18,6 +18,17 @@ import {
   signInCodeSchema,
 } from "../dtos/auth.dtos.js";
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Read from the Host header itself, not `request.hostname`: with TRUST_PROXY on, that
+ * follows X-Forwarded-Host, which a visitor through a tunnel can set to "localhost".
+ */
+function isLocalVisit(request) {
+  const host = String(request.headers.host ?? "").toLowerCase();
+  return LOCAL_HOSTS.has(host.replace(/:\d+$/, ""));
+}
+
 /**
  * Sign-in is two steps. The password step sets a
  * short-lived sign-in cookie; the code or enrolment step trades it for the session.
@@ -55,9 +66,15 @@ export function authRoutes({
         session: readSignedCookie(request, SESSION_COOKIE),
         signIn: readSignedCookie(request, SIGN_IN_COOKIE),
       });
-      // DEV_AUTO_SIGN_IN (local test mode only, enforced in loadEnv): a studio that has a
-      // password signs every visit straight in.
-      if (env.DEV_AUTO_SIGN_IN && status !== "signed-in" && status !== "setup-required") {
+      // DEV_AUTO_SIGN_IN (local machines only, enforced in loadEnv): a studio that has a
+      // password signs a visit to localhost straight in. A local backend may sit behind a
+      // public tunnel so RunPod can call it back, and a visit through that must still sign in.
+      if (
+        env.DEV_AUTO_SIGN_IN &&
+        isLocalVisit(request) &&
+        status !== "signed-in" &&
+        status !== "setup-required"
+      ) {
         issueSession(reply, { env, epoch: await readSessionEpoch() });
         return { status: "signed-in" };
       }
