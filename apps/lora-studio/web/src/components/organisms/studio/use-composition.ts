@@ -5,7 +5,7 @@ import type { DatasetSize, Plan, PlanAxis } from "@/services/workflows";
 
 import { productImageCount } from "../wizard/plan-model";
 
-type Composition = { kind: "recipe"; focus: number; size: DatasetSize } | { kind: "axes"; axes: PlanAxis[] };
+type Composition = { kind: "recipe"; focus: number; size?: DatasetSize } | { kind: "axes"; axes: PlanAxis[] };
 
 /**
  * Saves the composition while it is being moved: the
@@ -55,7 +55,7 @@ export function useComposition({
 
   return {
     saving,
-    compose: useCallback((focus: number, size: DatasetSize) => save({ kind: "recipe", focus, size }), [save]),
+    compose: useCallback((focus: number, size?: DatasetSize) => save({ kind: "recipe", focus, size }), [save]),
     saveAxes: useCallback((axes: PlanAxis[]) => save({ kind: "axes", axes }), [save]),
   };
 }

@@ -104,6 +104,7 @@ const SIZE_LABEL_KEY: Record<DatasetSize, MessageKey> = {
 const DEFAULT_FOCUS = 50;
 /** How often the "waiting for a GPU" time ticks between polls. */
 const RAMP_UP_CLOCK_MS = 1000;
+/** What the screen shows before a plan exists. The backend picks the size a new plan starts at. */
 const DEFAULT_SIZE: DatasetSize = "standard";
 
 /** A plan composed before the size choice carries none; its slot count says which it was. */
@@ -352,7 +353,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     if (storedOnScreen || plan || hasItems || noReferences || uploaded || firstPlanStarted.current) return;
     firstPlanStarted.current = true;
     setSaveState("saving");
-    void (composed ? composition.compose(DEFAULT_FOCUS, DEFAULT_SIZE) : composition.saveAxes(axesDraft)).then(refresh);
+    void (composed ? composition.compose(DEFAULT_FOCUS) : composition.saveAxes(axesDraft)).then(refresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- first-visit side effect
   }, [storedOnScreen, plan, hasItems, noReferences, uploaded]);
 

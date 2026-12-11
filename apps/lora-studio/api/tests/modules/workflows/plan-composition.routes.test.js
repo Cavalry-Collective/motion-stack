@@ -78,6 +78,30 @@ test("PATCH plan {recipe} composes a Standard or Max set across three bands", as
   assert.equal(missing.statusCode, 404);
 });
 
+test("a deployment can start every new plan at another size, and a creator's choice still wins", async () => {
+  const local = await buildTestApp({ envOverrides: { DEFAULT_DATASET_SIZE: "low" } });
+  try {
+    const localCookie = await signIn(local);
+    const call = (options) => local.inject({ ...options, headers: { cookie: localCookie } });
+    const created = (
+      await call({
+        method: "POST",
+        url: "/internal/v1/workflows",
+        payload: { name: "Juno — low", trigger_word: "jun0", type: "character", family: "flux" },
+      })
+    ).json();
+    const plan = (await call({ method: "PATCH", url: `/internal/v1/workflows/${created.id}/plan`, payload: { recipe: { focus: 50 } } })).json();
+    assert.deepEqual(plan.recipe, { focus: 50, size: "low" });
+    assert.equal(plan.slots.length, 12);
+    const chosen = (
+      await call({ method: "PATCH", url: `/internal/v1/workflows/${created.id}/plan`, payload: { recipe: { size: "standard" } } })
+    ).json();
+    assert.equal(chosen.slots.length, 16);
+  } finally {
+    await local.close();
+  }
+});
+
 test("Focus moves images between faces and bodies, and a tuned slot survives the move", async () => {
   const workflow = await createWorkflow();
   await patchPlan(workflow.id, { recipe: { focus: 50 } });

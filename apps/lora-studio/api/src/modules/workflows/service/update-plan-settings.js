@@ -1,7 +1,6 @@
 import { badRequest, conflict, notFound } from "../../../shared/utils/errors.js";
 import {
   DEFAULT_FOCUS,
-  DEFAULT_SIZE,
   composeSlots,
   derivedAxes,
   plannedCount,
@@ -23,7 +22,7 @@ const COMPOSED_TYPE = "character";
  * instruction exists. `planner_prompt` is the LoRA's own planner instructions, used by
  * every later planner call until it is reset with null.
  */
-export function makeUpdatePlanSettings({ workflowsRepo, plansRepo, datasetItemsRepo }) {
+export function makeUpdatePlanSettings({ workflowsRepo, plansRepo, datasetItemsRepo, env }) {
   return async function updatePlanSettings(
     workflowId,
     { image_count: imageCount, axes, recipe, reset_tuned: resetTunedSlots, planner_prompt: plannerPrompt },
@@ -62,7 +61,7 @@ export function makeUpdatePlanSettings({ workflowsRepo, plansRepo, datasetItemsR
 
     const existing = await plansRepo.findByWorkflow(workflow.id);
     const focus = recipe?.focus ?? existing?.recipe?.focus ?? DEFAULT_FOCUS;
-    const size = recipe?.size ?? (existing?.recipe ? sizeOfRecipe(existing.recipe, workflow.family) : DEFAULT_SIZE);
+    const size = recipe?.size ?? (existing?.recipe ? sizeOfRecipe(existing.recipe, workflow.family) : env.DEFAULT_DATASET_SIZE);
     const held = existing?.recipe ? existing.slots : [];
     const slots = composeSlots({
       family: workflow.family,

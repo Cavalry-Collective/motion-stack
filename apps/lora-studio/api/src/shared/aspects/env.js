@@ -72,6 +72,13 @@ const envSchema = z.object({
   // Unset means every request is production (fail closed).
   TEST_MODE_SIGNAL: optionalText,
 
+  // The effort a new character plan starts at (composition.js DATASET_SIZES). Local
+  // development sets it to "low" so trying the app on real GPUs spends less.
+  DEFAULT_DATASET_SIZE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["low", "standard", "max"]).default("standard"),
+  ),
+
   // Local development only: every visit to localhost is signed in. Refused at boot on
   // Vercel or with NODE_ENV=production (loadEnv), so it can never reach a deployment.
   DEV_AUTO_SIGN_IN: optionalText,

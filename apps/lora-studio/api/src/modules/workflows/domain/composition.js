@@ -16,7 +16,6 @@ import { badRequest } from "../../../shared/utils/errors.js";
  * Flux and Krea already learned a character from 16 (research run, 2026-10-11).
  */
 export const DATASET_SIZES = { low: 12, standard: 16, max: 24 };
-export const DEFAULT_SIZE = "standard";
 
 /**
  * A plan composed before the choice existed carries no size, and keeps the count its
