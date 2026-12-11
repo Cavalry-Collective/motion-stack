@@ -26,8 +26,8 @@ export const SOURCE_MODES = ["dataset_expand", "upload_dataset"] as const;
 /** What a character LoRA's images wear (workflow.js `CLOTHING_MODES`). */
 export const CLOTHING_MODES = ["plain_fitted", "keep", "custom"] as const;
 
-/** Mirrors composition.js DATASET_SIZES: Standard plans 16 images, Max 24. */
-export const DATASET_SIZES = ["standard", "max"] as const;
+/** Mirrors composition.js DATASET_SIZES: Low plans 12 images, Standard 16, Max 24. */
+export const DATASET_SIZES = ["low", "standard", "max"] as const;
 export type DatasetSize = (typeof DATASET_SIZES)[number];
 export type ClothingMode = (typeof CLOTHING_MODES)[number];
 

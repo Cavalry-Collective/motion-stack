@@ -23,7 +23,9 @@ import { AppError } from "../../../src/shared/utils/errors.js";
 
 const countsOf = (slots) => ["close", "bust", "body"].map((band) => slots.filter((slot) => slot.band === band).length);
 
-test("Standard plans 16 images and Max 24; a plan from before the choice keeps its family's count", () => {
+test("Low plans 12 images, Standard 16 and Max 24; a plan from before the choice keeps its family's count", () => {
+  assert.equal(composeSlots({ family: "sdxl", size: "low", focus: 50 }).length, DATASET_SIZES.low);
+  assert.equal(DATASET_SIZES.low, 12);
   assert.equal(composeSlots({ family: "sdxl", size: "standard", focus: 50 }).length, DATASET_SIZES.standard);
   assert.equal(composeSlots({ family: "flux", size: "max", focus: 50 }).length, DATASET_SIZES.max);
   assert.deepEqual([DATASET_SIZES.standard, DATASET_SIZES.max], [16, 24]);

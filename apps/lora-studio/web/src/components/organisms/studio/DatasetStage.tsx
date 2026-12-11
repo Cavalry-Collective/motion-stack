@@ -95,6 +95,7 @@ import { useComposition } from "./use-composition";
 import { WriteGuidanceDialog } from "./WriteGuidanceDialog";
 
 const SIZE_LABEL_KEY: Record<DatasetSize, MessageKey> = {
+  low: "composition.size_low",
   standard: "composition.size_standard",
   max: "composition.size_max",
 };

@@ -763,6 +763,7 @@ export const cn: Record<keyof typeof en, string> = {
   "composition.step_images": "图片",
   "composition.images_count": "{count} 张图片",
   "composition.size_label": "工作量",
+  "composition.size_low": "低",
   "composition.size_standard": "标准",
   "composition.size_max": "最大",
   "composition.focus_label": "侧重",

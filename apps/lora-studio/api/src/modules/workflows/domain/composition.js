@@ -9,12 +9,13 @@
 import { badRequest } from "../../../shared/utils/errors.js";
 
 /**
- * Images a character LoRA is trained from: Standard by default, Max for extra coverage.
+ * Images a character LoRA is trained from: Standard by default, Low for a quicker, cheaper
+ * set, Max for extra coverage.
  * A blind test on 2026-12-05 trained one SDXL character on 8, 12, 16 and 25 images: 16
  * scored as well as 25 and trained in two thirds of the time, while 8 missed most often.
  * Flux and Krea already learned a character from 16 (research run, 2026-10-11).
  */
-export const DATASET_SIZES = { standard: 16, max: 24 };
+export const DATASET_SIZES = { low: 12, standard: 16, max: 24 };
 export const DEFAULT_SIZE = "standard";
 
 /**
@@ -193,7 +194,7 @@ export function renumber(slots) {
  * end, never a tuned one — the operator's edits outrank the slider, so a band can hold
  * more than its share. A band under its count gains fresh default slots.
  *
- * @param {{ family: string | null, size?: "standard" | "max", focus: number, slots?: object[] }} input
+ * @param {{ family: string | null, size?: "low" | "standard" | "max", focus: number, slots?: object[] }} input
  */
 export function composeSlots({ family, size, focus, slots = [] }) {
   const counts = allocate(DATASET_SIZES[size ?? sizeOfRecipe(null, family)], sharesAt(focus));

@@ -211,7 +211,7 @@ beforeEach(() => {
 });
 
 describe("Compose", () => {
-  it("re-bands the planned images while the slider moves, and Max effort under Advanced widens the set", async () => {
+  it("re-bands the planned images while the slider moves, and Effort under Advanced narrows or widens the set", async () => {
     vi.mocked(updatePlanComposition).mockResolvedValue(
       plan([slot("S01", "close"), slot("S02", "body"), slot("S03", "body")]),
     );
@@ -228,8 +228,10 @@ describe("Compose", () => {
     expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
     expect(within(screen.getByRole("radiogroup", { name: "Effort" })).getByRole("radio", { name: "Standard" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Low" }));
+    expect(updatePlanComposition).toHaveBeenLastCalledWith("wf-1", { focus: 60, size: "low" });
     fireEvent.click(screen.getByRole("radio", { name: "Max" }));
-    expect(updatePlanComposition).toHaveBeenLastCalledWith("wf-1", { focus: 60, size: "max" });
+    await waitFor(() => expect(updatePlanComposition).toHaveBeenLastCalledWith("wf-1", { focus: 60, size: "max" }));
     // The same Advanced row closes it again.
     fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
     expect(screen.getByRole("button", { name: "Advanced" }).getAttribute("aria-expanded")).toBe("false");
