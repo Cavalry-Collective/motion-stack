@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 
 import { Button } from "@/components/atoms/Button";
-import { Inset } from "@/components/atoms/Inset";
 import { Textarea } from "@/components/atoms/Textarea";
 import { Field } from "@/components/molecules/Field";
 import { t } from "@/i18n";
@@ -41,7 +40,7 @@ export function PlannerAdvanced({
   const unchanged = draft.trim() === (plannerPrompt ?? plannerPromptDefault ?? "").trim();
 
   return (
-    <Inset className="grid gap-2">
+    <div className="grid gap-2">
       {effort}
       <Field
         label={t("dataset.planner_label")}
@@ -62,6 +61,6 @@ export function PlannerAdvanced({
           {t("dataset.planner_edit_default", { type: typeLabel })}
         </Link>
       </div>
-    </Inset>
+    </div>
   );
 }

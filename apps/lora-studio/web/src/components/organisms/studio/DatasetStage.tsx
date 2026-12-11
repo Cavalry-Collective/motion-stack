@@ -970,43 +970,42 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
                 // controls clear of it.
                 <Inset className={cn("grid gap-2", drawer && "lg:pr-[calc(var(--drawer-width)+var(--spacing-3))]")}>
                   {bar}
+                  {phase === "compose" || phase === "instructions" ? (
+                    <Disclosure
+                      summary={t("dataset.advanced")}
+                      open={advancedOpen}
+                      onOpenChange={(open) => setAdvancedParam(open ? "1" : null)}
+                    >
+                      <PlannerAdvanced
+                        plannerPrompt={plan?.plannerPrompt ?? null}
+                        plannerPromptDefault={workflow.plan?.plannerPromptDefault ?? null}
+                        typeLabel={workflowTypeLabel(workflow.type)}
+                        disabled={busy !== null}
+                        effort={
+                          composed && phase === "compose" ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-200 font-medium">{t("composition.size_label")}</span>
+                              <SegmentedControl
+                                label={t("composition.size_label")}
+                                options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(SIZE_LABEL_KEY[candidate]) }))}
+                                value={size}
+                                disabled={hasItems || busy === "writing"}
+                                onValueChange={handleSize}
+                              />
+                            </div>
+                          ) : null
+                        }
+                        onSave={(text) =>
+                          void run(null, "dataset.save_error", async () => applyPlan(await updatePlannerPrompt(workflow.id, text)), {
+                            place: "bar",
+                            saves: true,
+                          })
+                        }
+                      />
+                    </Disclosure>
+                  ) : null}
                   {errorAt("bar")}
                 </Inset>
-              ) : null}
-              {phase === "compose" || phase === "instructions" ? (
-                <Disclosure
-                  summary={t("dataset.advanced")}
-                  open={advancedOpen}
-                  onOpenChange={(open) => setAdvancedParam(open ? "1" : null)}
-                  className={cn(drawer && "lg:pr-[calc(var(--drawer-width)+var(--spacing-3))]")}
-                >
-                  <PlannerAdvanced
-                    plannerPrompt={plan?.plannerPrompt ?? null}
-                    plannerPromptDefault={workflow.plan?.plannerPromptDefault ?? null}
-                    typeLabel={workflowTypeLabel(workflow.type)}
-                    disabled={busy !== null}
-                    effort={
-                      composed && phase === "compose" ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-200 font-medium">{t("composition.size_label")}</span>
-                          <SegmentedControl
-                            label={t("composition.size_label")}
-                            options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(SIZE_LABEL_KEY[candidate]) }))}
-                            value={size}
-                            disabled={hasItems || busy === "writing"}
-                            onValueChange={handleSize}
-                          />
-                        </div>
-                      ) : null
-                    }
-                    onSave={(text) =>
-                      void run(null, "dataset.save_error", async () => applyPlan(await updatePlannerPrompt(workflow.id, text)), {
-                        place: "bar",
-                        saves: true,
-                      })
-                    }
-                  />
-                </Disclosure>
               ) : null}
               {body}
             </section>
