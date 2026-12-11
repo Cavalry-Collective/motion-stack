@@ -975,6 +975,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
                       summary={t("dataset.advanced")}
                       open={advancedOpen}
                       onOpenChange={(open) => setAdvancedParam(open ? "1" : null)}
+                      className="border-t-[0px] pt-[0px]"
                     >
                       <PlannerAdvanced
                         plannerPrompt={plan?.plannerPrompt ?? null}
