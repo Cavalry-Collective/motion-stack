@@ -968,7 +968,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
               {showBar ? (
                 // While the drawer floats over the card's right side, the bar keeps its
                 // controls clear of it.
-                <Inset className={cn("grid gap-2", drawer && "lg:pr-[calc(var(--drawer-width)+var(--spacing-3))]")}>
+                <Inset className={cn("grid gap-2 py-(--box-padding)", drawer && "lg:pr-[calc(var(--drawer-width)+var(--spacing-3))]")}>
                   {bar}
                   {phase === "compose" || phase === "instructions" ? (
                     <Disclosure
