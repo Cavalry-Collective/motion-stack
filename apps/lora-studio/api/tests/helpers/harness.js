@@ -73,6 +73,8 @@ export function testEnv(overrides = {}) {
     ...process.env,
     NODE_ENV: "test",
     APP_PASSWORD: TEST_PASSWORD,
+    // A developer's .env sets this to save GPU spend locally; the suite asserts the default.
+    DEFAULT_DATASET_SIZE: "",
     ...overrides,
   };
 
