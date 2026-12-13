@@ -29,6 +29,7 @@ export function registerErrorHandler(app) {
 
     if (error instanceof AppError) {
       request.log.warn({ code: error.code }, error.message);
+      if (error.details?.retryAfterSeconds) reply.header("Retry-After", String(error.details.retryAfterSeconds));
       return reply
         .code(error.statusCode)
         .send(envelope(error.code, error.message, request.correlationId, error.details));

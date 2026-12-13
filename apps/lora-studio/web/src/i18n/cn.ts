@@ -88,6 +88,7 @@ export const cn: Record<keyof typeof en, string> = {
   "two_factor.trust_device": "30 天内信任此设备",
   "two_factor.verify": "验证",
   "two_factor.sign_in_expired": "登录已超时。请重新输入密码。",
+  "login.locked": "错误尝试次数过多，登录已暂停几分钟。请稍后再试。",
   "two_factor.password_accepted": "密码正确",
   "two_factor.change_password": "更改",
   "two_factor.enrol_title": "设置身份验证器",

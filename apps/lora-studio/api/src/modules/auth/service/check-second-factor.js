@@ -1,6 +1,7 @@
 import { unauthorized } from "../../../shared/utils/errors.js";
 import { findRecoveryCode } from "../../../shared/utils/recovery-codes.js";
 import { matchAuthenticatorCode, readSecondFactorCode } from "../domain/two-factor.js";
+import { recordFailedSignIn, requireSignInOpen } from "./credentials.js";
 
 export const invalidCode = () => unauthorized("INVALID_CODE", "That code didn't work. Check your authenticator app and try again.");
 
@@ -22,6 +23,19 @@ const invalidRecoveryCode = () =>
  */
 export function makeCheckSecondFactor({ credentialsRepo, tokenCipher }) {
   return async function checkSecondFactor(credentials, input) {
+    requireSignInOpen(credentials);
+    try {
+      const outcome = await check(credentials, input);
+      await credentialsRepo.clearFailedSignIns();
+      return outcome;
+    } catch (error) {
+      // Only a wrong or spent code counts, not a database fault.
+      if (error.statusCode === 401) await recordFailedSignIn(credentialsRepo);
+      throw error;
+    }
+  };
+
+  async function check(credentials, input) {
     const code = readSecondFactorCode(input);
     if (!code || !credentials.secretEncrypted) throw invalidCode();
 
@@ -43,5 +57,5 @@ export function makeCheckSecondFactor({ credentialsRepo, tokenCipher }) {
       throw unauthorized("CODE_ALREADY_USED", "That code was already used. Wait for the next one.");
     }
     return { usedRecoveryCode: false };
-  };
+  }
 }

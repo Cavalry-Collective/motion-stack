@@ -10,6 +10,7 @@ import {
   readSecondFactorCode,
   signInStatus,
 } from "../../../src/modules/auth/domain/two-factor.js";
+import { signInLockoutMs } from "../../../src/modules/auth/domain/lockout.js";
 import { findRecoveryCode, hashRecoveryCode } from "../../../src/shared/utils/recovery-codes.js";
 
 const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
@@ -91,5 +92,17 @@ describe("cookie currency and sign-in status", () => {
     assert.equal(status({ hasPassword: true, enrolled: false }, { signIn: valid }), "enrolment-required");
     assert.equal(status({ hasPassword: true, enrolled: false }, { session: valid }), "signed-out");
     assert.equal(status({ hasPassword: true, enrolled: true }, {}), "signed-out");
+  });
+});
+
+describe("sign-in lockout", () => {
+  test("four failures in a row cost nothing; the fifth locks for a minute, doubling to an hour", () => {
+    assert.equal(signInLockoutMs(0), 0);
+    assert.equal(signInLockoutMs(4), 0);
+    assert.equal(signInLockoutMs(5), 60_000);
+    assert.equal(signInLockoutMs(6), 120_000);
+    assert.equal(signInLockoutMs(10), 1_920_000);
+    assert.equal(signInLockoutMs(11), 3_600_000);
+    assert.equal(signInLockoutMs(500), 3_600_000);
   });
 });

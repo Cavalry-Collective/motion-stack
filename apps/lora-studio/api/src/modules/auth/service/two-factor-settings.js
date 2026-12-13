@@ -1,4 +1,4 @@
-import { loadCredentials, newRecoveryCodes, requirePassword } from "./credentials.js";
+import { loadCredentials, newRecoveryCodes, requirePassword, requireSignInOpen } from "./credentials.js";
 
 /** What Settings → Access shows. Never the key or the codes themselves. */
 export function makeGetTwoFactorStatus({ credentialsRepo }) {
@@ -19,7 +19,8 @@ export function makeGetTwoFactorStatus({ credentialsRepo }) {
 export function makeRegenerateRecoveryCodes({ credentialsRepo, verifyPassword, checkSecondFactor }) {
   return async function regenerateRecoveryCodes({ password, code }) {
     const credentials = await loadCredentials(credentialsRepo);
-    await requirePassword(credentials, password, verifyPassword);
+    requireSignInOpen(credentials);
+    await requirePassword(credentials, password, { verifyPassword, credentialsRepo });
     await checkSecondFactor(credentials, code);
 
     const { recoveryCodes, hashes } = await newRecoveryCodes();

@@ -26,6 +26,9 @@ export const badRequest = (code, message, details) =>
 
 export const conflict = (code, message) => new AppError(code, message, { statusCode: 409 });
 
+export const tooManyRequests = (code, message, details) =>
+  new AppError(code, message, { statusCode: 429, details });
+
 // Reserved for a failure that originates from an upstream integration (Gemini, Blob,
 // RunPod) responding badly rather than the caller's request being wrong
 // (apps/lora-studio/api/CLAUDE.md "Integrations" — an unclear or malformed upstream result is

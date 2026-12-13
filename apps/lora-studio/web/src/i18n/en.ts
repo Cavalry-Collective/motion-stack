@@ -91,6 +91,7 @@ export const en = {
   "two_factor.trust_device": "Trust this device for 30 days",
   "two_factor.verify": "Verify",
   "two_factor.sign_in_expired": "Your sign-in timed out. Enter your password again.",
+  "login.locked": "Too many wrong attempts. Sign-in is paused for a few minutes. Try again later.",
   "two_factor.password_accepted": "Password accepted",
   "two_factor.change_password": "Change",
   "two_factor.enrol_title": "Set up your authenticator",

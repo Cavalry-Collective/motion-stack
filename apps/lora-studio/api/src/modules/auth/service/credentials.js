@@ -1,4 +1,4 @@
-import { conflict, notFound, unauthorized } from "../../../shared/utils/errors.js";
+import { conflict, notFound, tooManyRequests, unauthorized } from "../../../shared/utils/errors.js";
 import { generateRecoveryCodes, hashRecoveryCode } from "../../../shared/utils/recovery-codes.js";
 import {
   RECOVERY_CODE_ALPHABET,
@@ -6,6 +6,7 @@ import {
   formatRecoveryCode,
   isCurrent,
 } from "../domain/two-factor.js";
+import { signInLockoutMs } from "../domain/lockout.js";
 
 // Steps the sign-in use cases share. Each use case still owns its own orchestration.
 
@@ -25,9 +26,29 @@ export function requireCurrentSignIn(credentials, signIn) {
   }
 }
 
-export async function requirePassword(credentials, password, verifyPassword) {
+/** Refuses every attempt while a run of failures has sign-in shut. */
+export function requireSignInOpen(credentials, now = Date.now()) {
+  const lockedUntil = credentials.signInLockedUntil ? new Date(credentials.signInLockedUntil).getTime() : 0;
+  if (lockedUntil <= now) return;
+  const retryAfterSeconds = Math.ceil((lockedUntil - now) / 1000);
+  const minutes = Math.ceil(retryAfterSeconds / 60);
+  throw tooManyRequests(
+    "SIGN_IN_LOCKED",
+    `Too many attempts. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+    { retryAfterSeconds },
+  );
+}
+
+/** Counts a wrong password or code, and shuts sign-in once the run is long enough. */
+export async function recordFailedSignIn(credentialsRepo, now = Date.now()) {
+  const lockMs = signInLockoutMs(await credentialsRepo.recordFailedSignIn());
+  if (lockMs > 0) await credentialsRepo.lockSignInUntil(new Date(now + lockMs));
+}
+
+export async function requirePassword(credentials, password, { verifyPassword, credentialsRepo }) {
   if (!credentials.passwordHash) throw setupRequired();
   if (!(await verifyPassword(password, credentials.passwordHash))) {
+    await recordFailedSignIn(credentialsRepo);
     // Copy comes from the approved login mockup (design/login.html).
     throw unauthorized("INVALID_PASSWORD", "That password didn't work. Try again.");
   }

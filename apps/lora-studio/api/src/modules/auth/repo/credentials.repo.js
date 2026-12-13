@@ -3,7 +3,8 @@
 // two requests racing for it cannot both win.
 
 const COLUMNS = `password_hash, totp_secret_encrypted, totp_pending_secret_encrypted,
-  totp_enrolled_at, totp_last_used_step, recovery_codes, session_epoch`;
+  totp_enrolled_at, totp_last_used_step, recovery_codes, session_epoch,
+  failed_sign_ins, sign_in_locked_until`;
 
 const toCredentials = (row) => ({
   passwordHash: row.password_hash,
@@ -14,6 +15,8 @@ const toCredentials = (row) => ({
   lastUsedStep: row.totp_last_used_step === null ? null : Number(row.totp_last_used_step),
   recoveryCodes: row.recovery_codes,
   sessionEpoch: row.session_epoch,
+  failedSignIns: row.failed_sign_ins,
+  signInLockedUntil: row.sign_in_locked_until,
 });
 
 export function makeCredentialsRepo({ pool }) {
@@ -100,6 +103,33 @@ export function makeCredentialsRepo({ pool }) {
         [JSON.stringify(entry)],
       );
       return rows[0] ? rows[0].codes_left : null;
+    },
+
+    /** Counts one more wrong password or code, and says how many there now are in a row. */
+    async recordFailedSignIn(client = pool) {
+      const { rows } = await client.query(
+        `UPDATE settings SET failed_sign_ins = failed_sign_ins + 1
+          WHERE singleton = true
+        RETURNING failed_sign_ins`,
+      );
+      return rows[0]?.failed_sign_ins ?? 0;
+    },
+
+    /** Shuts sign-in until `until`. Never shortens a lock already in place. */
+    async lockSignInUntil(until, client = pool) {
+      await client.query(
+        `UPDATE settings
+            SET sign_in_locked_until = GREATEST(COALESCE(sign_in_locked_until, $1), $1)
+          WHERE singleton = true`,
+        [until],
+      );
+    },
+
+    async clearFailedSignIns(client = pool) {
+      await client.query(
+        `UPDATE settings SET failed_sign_ins = 0, sign_in_locked_until = NULL
+          WHERE singleton = true AND (failed_sign_ins <> 0 OR sign_in_locked_until IS NOT NULL)`,
+      );
     },
 
     async replaceRecoveryCodes(recoveryCodes, client = pool) {

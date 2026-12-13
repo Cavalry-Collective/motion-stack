@@ -58,6 +58,12 @@ describe("errorMessage", () => {
     expect(errorMessage(incomplete, "dataset.write_error")).toBe(en["error.planner_incomplete"]);
   });
 
+  it("says a locked sign-in in the chosen language", () => {
+    const locked = new ApiError({ code: "SIGN_IN_LOCKED", message: "Too many attempts. Try again in 2 minutes.", status: 429 });
+    setLocale("cn");
+    expect(errorMessage(locked, "error.unexpected")).toBe(cn["login.locked"]);
+  });
+
   it("says a pool that cannot take work is fixed in Settings, not by trying again", () => {
     for (const [code, status] of [["RUNPOD_POOL_DISABLED", 409], ["RUNPOD_SUBMIT_REFUSED", 502]] as const) {
       const refused = new ApiError({ code, message: "RunPod refused the job (409).", status });

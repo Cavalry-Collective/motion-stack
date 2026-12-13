@@ -238,5 +238,27 @@ test("First-time setup and two-step sign-in", async (t) => {
     assert.equal(changed.statusCode, 204);
     assert.equal(await canReachApp(session(changed)), true);
     assert.equal(await canReachApp(other), false);
+    password = "second-password-2";
+  });
+
+  await t.test("five wrong passwords or codes in a row lock sign-in, and a trusted device still gets in", async () => {
+    const trustedNow = cookieFrom(await codeStep(recoveryCodes[2], { trustDevice: true }), "lora_studio_trusted_device");
+    for (let guess = 1; guess <= 3; guess += 1) {
+      assert.equal(errorCode(await passwordStep(`guess-${guess}`)), "INVALID_PASSWORD");
+    }
+    // A right password does not reset the count, or the code could be guessed for ever.
+    assert.equal(errorCode(await codeStep("000000")), "INVALID_CODE");
+    assert.equal(errorCode(await codeStep("000001")), "INVALID_CODE");
+
+    const locked = await passwordStep();
+    assert.equal(locked.statusCode, 429);
+    assert.equal(errorCode(locked), "SIGN_IN_LOCKED");
+    assert.ok(Number(locked.headers["retry-after"]) > 0);
+    assert.equal((await settingsRow()).failed_sign_ins, 5);
+
+    const owner = await passwordStep(password, trustedNow);
+    assert.deepEqual(owner.json(), { status: "signed-in" });
+    assert.equal((await settingsRow()).failed_sign_ins, 0, "a completed sign-in clears the count");
+    assert.deepEqual((await passwordStep()).json(), { status: "code-required" });
   });
 });

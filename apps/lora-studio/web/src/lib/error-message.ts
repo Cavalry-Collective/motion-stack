@@ -23,6 +23,7 @@ const COPY_BY_CODE: Record<string, MessageKey> = {
   CODE_ALREADY_USED: "two_factor.code_used",
   INVALID_RECOVERY_CODE: "two_factor.invalid_recovery_code",
   SIGN_IN_EXPIRED: "two_factor.sign_in_expired",
+  SIGN_IN_LOCKED: "login.locked",
   SETUP_ALREADY_DONE: "setup.already_done",
   RUNPOD_UNREACHABLE: "error.runpod_unreachable",
   RUNPOD_TIMEOUT: "error.runpod_unreachable",

@@ -1,7 +1,7 @@
 import { conflict } from "../../../shared/utils/errors.js";
 import { authenticatorUri, matchAuthenticatorCode, readSecondFactorCode } from "../domain/two-factor.js";
 import { invalidCode } from "./check-second-factor.js";
-import { loadCredentials, newRecoveryCodes, requireCurrentSignIn, requirePassword } from "./credentials.js";
+import { loadCredentials, newRecoveryCodes, requireCurrentSignIn, requirePassword, requireSignInOpen } from "./credentials.js";
 
 // Enrolling an authenticator is two calls: start issues a new key, kept pending;
 // confirm checks a code from it and only then makes it the key that signs in. Sign-in
@@ -49,6 +49,7 @@ export function makeStartSignInEnrolment(deps) {
   return async function startSignInEnrolment({ signIn }) {
     const credentials = await loadCredentials(deps.credentialsRepo);
     requireCurrentSignIn(credentials, signIn);
+    requireSignInOpen(credentials);
     if (credentials.secretEncrypted) throw alreadyEnrolled();
     return startEnrolment(deps);
   };
@@ -58,6 +59,7 @@ export function makeConfirmSignInEnrolment(deps) {
   return async function confirmSignInEnrolment({ code, signIn }) {
     const credentials = await loadCredentials(deps.credentialsRepo);
     requireCurrentSignIn(credentials, signIn);
+    requireSignInOpen(credentials);
     if (credentials.secretEncrypted) throw alreadyEnrolled();
     return confirmEnrolment(deps, credentials, code, { firstEnrolment: true });
   };
@@ -66,7 +68,8 @@ export function makeConfirmSignInEnrolment(deps) {
 export function makeStartReEnrolment(deps) {
   return async function startReEnrolment({ password, code }) {
     const credentials = await loadCredentials(deps.credentialsRepo);
-    await requirePassword(credentials, password, deps.verifyPassword);
+    requireSignInOpen(credentials);
+    await requirePassword(credentials, password, deps);
     await deps.checkSecondFactor(credentials, code);
     return startEnrolment(deps);
   };
