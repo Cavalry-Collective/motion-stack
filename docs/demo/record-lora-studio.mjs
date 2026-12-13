@@ -15,7 +15,7 @@
  * Headless Chromium creates a new LoRA and walks it through the four stages.
  * Every field is typed. The GPU jobs are the test-mode stub's: the script plays
  * the worker, posts progress and finishes each job in quick succession, and
- * paints each result with a drawn portrait (portraits.mjs) before the webhook
+ * paints each result with a drawn duck (duck.mjs, posed by portraits.mjs) before the webhook
  * lands. The browser reaches nothing but the local stack: every other request is
  * aborted, so "Open civitai" opens nothing.
  *
@@ -33,7 +33,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { REFERENCE_POSES, SLOT_POSES, planPose, portrait, previewPose } from './portraits.mjs'
+import { duck } from './duck.mjs'
+import { REFERENCE_POSES, SLOT_POSES, planPose, previewPose } from './portraits.mjs'
 import { capture, drawPointer, encode, hand, loadWebDependency, requireFfmpeg, sleep, timeline } from './recording.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -63,8 +64,8 @@ const SAMPLE_ID = '5a3e0d64-9f2b-4c81-b0e7-1c9d2f6a4e10'
 
 /* ── the run ── */
 
-const LORA_NAME = 'Rin — character v1'
-const TRIGGER_WORD = 'rin_v1'
+const LORA_NAME = 'Pip the duck — character v1'
+const TRIGGER_WORD = 'pip_v1'
 const CIVITAI_LINK = 'https://civitai.com/models/2207415'
 const EPOCHS = 10
 
@@ -123,7 +124,7 @@ const PLAYBACK_RATE = 1.5    // the whole GIF plays this much faster than it was
 const TYPING_DELAY_MS = 80   // per key, as shot; a quick typist once played back
 const CLOCK_AT = { x: 262, y: 6 } // the speed-run clock sits in the header's empty middle
 const FPS = 20               // smooth enough for a glide; fewer frames while scrolling
-const COLORS = 256           // the most a GIF palette holds; the portraits' gradients need it
+const COLORS = 256           // the most a GIF palette holds
 
 const WORK = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lora-studio-demo-')))
 const STORAGE = path.join(WORK, 'storage')
@@ -330,7 +331,7 @@ await bringIntoView(page.getByText('Browse files', { exact: true }))
 await clickOn(page.getByRole('radio', { name: 'SDXL' }), 400)
 const chooser = page.waitForEvent('filechooser')
 await clickOn(page.getByText('Browse files', { exact: true }), 450)
-await (await chooser).setFiles({ name: 'rin.png', mimeType: 'image/png', buffer: reference })
+await (await chooser).setFiles({ name: 'pip.png', mimeType: 'image/png', buffer: reference })
 await page.getByRole('navigation', { name: 'Stages' }).getByText(/1 reference/).waitFor({ state: 'attached' })
 await settleImages()
 await hold(700)
@@ -518,7 +519,7 @@ function labelOf (entry) {
 }
 
 async function paintPng (pose) {
-  await painter.setContent(`<body style="margin:0">${portrait(pose)}</body>`)
+  await painter.setContent(`<body style="margin:0">${duck(pose)}</body>`)
   return painter.screenshot({ type: 'png' })
 }
 async function paintFile (pathname, pose) {
@@ -545,8 +546,8 @@ function rewordText (text) {
   const instruction = /^(.*) — test-fixture edit instruction for \S+\.$/.exec(text)
   if (instruction) return instructionFor(instruction[1])
   return text
-    .replace(/, fixture, test-mode/g, ', 1girl, solo, portrait, smiling, outdoors')
-    .replace(/, test-fixture example prompt/g, ', 1girl, solo, portrait, smiling, outdoors')
+    .replace(/, fixture, test-mode/g, ', rubber duck, solo, yellow, scarf, outdoors')
+    .replace(/, test-fixture example prompt/g, ', rubber duck, solo, yellow, scarf, outdoors')
     .replace(/, test-fixture description/g, '')
     .replace(/A test-fixture (\S+) LoRA listing\./, 'A $1 LoRA trained on SDXL.')
 }
@@ -557,12 +558,12 @@ function instructionFor (label) {
   const { 'shot distance': shot, viewpoint, setting, pose, expression } = attributesOf(label)
   const framing = { face: 'Close-up', bust: 'Bust shot', 'full body': 'Full body' }[shot] ?? 'Portrait'
   const parts = [framing, viewpoint && `${viewpoint} view`, pose, setting && `${setting} setting`, expression && expression !== 'neutral' && expression]
-  return `${parts.filter(Boolean).join(', ')}. Keep her face, hair and clothes.`
+  return `${parts.filter(Boolean).join(', ')}. Keep its beak, eyes and scarf.`
 }
 function tagsFor (label) {
   const { 'shot distance': shot, viewpoint, setting, pose } = attributesOf(label)
   const framing = { face: 'close-up', bust: 'upper body', 'full body': 'full body' }[shot] ?? 'portrait'
-  return ['1girl', 'solo', framing, viewpoint && `${viewpoint} view`, pose, setting].filter(Boolean)
+  return ['rubber duck', 'solo', framing, viewpoint && `${viewpoint} view`, pose, setting].filter(Boolean)
 }
 
 /**
@@ -636,14 +637,14 @@ async function settleImages () {
   await sleep(150)
 }
 
-/** Replaces the seeded silhouettes with drawn portraits, file for file. */
+/** Replaces the seeded silhouettes with the drawn duck, file for file. */
 async function repaintSample () {
   const client = new pg.Client({ connectionString: DATABASE_URL })
   await client.connect()
   try {
     const paint = (pathname, pose) => {
       if (!pathname.endsWith('.svg')) throw new Error(`unexpected sample file ${pathname}`)
-      fs.writeFileSync(path.join(STORAGE, ...pathname.split('/')), portrait(pose))
+      fs.writeFileSync(path.join(STORAGE, ...pathname.split('/')), duck(pose))
     }
     const references = await client.query(
       'SELECT pathname, label FROM "references" WHERE workflow_id = $1', [SAMPLE_ID])
