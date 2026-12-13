@@ -906,7 +906,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     ) : needsItems && status === "error" ? (
       <ErrorState title={errorMessage(loadError, "dataset.load_error")} correlationId={errorCorrelationId(loadError)} onRetry={reload} />
     ) : planPending ? (
-      <SkeletonTiles count={16} size="xs" />
+      <SkeletonTiles count={16} size="md" />
     ) : (
       <DatasetGallery
         entries={entries}

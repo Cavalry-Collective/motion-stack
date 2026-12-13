@@ -52,17 +52,16 @@ export function DatasetGallery({
       transitionName={transitionName}
     />
   );
-  const size = phase === "compose" ? "xs" : "md";
 
   if (!composed) {
-    return <TileGrid size={size}>{entries.map((entry, index) => tile(entry, index))}</TileGrid>;
+    return <TileGrid size="md">{entries.map((entry, index) => tile(entry, index))}</TileGrid>;
   }
 
   const bySlotId = new Map(entries.filter((entry) => entry.slot).map((entry) => [entry.slot!.slotId, entry] as const));
   const unbanded = entries.filter((entry) => !entry.slot?.band);
   return (
-    // Each band's label sits beside its row, so all three rows fit in view while the
-    // slider moves tiles between them (PlanGallery).
+    // Each band's label sits beside its row. Tiles keep one size in every phase, so the
+    // grid does not jump when the plan moves on from Compose.
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
       {groupSlotsByBand(entries.flatMap((entry) => (entry.slot ? [entry.slot] : []))).map((group) => (
         <section
@@ -74,11 +73,8 @@ export function DatasetGallery({
             <h3 className="m-0 font-mono text-caption font-medium tracking-caps text-muted-foreground uppercase">
               {t(BAND_TITLE_KEY[group.band])}
             </h3>
-            {phase === "compose" ? (
-              <span className="text-caption text-muted-foreground tabular-nums">{group.slots.length}</span>
-            ) : null}
           </div>
-          <TileGrid size={size}>
+          <TileGrid size="md">
             {group.slots.map((slot, position) =>
               // Named by place, not slot id: ids renumber when a band grows, and a tile that
               // only changed number should stay put while the new one fades in.
@@ -90,7 +86,7 @@ export function DatasetGallery({
       {unbanded.length > 0 ? (
         // In the tiles' column, under the band rows, so it lines up with their tiles.
         <div className="sm:col-start-2">
-          <TileGrid size={size}>{unbanded.map((entry) => tile(entry, entries.indexOf(entry)))}</TileGrid>
+          <TileGrid size="md">{unbanded.map((entry) => tile(entry, entries.indexOf(entry)))}</TileGrid>
         </div>
       ) : null}
     </div>
