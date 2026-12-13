@@ -72,6 +72,7 @@ import {
   galleryEntries,
   generationProgress,
   generationRampUp,
+  addsReferencePhoto,
   imagesToGenerate,
   runningBatch,
   instructionFor,
@@ -793,6 +794,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         writing={busy === "writing"}
         regenerating={busy === "writing" && !writingResets}
         count={renderable}
+        withPhoto={addsReferencePhoto(plannedSlots)}
         writtenFor={
           composed
             ? [t(focusLabelKey(focus)), t("dataset.clothing_summary", { choice: t(CLOTHING_LABEL_KEY[workflow.clothingMode]) })]

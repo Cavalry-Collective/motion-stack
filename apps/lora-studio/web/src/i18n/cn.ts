@@ -253,6 +253,7 @@ export const cn: Record<keyof typeof en, string> = {
   "dataset.axis_values": "{axis} 取值",
   "dataset.advanced": "高级",
   "dataset.instructions_count": "{count} 条指令",
+  "dataset.instructions_count_with_photo": "{count} 条指令 + 你的照片",
   "dataset.edited_count": "{count} 条已修改",
   "dataset.reset_all": "全部重置",
   "dataset.regenerate_all": "全部重新生成",

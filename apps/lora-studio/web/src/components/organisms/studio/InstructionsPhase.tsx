@@ -18,6 +18,7 @@ export function InstructionsPhase({
   writing,
   regenerating,
   count,
+  withPhoto,
   writtenFor,
   editedCount,
   disabled,
@@ -31,6 +32,8 @@ export function InstructionsPhase({
   /** The write in flight came from Regenerate all or its menu, not from Reset all. */
   regenerating: boolean;
   count: number;
+  /** The unedited reference photo joins the set, so the bar names it beside the count. */
+  withPhoto: boolean;
   /** The composition choices the instructions were written for, such as "Balanced". */
   writtenFor: string[];
   editedCount: number;
@@ -48,7 +51,7 @@ export function InstructionsPhase({
       {writing ? (
         <span role="status">{t("dataset.writing")}</span>
       ) : (
-        <span className="tabular-nums">{[t("dataset.instructions_count", { count }), ...writtenFor].join(" · ")}</span>
+        <span className="tabular-nums">{[t(withPhoto ? "dataset.instructions_count_with_photo" : "dataset.instructions_count", { count }), ...writtenFor].join(" · ")}</span>
       )}
       <span className="ml-auto flex flex-wrap items-center gap-2">
         {onChangeComposition ? (

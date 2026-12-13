@@ -248,6 +248,8 @@ describe("Compose", () => {
     expect(generatePlan).toHaveBeenCalledWith("wf-1", { preserveHandEdited: true });
     for (const each of trainableWritten.slots) expect(await screen.findByText(each.instruction)).toBeTruthy();
     expect(screen.getByTestId("address").textContent).toBe("?phase=instructions");
+    // The set also carries the unedited photo, so the bar names it beside the count.
+    expect(screen.getByText(new RegExp(`^${trainableWritten.slots.length} instructions \\+ your photo`))).toBeTruthy();
   });
 
   it("steers the instructions with the creator's guidance, kept for the next write in this tab", async () => {
@@ -434,7 +436,7 @@ describe("Instructions", () => {
     await waitFor(() => expect(generatePlan).toHaveBeenLastCalledWith("wf-1", { preserveHandEdited: false }));
 
     // The bar says what they were written for, and Compose is one press away.
-    expect(screen.getByText("3 instructions · Balanced · Base layer clothing")).toBeTruthy();
+    expect(screen.getByText("3 instructions + your photo · Balanced · Base layer clothing")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Change composition" }));
     expect(screen.getByTestId("address").textContent).toBe("?phase=compose");
     expect(screen.getByRole("slider")).toBeTruthy();

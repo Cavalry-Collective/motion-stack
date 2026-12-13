@@ -18,10 +18,13 @@ export const MIN_TRAINING_IMAGES = 10;
  * (expand-workflow.js `REFERENCE_SLOT_ID`).
  */
 export function imagesToGenerate(slots: PlanSlot[]): number {
-  const kept = slots.filter((slot) => !slot.skipped);
-  const rendered = kept.filter((slot) => !slot.needsInstruction).length;
-  const addsReference = !kept.some((slot) => slot.operation === "reuse");
-  return rendered + (addsReference ? 1 : 0);
+  const rendered = slots.filter((slot) => !slot.skipped && !slot.needsInstruction).length;
+  return rendered + (addsReferencePhoto(slots) ? 1 : 0);
+}
+
+/** The unedited reference photo joins the set unless a kept slot already reuses it. */
+export function addsReferencePhoto(slots: PlanSlot[]): boolean {
+  return !slots.some((slot) => !slot.skipped && slot.operation === "reuse");
 }
 
 /** The Focus slider's nearest tick (Face 0, Balanced 50, Body 100), to name a composition in words. */

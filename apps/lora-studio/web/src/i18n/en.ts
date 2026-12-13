@@ -257,6 +257,7 @@ export const en = {
   "dataset.axis_values": "{axis} values",
   "dataset.advanced": "Advanced",
   "dataset.instructions_count": "{count} instructions",
+  "dataset.instructions_count_with_photo": "{count} instructions + your photo",
   "dataset.edited_count": "{count} edited",
   "dataset.reset_all": "Reset all",
   "dataset.regenerate_all": "Regenerate all",
