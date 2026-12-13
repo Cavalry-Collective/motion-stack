@@ -165,8 +165,8 @@ function GalleryTile({
       transitionName={transitionName}
       meta={
         <>
-          {/* The id on its own line and the label held to two, so every tile's caption
-              starts at the same height whatever its label's length. */}
+          {/* The id on its own line and the label held to one, so every tile's caption
+              starts at the same height. The full label is in the title and the drawer. */}
           {slot ? (
             <span className="flex min-h-4 basis-full items-center gap-1">
               <span className="font-mono">{slot.slotId}</span>
@@ -180,7 +180,7 @@ function GalleryTile({
           ) : null}
           <span
             title={reference ? undefined : label}
-            className={cn("line-clamp-2 min-h-[2lh] min-w-0 basis-full", (slot || reference) && "text-muted-foreground")}
+            className={cn("line-clamp-1 min-w-[0px] basis-full", (slot || reference) && "text-muted-foreground")}
           >
             {reference ? t("dataset.reference_note") : displayLabel(label)}
           </span>
