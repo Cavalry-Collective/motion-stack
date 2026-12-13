@@ -52,7 +52,7 @@ describe("safeReturnTo", () => {
     expect(safeReturnTo("/w/abc/plan")).toBe("/w/abc/plan");
   });
 
-  it.each(["https://evil.example/steal", "//evil.example/steal", "javascript:alert(1)", undefined])(
+  it.each(["https://evil.example/steal", "//evil.example/steal", "/\\evil.example/steal", "javascript:alert(1)", undefined])(
     "refuses %s and falls back to the workflows table",
     (candidate) => {
       expect(safeReturnTo(candidate)).toBe(routes.workflows());

@@ -182,7 +182,8 @@ export const routes = {
  */
 export function safeReturnTo(candidate: string | undefined): string {
   if (!candidate) return routes.workflows();
-  if (!candidate.startsWith("/") || candidate.startsWith("//")) return routes.workflows();
+  // A backslash counts as a slash in browsers, so "/\\evil.example" is another origin.
+  if (!candidate.startsWith("/") || candidate.startsWith("//") || candidate.includes("\\")) return routes.workflows();
   if (candidate.startsWith(SCREEN_PATHS.login) || candidate.startsWith(SCREEN_PATHS.setup)) return routes.workflows();
   return candidate;
 }
