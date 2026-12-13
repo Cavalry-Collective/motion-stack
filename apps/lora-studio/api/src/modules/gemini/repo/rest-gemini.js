@@ -49,13 +49,14 @@ export function makeRestGemini({ env, settingsRepo, tokenCipher, fetchImpl = fet
         tier,
         configuredModel: settings?.defaults?.planner_model,
       });
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
       let response;
       try {
         response = await fetchImpl(url, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          // The key goes in a header, never the URL, where proxies and logs would keep it.
+          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
           signal: globalThis.AbortSignal.timeout(env.LLM_REQUEST_TIMEOUT_MS ?? DEFAULT_LLM_TIMEOUT_MS),
           body: JSON.stringify({
             contents: [{

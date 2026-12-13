@@ -55,7 +55,9 @@ test("the env key is used as a fallback and the JSON text is parsed", async () =
 
   assert.deepEqual(result, { slots: [] });
   assert.equal(fetchImpl.calls.length, 1);
-  assert.match(fetchImpl.calls[0].url, /key=env-key/);
+  // The key travels in a header, never the URL, where proxies and logs would keep it.
+  assert.equal(fetchImpl.calls[0].init.headers["x-goog-api-key"], "env-key");
+  assert.doesNotMatch(fetchImpl.calls[0].url, /key=/);
   const body = JSON.parse(fetchImpl.calls[0].init.body);
   assert.equal(body.contents[0].parts[0].text, "prompt");
   assert.equal(body.generationConfig.responseSchema.title, undefined, "the fixture-only title is stripped");
@@ -93,7 +95,9 @@ test("a settings-stored token takes priority over the env fallback", async () =>
   });
 
   await gemini.generateJson("prompt", { title: "X" });
-  assert.match(fetchImpl.calls[0].url, /key=settings-key/);
+  // The key travels in a header, never the URL, where proxies and logs would keep it.
+  assert.equal(fetchImpl.calls[0].init.headers["x-goog-api-key"], "settings-key");
+  assert.doesNotMatch(fetchImpl.calls[0].url, /key=/);
 });
 
 test("a non-OK response is a 502 naming the upstream status", async () => {

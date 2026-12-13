@@ -33,7 +33,14 @@ export async function buildApp({ env, overrides } = {}) {
   initErrorMonitoring(config);
 
   const app = Fastify({
-    logger: config.NODE_ENV !== "test",
+    // The query string is dropped from request logs: RunPod callbacks carry their job's
+    // secret there, and signed file links carry their signature.
+    logger: config.NODE_ENV !== "test" && {
+      serializers: {
+        req: (request) => ({ method: request.method, url: request.url.split("?")[0], host: request.host }),
+      },
+      redact: ["req.headers.authorization", "req.headers.cookie", 'req.headers["x-job-secret"]'],
+    },
     trustProxy: config.TRUST_PROXY,
   });
 

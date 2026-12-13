@@ -118,5 +118,10 @@ export function loadEnv(source = process.env) {
       "Invalid environment configuration:\n  - DEV_AUTO_SIGN_IN: allowed only on a local machine, never on Vercel or in production",
     );
   }
+  if (result.data.TEST_MODE_SIGNAL && source.VERCEL) {
+    throw new Error(
+      "Invalid environment configuration:\n  - TEST_MODE_SIGNAL: never set on Vercel; previews share production's database",
+    );
+  }
   return result.data;
 }

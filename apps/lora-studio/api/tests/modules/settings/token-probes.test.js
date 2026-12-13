@@ -35,10 +35,8 @@ test("each provider probe hits its documented endpoint with its documented auth"
 
   const gemini = restTests({ tokens: { gemini: stored("gm-key") } });
   assert.equal((await gemini.port.test("gemini")).ok, true);
-  assert.equal(
-    gemini.calls[0].url,
-    "https://generativelanguage.googleapis.com/v1beta/models?key=gm-key",
-  );
+  assert.equal(gemini.calls[0].url, "https://generativelanguage.googleapis.com/v1beta/models");
+  assert.equal(gemini.calls[0].options.headers["x-goog-api-key"], "gm-key");
 
   // Civitai's documented whoami — the one clean credential check either destination offers.
   const civitai = restTests({ tokens: { civitai: stored("cv-key") } });

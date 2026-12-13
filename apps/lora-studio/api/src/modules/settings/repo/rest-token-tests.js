@@ -12,7 +12,7 @@ import { describeProbe, missingTokenResult, TESTABLE, unreachableResult } from "
 // The four probes, and why each one:
 //   runpod    GET https://api.runpod.ai/v2/{endpointId}/health  — the documented endpoint
 //             health call; proves the key AND that the configured endpoint exists.
-//   gemini    GET https://generativelanguage.googleapis.com/v1beta/models?key=…  — the
+//   gemini    GET https://generativelanguage.googleapis.com/v1beta/models, key in x-goog-api-key  — the
 //             model list; the smallest call that validates an API key.
 //   civitai   GET https://civitai.com/api/v1/me  — Civitai's documented whoami
 //             (https://developer.civitai.com/site/reference/users.md).
@@ -83,7 +83,8 @@ export function makeRestTokenTests({ env, settingsRepo, tokenCipher, runpodEndpo
           const key = tokenFrom(settings, "gemini", "GEMINI_API_KEY");
           if (!key) return missingTokenResult("Gemini");
           const model = settings?.defaults?.planner_model || DEFAULT_GEMINI_MODEL;
-          return probe(`${GEMINI_MODELS_URL}?key=${encodeURIComponent(key)}`, {
+          return probe(GEMINI_MODELS_URL, {
+            headers: { "x-goog-api-key": key },
             provider: "Gemini",
             okDetail: `Key accepted; ${model} is the configured model.`,
           });

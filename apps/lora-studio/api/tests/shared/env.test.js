@@ -16,6 +16,12 @@ test("LORA_DATABASE_URL, when set, is the database; empty or unset falls back to
   assert.equal(loadEnv(requiredEnv).DATABASE_URL, requiredEnv.DATABASE_URL);
 });
 
+test("test mode is refused on Vercel, where it would swap real providers for stubs", () => {
+  const deployed = { ...requiredEnv, NODE_ENV: "production", VERCEL: "1" };
+  assert.throws(() => loadEnv({ ...deployed, TEST_MODE_SIGNAL: "1" }), /TEST_MODE_SIGNAL/);
+  assert.equal(loadEnv(deployed).TEST_MODE_SIGNAL, undefined);
+});
+
 test("DEV_AUTO_SIGN_IN is accepted on a local machine, with or without test mode, and never on Vercel", () => {
   const local = { ...requiredEnv, NODE_ENV: "development", TEST_MODE_SIGNAL: "1", DEV_AUTO_SIGN_IN: "1" };
   assert.equal(loadEnv(local).DEV_AUTO_SIGN_IN, "1");
