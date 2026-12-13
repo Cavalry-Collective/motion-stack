@@ -94,6 +94,22 @@ class TestDownload:
         assert "secret" not in message
         assert "fragment" not in message
 
+    def test_transport_errors_that_quote_the_path_lose_its_query(self, tmp_path):
+        class QuotingSession:
+            def get(self, url, **_):
+                raise OSError(
+                    "Max retries exceeded with url: /missing?token=secret (Caused by refused)"
+                )
+
+        with pytest.raises(inputs.DownloadError) as caught:
+            inputs.download_to_path(
+                "https://blob.example/missing?token=secret",
+                tmp_path / "x",
+                session=QuotingSession(),
+                sleep=lambda _: None,
+            )
+        assert "secret" not in str(caught.value)
+
     def test_refuses_a_declared_size_over_the_cap(self, tmp_path):
         session = FakeSession(downloads={"https://blob/big": b"0123456789"})
         with pytest.raises(inputs.DownloadError, match="cap"):
@@ -141,6 +157,15 @@ class TestDatasetZip:
             archive.writestr("../escape.txt", "pwned")
         with pytest.raises(inputs.InputError, match="unsafe path"):
             inputs.extract_dataset_zip(path, tmp_path / "out")
+
+    def test_rejects_a_zip_that_unpacks_past_the_size_cap(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(inputs, "MAX_DATASET_UNZIPPED_BYTES", 1000)
+        path = tmp_path / "bomb.zip"
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("images/000.png", b"0" * 5000)
+        with pytest.raises(inputs.InputError, match="unpacks to"):
+            inputs.extract_dataset_zip(path, tmp_path / "out")
+        assert not (tmp_path / "out" / "images" / "000.png").exists()
 
     def test_rejects_a_file_that_is_not_a_zip(self, tmp_path):
         path = tmp_path / "not.zip"

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import zipfile
 from dataclasses import dataclass
@@ -20,6 +21,11 @@ DEFAULT_RETRIES = 3
 # (connect, read) — a cold CDN can stall well past the connect timeout.
 DEFAULT_TIMEOUT = (10, 120)
 _CHUNK_BYTES = 1024 * 1024
+# A dataset is at most a few hundred images; anything past this is a malformed or
+# hostile zip, refused before a byte is written.
+MAX_DATASET_UNZIPPED_BYTES = 4 * 1024 * 1024 * 1024
+# Transport errors quote the request path, query included ("url: /a?token=…").
+_QUERY = re.compile(r"\?[^\s)'\"]*")
 
 
 class InputError(Exception):
@@ -153,7 +159,7 @@ def download_to_path(
         except Exception as exc:  # noqa: BLE001 — retry any transport failure
             last_error = exc
 
-    detail = str(last_error).replace(url, display_url)
+    detail = _QUERY.sub("", str(last_error).replace(url, display_url))
     raise DownloadError(
         f"failed to download {display_url} after {retries} attempts: {detail}"
     )
@@ -218,6 +224,12 @@ def extract_dataset_zip(zip_path: str | os.PathLike[str], destination: str | os.
                 # Zip entries are attacker-controlled in principle; refuse traversal.
                 if member.startswith("/") or ".." in Path(member).parts:
                     raise InputError(f"dataset zip contains an unsafe path: {member}")
+            unpacked = sum(entry.file_size for entry in archive.infolist())
+            if unpacked > MAX_DATASET_UNZIPPED_BYTES:
+                raise InputError(
+                    f"dataset zip unpacks to {unpacked} bytes, "
+                    f"over the {MAX_DATASET_UNZIPPED_BYTES} byte cap"
+                )
             archive.extractall(target)
     except zipfile.BadZipFile as exc:
         raise InputError(f"dataset zip is not a readable zip archive: {exc}") from exc
