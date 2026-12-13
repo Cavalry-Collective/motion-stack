@@ -59,11 +59,17 @@ export function Panel({
     >
       {media ? (
         <>
-          {/* The actions stay at the panel's top right whichever way round the heading
-              and the media sit — a close control that moved under the image would be
-              somewhere different in each drawer. */}
-          {actions ? <div className="flex justify-end gap-2">{actions}</div> : null}
-          {media}
+          {/* The actions sit on the media's top right corner, so the picture starts at the
+              panel's padding and the close control is in the same place in every drawer.
+              They come first in the DOM so focus reaches them before the media. */}
+          <div className="relative">
+            {actions ? (
+              <div className="absolute top-(--spacing-2) right-(--spacing-2) z-1 flex gap-2 [&>*]:bg-card [&>*]:shadow-1">
+                {actions}
+              </div>
+            ) : null}
+            {media}
+          </div>
           {heading}
         </>
       ) : (

@@ -37,11 +37,15 @@ export function SplitWithDrawer({
   useLayoutEffect(() => {
     if (!floating) return;
     const place = () => {
-      const top = splitRef.current?.getBoundingClientRect().top ?? 0;
+      const split = splitRef.current?.getBoundingClientRect();
       floatRef.current?.style.setProperty(
         "--drawer-top",
-        `max(${top}px, calc(var(--header-clearance) + var(--spacing-3)))`,
+        `max(${split?.top ?? 0}px, calc(var(--header-clearance) + var(--spacing-3)))`,
       );
+      // Its right edge lines up with the content's, not the window's gutter.
+      if (split) {
+        floatRef.current?.style.setProperty("--drawer-right", `${document.documentElement.clientWidth - split.right}px`);
+      }
     };
     place();
     // Scroll events do not bubble; capturing on the window hears the page's own scroller.
@@ -75,7 +79,7 @@ export function SplitWithDrawer({
         <div
           ref={floatRef}
           className={cn(
-            "lg:fixed lg:top-[var(--drawer-top,calc(var(--header-clearance)+var(--spacing-3)))] lg:right-(--gutter-screen) lg:z-overlay lg:w-(--drawer-width)",
+            "lg:fixed lg:top-[var(--drawer-top,calc(var(--header-clearance)+var(--spacing-3)))] lg:right-[var(--drawer-right,var(--gutter-screen))] lg:z-overlay lg:w-(--drawer-width)",
             "lg:animate-panel-in motion-reduce:animate-none",
           )}
         >
