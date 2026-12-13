@@ -10,6 +10,10 @@ on:
   push:
     branches: [main]
 
+# No job writes to the repository; the token can only read it.
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
