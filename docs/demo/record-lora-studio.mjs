@@ -1,7 +1,7 @@
 /*
  * Records the README demo and writes docs/assets/lora-studio-demo.gif: a
- * simulated speed run from one reference photo to a LoRA published on Civitai,
- * on the real screens.
+ * simulated speed run from one reference photo to a trained LoRA's test renders,
+ * on the real screens, at a desktop size.
  *
  * It stands up its own test-mode stack, as apps/lora-studio/RUNNING.md § 5
  * describes, and takes it down again at the end:
@@ -83,26 +83,22 @@ function realPrompt (text) {
   if (!promptFor.has(text)) promptFor.set(text, REAL.trainingRenders[promptFor.size % REAL.trainingRenders.length].prompt)
   return promptFor.get(text)
 }
-const CIVITAI_LINK = 'https://civitai.com/models/2207415'
 const EPOCHS = 10
 
 /* What the clock shows, in seconds of real time, at each moment of the run.
    They are estimates for one creator on warm workers: image edit takes about
-   12 s an image on four workers, and an SDXL run about 11 minutes. Publish
-   includes the upload on Civitai itself, which happens off screen. */
+   12 s an image on four workers, and an SDXL run about 11 minutes. */
 const CLOCK = {
   start: 0,
   subjectDone: 30,          // name, family, one photo; the trigger word is the suggested one
   instructionsAsked: 62,
   generateClicked: 95,      // the planner writes 16 instructions
   generationDone: 170,      // 17 images, four workers
-  datasetDone: 195,         // a look over the set
-  trainClicked: 205,
-  trained: 870,             // about 11 minutes of training, test renders included
-  trainDone: 885,
-  reviewDone: 910,          // pick the listing images and the weight from the training renders
-  linkTyped: 1075,          // download, listing, the upload on Civitai
-  publishDone: 1081,
+  datasetDone: 215,         // a look down the set, two pictures opened
+  trainClicked: 225,
+  trained: 890,             // about 11 minutes of training, test renders included
+  trainDone: 905,
+  reviewDone: 925,          // a look at the test renders
 }
 /* The clock is drawn as an overlay, dark and monospaced like a speedrun splits
    timer, so it reads as added to the recording rather than part of the app. */
@@ -114,7 +110,7 @@ const CLOCK_HTML = `<body style="margin:0;background:transparent">
   <div id="splits" style="display:flex;gap:12px"></div>
 </div>
 <script>
-  const names = ['SUBJECT', 'DATASET', 'TRAIN', 'REVIEW', 'PUBLISH']
+  const names = ['SUBJECT', 'DATASET', 'TRAIN', 'REVIEW']
   const colours = { done: '#7ee2a8', live: '#ffffff', next: '#5d6370' }
   window.show = (total, splits) => {
     document.getElementById('total').textContent = total
@@ -128,12 +124,12 @@ const STAGES = [
   { name: 'Dataset', ends: 'datasetDone' },
   { name: 'Train', ends: 'trainDone' },
   { name: 'Review', ends: 'reviewDone' },
-  { name: 'Publish', ends: 'publishDone' },
 ]
 
 /* ── how it is shot ── */
 
-const VIEWPORT = { width: 920, height: 760 }
+const VIEWPORT = { width: 1280, height: 800 } // the desktop layout, with the drawer beside the grid
+const POINTER_PACE = 0.55    // pointer moves take this share of their natural time
 const HOLD_CAP_MS = 300      // the longest an unmarked still state is shown
 const FINAL_HOLD_MS = 2600   // long enough to read the last screen and the clock before the loop
 const PLAYBACK_RATE = 1.5    // the whole GIF plays this much faster than it was shot
@@ -286,7 +282,11 @@ function fastForward (targetMs) {
   return { end: () => { const to = Date.now(); fastForwards.push({ from, to, rate: Math.max(1, (to - from) / targetMs) }) } }
 }
 async function clickOn (locator, ms = 450) {
-  await glideTo(locator, ms)
+  // The quicker pointer can arrive before a screen that is still loading has drawn its target.
+  await locator.waitFor()
+  const box = await locator.boundingBox()
+  if (!box || box.y < 0 || box.y + box.height > VIEWPORT.height) await bringIntoView(locator)
+  await glideTo(locator, ms * POINTER_PACE)
   await click()
 }
 /** Moves to a field, clicks into it and types, key by key. */
@@ -311,10 +311,6 @@ async function scroller () {
     while (element && !(element.scrollHeight > element.clientHeight + 1 && getComputedStyle(element).overflowY !== 'visible')) element = element.parentElement
     return element ?? document.scrollingElement
   })
-}
-async function backToTop () {
-  await (await scroller()).evaluate(element => element.scrollTo({ top: 0, behavior: 'smooth' }))
-  await sleep(600)
 }
 async function bringIntoView (locator, block = 'center') {
   await locator.evaluate((element, where) => element.scrollIntoView({ behavior: 'smooth', block: where }), block)
@@ -341,9 +337,8 @@ await typeInto(nameField, LORA_NAME)
 await page.keyboard.press('Tab')
 await page.waitForURL(/\/w\/[0-9a-f-]{36}\/subject$/)
 const loraId = /\/w\/([0-9a-f-]{36})\//.exec(page.url())[1]
-await clickOn(page.getByRole('radio', { name: /^Character/ }), 400)
+// Character and SDXL are the defaults, so the type and family stay as they are.
 await bringIntoView(page.getByText('Browse files', { exact: true }))
-await clickOn(page.getByRole('radio', { name: 'SDXL' }), 400)
 const chooser = page.waitForEvent('filechooser')
 await clickOn(page.getByText('Browse files', { exact: true }), 450)
 await (await chooser).setFiles({ name: REAL.reference, mimeType: 'image/png', buffer: reference })
@@ -383,7 +378,22 @@ await page.getByRole('button', { name: 'Continue to training' }).and(page.locato
 await settleImages()
 generating.end()
 mark('generationDone')
-await hold(1100)
+await hold(900)
+/* A creator looks the set over before training: down through each band, opening
+   a picture or two to read its caption. */
+const band = name => page.getByRole('region', { name, exact: true })
+await bringIntoView(band('Bust'), 'start')
+await hold(900)
+await clickOn(band('Bust').locator('img').nth(1))
+await page.getByRole('button', { name: 'Close', exact: true }).waitFor()
+await settleImages()
+await hold(1300)
+await bringIntoView(band('Full body'), 'start')
+await clickOn(band('Full body').locator('img').nth(1))
+await settleImages()
+await hold(1300)
+await clickOn(page.getByRole('button', { name: 'Close', exact: true }))
+await hold(400)
 await clickOn(page.getByRole('button', { name: 'Continue to training' }))
 mark('datasetDone')
 
@@ -417,52 +427,15 @@ await hold(900)
 await clickOn(page.getByRole('button', { name: 'Continue to review' }))
 mark('trainDone')
 
-/* 4. Review: pick what goes on the listing from the training renders, and the weight. */
+/* 4. Review: the test renders the training run made. */
 await page.waitForURL(/\/test/)
 const resultRow = page.getByRole('group', { name: /^Renders from / }).first()
-const addToListing = resultRow.getByRole('button', { name: /to the listing$/ })
-await addToListing.first().waitFor({ timeout: 30000 })
+await resultRow.locator('img').last().waitFor({ timeout: 30000 })
 await settleImages()
 await bringIntoView(resultRow)
-await hold(1100)
-await clickOn(addToListing.nth(0))
-await clickOn(addToListing.nth(2))
-const weights = page.getByRole('radiogroup', { name: 'Recommended weight' })
-await bringIntoView(weights)
-await clickOn(weights.getByRole('radio', { name: '0.8' }))
-await hold(700)
-const toPublish = page.getByRole('button', { name: 'Continue to publish' })
-await bringIntoView(toPublish)
-await clickOn(toPublish)
+await glideTo(resultRow.locator('img').nth(2), 400 * POINTER_PACE)
+await hold(1400)
 mark('reviewDone')
-
-/* 5. Publish: download, copy the listing, open Civitai, paste the link back. */
-await page.waitForURL(/\/publish/)
-await page.getByRole('heading', { name: 'Destinations' }).waitFor()
-await hold(350)
-await clickOn(page.getByText('Download', { exact: true }).nth(1))
-await sleep(300)
-// The Listing card further down has a Draft listing button too, earlier in the page.
-await clickOn(page.getByText('Draft listing', { exact: true }).last())
-await page.getByText('Title', { exact: true }).first().waitFor()
-await sleep(250)
-await clickOn(page.getByText('Title', { exact: true }).first())
-await sleep(200)
-await clickOn(page.getByRole('link', { name: /^civitai/ }).or(page.getByRole('button', { name: /^civitai/ })).first())
-await sleep(300)
-const linkField = page.getByRole('textbox', { name: 'Model link on civitai' })
-await bringIntoView(linkField)
-await typeInto(linkField, CIVITAI_LINK)
-mark('linkTyped')
-await clickOn(page.getByRole('button', { name: 'Save link' }).first())
-await page.getByText(/is live on civitai/).waitFor()
-mark('publishDone')
-await sleep(300)
-await backToTop()
-await settleImages()
-await glide({ x: 640, y: 600 }, 500)
-await sleep(400)
-
 await stop()
 
 const shot = (frames.at(-1).at - frames[0].at) / 1000
