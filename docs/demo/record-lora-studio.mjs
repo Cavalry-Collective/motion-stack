@@ -15,12 +15,8 @@
  * Headless Chromium creates a new LoRA and walks it through the four stages.
  * Every field is typed. The GPU jobs are the test-mode stub's: the script plays
  * the worker, posts progress and finishes each job in quick succession, and
- * paints each result with a picture from a real run before the webhook lands. The browser reaches nothing but the local stack: every other request is
- * aborted, so "Open civitai" opens nothing.
- *
- * A speed-run clock is drawn over the header afterwards. It is labelled
- * "Simulated · sped up", and its splits are estimates of real elapsed time on
- * warm workers (SPLITS below), not the length of the recording.
+ * paints each result with a picture from a real run before the webhook lands.
+ * The browser reaches nothing but the local stack: every other request is aborted.
  *
  * The pictures, captions and instructions come from a LoRA made for real,
  * exported to a folder that DEMO_SOURCE names. manifest.json there holds:
@@ -85,56 +81,17 @@ function realPrompt (text) {
 }
 const EPOCHS = 10
 
-/* What the clock shows, in seconds of real time, at each moment of the run.
-   They are estimates for one creator on warm workers: image edit takes about
-   12 s an image on four workers, and an SDXL run about 11 minutes. */
-const CLOCK = {
-  start: 0,
-  subjectDone: 30,          // name, family, one photo; the trigger word is the suggested one
-  instructionsAsked: 62,
-  generateClicked: 95,      // the planner writes 16 instructions
-  generationDone: 170,      // 17 images, four workers
-  datasetDone: 215,         // a look down the set, two pictures opened
-  trainClicked: 225,
-  trained: 890,             // about 11 minutes of training, test renders included
-  trainDone: 905,
-  reviewDone: 925,          // a look at the test renders
-}
-/* The clock is drawn as an overlay, dark and monospaced like a speedrun splits
-   timer, so it reads as added to the recording rather than part of the app. */
-const CLOCK_HTML = `<body style="margin:0;background:transparent">
-<div id="clock" style="display:inline-flex;align-items:center;gap:16px;padding:5px 12px 5px 11px;
-  background:#14161c;color:#fff;border-radius:9px;font:12px/1.2 Menlo,ui-monospace,monospace">
-  <div><div id="total" style="font-size:19px;font-weight:700;letter-spacing:.02em"></div>
-    <div style="font-size:8px;letter-spacing:.08em;color:#ff8a80;margin-top:2px">SIMULATED · SPED UP</div></div>
-  <div id="splits" style="display:flex;gap:12px"></div>
-</div>
-<script>
-  const names = ['SUBJECT', 'DATASET', 'TRAIN', 'REVIEW']
-  const colours = { done: '#7ee2a8', live: '#ffffff', next: '#5d6370' }
-  window.show = (total, splits) => {
-    document.getElementById('total').textContent = total
-    document.getElementById('splits').innerHTML = splits.map((split, index) =>
-      '<div style="min-width:52px"><div style="font-size:8px;letter-spacing:.08em;color:#9aa0ab">' + names[index] +
-      '</div><div style="font-size:12.5px;margin-top:2px;color:' + colours[split.state] + '">' + split.time + '</div></div>').join('')
-  }
-</script></body>`
-const STAGES = [
-  { name: 'Subject', ends: 'subjectDone' },
-  { name: 'Dataset', ends: 'datasetDone' },
-  { name: 'Train', ends: 'trainDone' },
-  { name: 'Review', ends: 'reviewDone' },
-]
+/* An SDXL run takes about 11 minutes over EPOCHS on a warm worker; training reports time left from this. */
+const SECONDS_PER_EPOCH = 66
 
 /* ── how it is shot ── */
 
 const VIEWPORT = { width: 1280, height: 800 } // the desktop layout, with the drawer beside the grid
 const POINTER_PACE = 0.55    // pointer moves take this share of their natural time
 const HOLD_CAP_MS = 300      // the longest an unmarked still state is shown
-const FINAL_HOLD_MS = 2600   // long enough to read the last screen and the clock before the loop
+const FINAL_HOLD_MS = 2600   // long enough to read the last screen before the loop
 const PLAYBACK_RATE = 1.5    // the whole GIF plays this much faster than it was shot
 const TYPING_DELAY_MS = 80   // per key, as shot; a quick typist once played back
-const CLOCK_AT = { x: 262, y: 6 } // the speed-run clock sits in the header's empty middle
 const FPS = 20               // smooth enough for a glide; fewer frames while scrolling
 const COLORS = 256           // the most a GIF palette holds
 
@@ -274,8 +231,8 @@ async function hold (ms) {
   await sleep(ms)
   holds.push({ from, to: Date.now(), capMs: ms })
 }
-/** Sets the speed-run clock to one of the CLOCK readings at this moment. */
-const mark = name => marks.push({ at: Date.now(), seconds: CLOCK[name], name })
+/** Notes when a moment of the run happened, for the timings printed at the end. */
+const mark = name => marks.push({ at: Date.now(), name })
 /** Plays a wait back in about `targetMs`, however long it really took. */
 function fastForward (targetMs) {
   const from = Date.now()
@@ -407,11 +364,10 @@ await clickOn(primary())
 mark('trainClicked')
 const training = fastForward(4800)
 const [trainJob] = await settledOpenJobs(loraId)
-const secondsPerEpoch = (CLOCK.trained - CLOCK.trainClicked) / EPOCHS
 for (let epoch = 1; epoch <= EPOCHS; epoch++) {
   await reportProgress(trainJob, {
     phase: 'train', step: epoch, total: EPOCHS,
-    metrics: { epoch, total_epochs: EPOCHS, loss: 0.14 - epoch * 0.006, eta_s: Math.round((EPOCHS - epoch) * secondsPerEpoch) },
+    metrics: { epoch, total_epochs: EPOCHS, loss: 0.14 - epoch * 0.006, eta_s: (EPOCHS - epoch) * SECONDS_PER_EPOCH },
   })
   await runsPolled()
 }
@@ -441,10 +397,9 @@ await stop()
 const shot = (frames.at(-1).at - frames[0].at) / 1000
 console.log(`captured ${frames.length} frames over ${shot.toFixed(1)}s`)
 const plan = timeline(frames, { holdCapMs: HOLD_CAP_MS, finalHoldMs: FINAL_HOLD_MS, holds, fastForwards, playbackRate: PLAYBACK_RATE })
-const overlay = await drawClock(plan)
 await browser.close()
 fs.mkdirSync(path.dirname(OUT), { recursive: true })
-encode(plan.states, OUT, WORK, { fps: FPS, colors: COLORS, overlay })
+encode(plan.states, OUT, WORK, { fps: FPS, colors: COLORS })
 for (const { name, at } of marks) console.log(`  ${plan.toOutput(at).toFixed(2)}s  ${name}`)
 // The servers' open pipes would keep Node alive; exiting runs the clean-up.
 process.exit(0)
@@ -523,52 +478,6 @@ function rewordText (text) {
     .replace(/, test-fixture description/g, '')
     .replace(/A test-fixture (\S+) LoRA listing\./, 'A $1 LoRA trained on SDXL.')
 }
-/**
- * Draws the speed-run clock, one PNG per output frame. The clock runs between
- * the CLOCK readings set during the run, so it ticks smoothly in the GIF and
- * reads the estimated real time at each marked moment.
- */
-async function drawClock ({ toOutput, seconds }) {
-  const points = marks.map(({ at, seconds: reading }) => ({ t: toOutput(at), reading }))
-  const readingAt = t => {
-    if (t <= points[0].t) return points[0].reading
-    const after = points.findIndex(point => point.t >= t)
-    if (after === -1) return points.at(-1).reading
-    const before = points[after - 1]
-    const span = points[after].t - before.t
-    return before.reading + (points[after].reading - before.reading) * (span > 0 ? (t - before.t) / span : 1)
-  }
-  const clock = value => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`
-  const dir = path.join(WORK, 'clock')
-  fs.mkdirSync(dir)
-  const board = await browser.newPage({ viewport: { width: 460, height: 60 } })
-  await board.setContent(CLOCK_HTML)
-  const drawn = new Map()
-  const count = Math.ceil(seconds * FPS) + 1
-  for (let index = 0; index < count; index++) {
-    const now = readingAt(index / FPS)
-    let begun = 0
-    const splits = STAGES.map(stage => {
-      const ends = CLOCK[stage.ends]
-      const split = now >= ends ? { time: clock(ends - begun), state: 'done' }
-        : now >= begun && (begun > 0 || now > 0) ? { time: clock(now - begun), state: 'live' }
-          : { time: '–:––', state: 'next' }
-      begun = ends
-      return split
-    })
-    const key = JSON.stringify([clock(now), splits])
-    let picture = drawn.get(key)
-    if (!picture) {
-      await board.evaluate(([total, parts]) => window.show(total, parts), [clock(now), splits])
-      picture = await board.locator('#clock').screenshot({ omitBackground: true, type: 'png' })
-      drawn.set(key, picture)
-    }
-    fs.writeFileSync(path.join(dir, `c${String(index).padStart(5, '0')}.png`), picture)
-  }
-  await board.close()
-  return { pattern: path.join(dir, 'c%05d.png'), ...CLOCK_AT }
-}
-
 /* ── helpers ── */
 
 /** Signs in through the real screens. A fresh database enrols the authenticator first. */
