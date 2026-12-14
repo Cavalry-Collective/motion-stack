@@ -36,7 +36,7 @@ export const jobProgressSchema = z
     phase: z.string().min(1),
     step: z.number().int().nullable().optional(),
     total: z.number().int().nullable().optional(),
-    metrics: z.record(z.any()).optional(),
+    metrics: z.record(z.string(), z.any()).optional(),
   })
   .passthrough();
 

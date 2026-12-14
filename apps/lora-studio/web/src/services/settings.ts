@@ -52,8 +52,8 @@ export type CatalogAxisSetting = z.infer<typeof catalogAxisSchema>;
 export type AxesCatalog = z.infer<typeof axesCatalogSchema>;
 
 const settingsSchema = z.object({
-  tokens: z.record(z.enum(TOKEN_NAMES), maskedTokenSchema),
-  endpoints: z.record(z.enum(ENDPOINT_NAMES), endpointViewSchema),
+  tokens: z.partialRecord(z.enum(TOKEN_NAMES), maskedTokenSchema),
+  endpoints: z.partialRecord(z.enum(ENDPOINT_NAMES), endpointViewSchema),
   // defaults is open-keyed jsonb: strings, numbers, and structured values (axes_catalog).
   defaults: z.record(z.string(), z.unknown()),
   // The recommended value of each prompt and training recipe, for Reset to recommended.

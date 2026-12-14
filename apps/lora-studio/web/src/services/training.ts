@@ -66,7 +66,7 @@ const checkpointSchema = z.object({
 
 export type Checkpoint = z.infer<typeof checkpointSchema>;
 
-const familyDefaultsSchema = z.record(z.enum(FAMILIES), trainingParamsSchema.omit({ sample_prompt: true }));
+const familyDefaultsSchema = z.partialRecord(z.enum(FAMILIES), trainingParamsSchema.omit({ sample_prompt: true }));
 
 export type FamilyDefaults = z.infer<typeof familyDefaultsSchema>;
 
