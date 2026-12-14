@@ -4,6 +4,8 @@ import { after, test } from "node:test";
 
 import pg from "pg";
 
+import { RATING_REASONS } from "../src/modules/preview/domain/rating-reasons.js";
+
 import { migrate, testEnv } from "./helpers/harness.js";
 
 // The base up → down → up round-trip gate (apps/lora-studio/db/CLAUDE.md "Prove the down path"), run on
@@ -173,6 +175,33 @@ test("a LoRA's planner instructions column comes and goes with its migration", (
 
 test("a job's worker id column comes and goes with its migration", () =>
   assertColumnRoundTrip("1792972800000_add_job_worker_id", "jobs", "worker_id"));
+
+test("a thumbs-down's reason stores every reason the app offers, and comes and goes with its migration", async () => {
+  const url = scratchUrl.toString();
+  await migrate(url, "up");
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const { rows } = await client.query(
+      `INSERT INTO workflows (name, trigger_word, type, family) VALUES ('reasons', 'reasons1', 'character', 'sdxl') RETURNING id`,
+    );
+    const { rows: targets } = await client.query(
+      `INSERT INTO training_targets (workflow_id, family, checkpoint_id) VALUES ($1, 'sdxl', 'sdxl-1.0') RETURNING id`,
+      [rows[0].id],
+    );
+    const { rows: batches } = await client.query(
+      `INSERT INTO preview_batches (workflow_id, target_id, request) VALUES ($1, $2, '{}'::jsonb) RETURNING id`,
+      [rows[0].id, targets[0].id],
+    );
+    for (const reason of RATING_REASONS) {
+      await client.query(`INSERT INTO render_ratings (batch_id, pathname, rating, reason) VALUES ($1, $2, -1, $3)`, [batches[0].id, reason, reason]);
+    }
+    await assert.rejects(client.query(`INSERT INTO render_ratings (batch_id, pathname, reason) VALUES ($1, 'x', 'other')`, [batches[0].id]));
+  } finally {
+    await client.end();
+  }
+  await assertColumnRoundTrip("1797033600000_add_render_rating_reason", "render_ratings", "reason");
+});
 
 test("a LoRA's effort is copied from the size of its composed plan, and comes and goes with its migration", async () => {
   const migration = "1796947200000_add_effort_test_prompt_and_render_ratings";
