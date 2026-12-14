@@ -204,7 +204,7 @@ test("GET /workflows/:id returns the full wizard state; an unknown id is 404", a
   assert.equal(missing.json().error.code, "WORKFLOW_NOT_FOUND");
 });
 
-test("PATCH /workflows/:id renames, advances the step, sets the recommended weight, and rejects an unknown step or trigger word", async () => {
+test("PATCH /workflows/:id renames, advances the step, sets the recommended weight and test prompt, and rejects an unknown step or trigger word", async () => {
   const workflow = await createWorkflow();
 
   // "source" is no longer on the path (mode is chosen on Start); first real step is references.
@@ -224,6 +224,18 @@ test("PATCH /workflows/:id renames, advances the step, sets the recommended weig
   for (const recommended_weight of [2.5, 0.83]) {
     const refused = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { recommended_weight } });
     assert.equal(refused.statusCode, 400);
+  }
+
+  // The post-training test prompt is the creator's own until they reset it; blank resets it too.
+  assert.equal(weighted.json().testPrompt, null);
+  const prompted = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompt: " on a beach " } });
+  assert.equal(prompted.json().testPrompt, "on a beach");
+  const renamedOnly = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { name: "Renamed again" } });
+  assert.equal(renamedOnly.json().testPrompt, "on a beach", "a patch without the prompt leaves it alone");
+  for (const test_prompt of [null, "  "]) {
+    await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompt: "again" } });
+    const reset = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompt } });
+    assert.equal(reset.json().testPrompt, null);
   }
 
   const badStep = await authed({

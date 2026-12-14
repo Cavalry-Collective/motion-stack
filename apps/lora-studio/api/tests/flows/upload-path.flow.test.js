@@ -231,6 +231,20 @@ test("Upload path: create, upload, caption, train, deliver", async (t) => {
     assert.equal(finished.length, 2);
     assert.ok(finished.every((run) => run.status === "succeeded"));
     assert.ok(finished.every((run) => run.files.length > 0 && run.files.at(-1).final === true));
+
+    // Each finished run starts its test: the default prompt, the first caption, at three
+    // weights on one seed, sized by the LoRA's effort.
+    const detail = (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}` })).json();
+    assert.ok(detail.testPromptDefault.startsWith("e2eshot"));
+    const batches = (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/previews` })).json().data;
+    assert.equal(batches.length, 2);
+    for (const batch of batches) {
+      assert.equal(batch.request.source, "training");
+      const renders = batch.request.renders;
+      assert.deepEqual(renders.map((render) => render.lora_weight), [0.6, 0.8, 1.0]);
+      assert.equal(new Set(renders.map((render) => render.seed)).size, 1);
+      assert.ok(renders.every((render) => render.prompt === detail.testPromptDefault && render.width === 1024));
+    }
   });
 
   await t.test("Deliver — deliverables reflects both trained targets", async () => {

@@ -3,11 +3,12 @@ import {
   deletePreviewRenderQuerySchema,
   listPreviewsQuerySchema,
   promptSuggestionSchema,
+  rateRenderSchema,
   setListedRendersSchema,
 } from "../dtos/preview.dtos.js";
 
 /** One Fastify plugin for the preview module (stacks/vercel-csr/backend.md "Bindings"). */
-export function previewRoutes({ createPreview, listPreviews, suggestPrompt, deletePreviewBatch, deletePreviewRender, setListedRenders }) {
+export function previewRoutes({ createPreview, listPreviews, suggestPrompt, deletePreviewBatch, deletePreviewRender, setListedRenders, rateRender }) {
   return async function routes(app) {
     app.post("/workflows/:id/previews", async (request, reply) => {
       const batch = await createPreview(request.params.id, createPreviewSchema.parse(request.body));
@@ -30,6 +31,10 @@ export function previewRoutes({ createPreview, listPreviews, suggestPrompt, dele
 
     app.put("/workflows/:id/previews/:batchId/listed", async (request) =>
       setListedRenders(request.params.id, request.params.batchId, setListedRendersSchema.parse(request.body)),
+    );
+
+    app.put("/workflows/:id/previews/:batchId/ratings", async (request) =>
+      rateRender(request.params.id, request.params.batchId, rateRenderSchema.parse(request.body)),
     );
 
     // The render is named in the query: its pathname holds slashes, and a Blob locator is a whole URL.

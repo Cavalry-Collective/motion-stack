@@ -36,7 +36,7 @@ export function makeDeletePreviewBatch({ workflowsRepo, previewBatchesRepo, stor
  * DELETE /workflows/:id/previews/:batchId/renders?pathname= — one finished render. The
  * batch goes with its last render, so the Test grid never keeps an empty batch.
  */
-export function makeDeletePreviewRender({ workflowsRepo, previewBatchesRepo, storagePort, withTransaction }) {
+export function makeDeletePreviewRender({ workflowsRepo, previewBatchesRepo, renderRatingsRepo, storagePort, withTransaction }) {
   return async function deletePreviewRender(workflowId, batchId, { pathname }) {
     const files = await withTransaction(async (client) => {
       const batch = await lockBatchOnWorkflow({ workflowsRepo, previewBatchesRepo }, workflowId, batchId, client);
@@ -45,6 +45,7 @@ export function makeDeletePreviewRender({ workflowsRepo, previewBatchesRepo, sto
 
       if (remaining.length === 0) await previewBatchesRepo.remove(batch.id, client);
       else {
+        await renderRatingsRepo.remove(batch.id, pathname, client);
         await previewBatchesRepo.update(batch.id, { results: { ...batch.results, renders: remaining } }, client);
         if (batch.listed.includes(pathname)) {
           await previewBatchesRepo.setListed(batch.id, batch.listed.filter((listed) => listed !== pathname), client);
@@ -69,6 +70,23 @@ export function makeSetListedRenders({ workflowsRepo, previewBatchesRepo, withTr
       const unknown = pathnames.find((pathname) => !rendered.has(pathname));
       if (unknown) throw badRequest("RENDER_NOT_IN_BATCH", "That image is not in this batch.");
       return previewBatchesRepo.setListed(batch.id, [...new Set(pathnames)], client);
+    });
+  };
+}
+
+/**
+ * PUT /workflows/:id/previews/:batchId/ratings — the creator's verdict on one finished
+ * render. It is a record for the next retrain; it changes no setting by itself.
+ */
+export function makeRateRender({ workflowsRepo, previewBatchesRepo, renderRatingsRepo, withTransaction }) {
+  return async function rateRender(workflowId, batchId, { pathname, rating, feedback }) {
+    return withTransaction(async (client) => {
+      const batch = await lockBatchOnWorkflow({ workflowsRepo, previewBatchesRepo }, workflowId, batchId, client);
+      assertBatchSettled(batch);
+      if (!(batch.results?.renders ?? []).some((render) => render.pathname === pathname)) {
+        throw badRequest("RENDER_NOT_IN_BATCH", "That image is not in this batch.");
+      }
+      return renderRatingsRepo.set({ batchId: batch.id, pathname, rating, feedback }, client);
     });
   };
 }

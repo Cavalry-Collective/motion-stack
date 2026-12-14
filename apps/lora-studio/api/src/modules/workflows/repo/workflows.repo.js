@@ -1,6 +1,6 @@
 import { DEFAULT_CLOTHING_MODE } from "../domain/workflow.js";
 
-const COLUMNS = `id, name, trigger_word, type, family, source_mode, current_step, description, clothing_mode, clothing_description, recommended_weight, created_at, updated_at`;
+const COLUMNS = `id, name, trigger_word, type, family, source_mode, current_step, description, clothing_mode, clothing_description, recommended_weight, effort, test_prompt, created_at, updated_at`;
 
 const toWorkflow = (row) => ({
   id: row.id,
@@ -15,6 +15,8 @@ const toWorkflow = (row) => ({
   clothingDescription: row.clothing_description,
   // numeric comes back from pg as a string.
   recommendedWeight: row.recommended_weight === null ? null : Number(row.recommended_weight),
+  effort: row.effort,
+  testPrompt: row.test_prompt,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -30,14 +32,15 @@ export function makeWorkflowsRepo({ pool }) {
         description = null,
         clothingMode = null,
         clothingDescription = null,
+        effort = null,
       },
       client = pool,
     ) {
       const { rows } = await client.query(
-        `INSERT INTO workflows (name, trigger_word, type, family, description, clothing_mode, clothing_description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO workflows (name, trigger_word, type, family, description, clothing_mode, clothing_description, effort)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          RETURNING ${COLUMNS}`,
-        [name, triggerWord, type, family, description, clothingMode ?? DEFAULT_CLOTHING_MODE, clothingDescription],
+        [name, triggerWord, type, family, description, clothingMode ?? DEFAULT_CLOTHING_MODE, clothingDescription, effort],
       );
       return toWorkflow(rows[0]);
     },
@@ -67,7 +70,11 @@ export function makeWorkflowsRepo({ pool }) {
       return rows.map(toWorkflow);
     },
 
-    /** Any subset; an omitted field leaves its column untouched. */
+    /**
+     * Any subset; an omitted field leaves its column untouched. `testPrompt` alone can be
+     * cleared: null hands the test back to the default caption, so undefined is the only
+     * "leave it".
+     */
     async update(
       id,
       {
@@ -81,6 +88,8 @@ export function makeWorkflowsRepo({ pool }) {
         clothingMode = null,
         clothingDescription = null,
         recommendedWeight = null,
+        effort = null,
+        testPrompt = undefined,
       },
       client = pool,
     ) {
@@ -95,10 +104,12 @@ export function makeWorkflowsRepo({ pool }) {
                 type         = COALESCE($8, type),
                 clothing_mode        = COALESCE($9, clothing_mode),
                 clothing_description = COALESCE($10, clothing_description),
-                recommended_weight   = COALESCE($11, recommended_weight)
+                recommended_weight   = COALESCE($11, recommended_weight),
+                effort               = COALESCE($12, effort),
+                test_prompt          = CASE WHEN $13::boolean THEN $14 ELSE test_prompt END
           WHERE id = $1
         RETURNING ${COLUMNS}`,
-        [id, name, triggerWord, family, sourceMode, currentStep, description, type, clothingMode, clothingDescription, recommendedWeight],
+        [id, name, triggerWord, family, sourceMode, currentStep, description, type, clothingMode, clothingDescription, recommendedWeight, effort, testPrompt !== undefined, testPrompt ?? null],
       );
       return rows[0] ? toWorkflow(rows[0]) : null;
     },

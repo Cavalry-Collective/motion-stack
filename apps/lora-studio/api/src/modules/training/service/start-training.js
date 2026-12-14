@@ -1,7 +1,6 @@
 import { badRequest, conflict, notFound } from "../../../shared/utils/errors.js";
 import { isTerminal } from "../../jobs/domain/job.js";
-import { captionWithTrigger, selectTrainableItems } from "../domain/dataset-zip.js";
-import { buildFinalSamples } from "../domain/train-job.js";
+import { selectTrainableItems } from "../domain/dataset-zip.js";
 import { paramsFromSettings } from "../domain/training-params.js";
 
 /**
@@ -113,10 +112,6 @@ export function makeStartTraining({
       resolution: Math.max(...resolved.map((target) => target.params.resolution ?? 1024)),
     });
 
-    const finalSamples = buildFinalSamples(
-      trainable.map((item) => captionWithTrigger({ triggerWord: workflow.triggerWord, caption: item.caption })),
-    );
-
     const runs = [];
     for (const target of resolved) {
       runs.push(
@@ -126,7 +121,6 @@ export function makeStartTraining({
           target,
           datasetLocator: dataset.locator,
           seed,
-          finalSamples,
         }),
       );
     }

@@ -51,6 +51,7 @@ export function makeDuplicateWorkflow({
             triggerWord: original.triggerWord,
             type: original.type,
             family: original.family,
+            effort: original.effort,
           },
           client,
         );

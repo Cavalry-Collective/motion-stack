@@ -3,6 +3,7 @@
 // that document, not the handler, is the contract, so a change to it lands here.
 
 import { buildUploadTarget } from "../../storage/domain/upload-token-port.js";
+import { captionWithTrigger } from "./dataset-zip.js";
 
 /**
  * The complete job input, field for field.
@@ -21,7 +22,6 @@ import { buildUploadTarget } from "../../storage/domain/upload-token-port.js";
  *   params: Record<string, unknown>,
  *   prefix: string,
  *   seed?: number,
- *   finalSamples?: { prompts: string[], lora_weight: number } | null,
  *   callbacks: { tokenUrl: string, tokenHeaders: Record<string, string>, uploadToken?: string, uploadApiUrl?: string, progressUrl: string, progressSecret: string },
  * }} input
  */
@@ -34,7 +34,6 @@ export function buildTrainInput({
   params,
   prefix,
   seed,
-  finalSamples = null,
   callbacks,
 }) {
   const input = {
@@ -58,31 +57,42 @@ export function buildTrainInput({
   };
 
   if (seed !== undefined) input.seed = seed;
-  if (finalSamples) input.final_samples = finalSamples;
   return input;
 }
 
-/** How many images the trainer renders at the end, and at what strength. */
-export const FINAL_SAMPLE_COUNT = 4;
-export const FINAL_SAMPLE_WEIGHT = 0.8;
+/** The weights the post-training test renders its one prompt at, on one seed. */
+export const TEST_SWEEP_WEIGHTS = [0.6, 0.8, 1.0];
+
+/** Square render size by effort: Low trades detail for a quicker, cheaper test. */
+export const TEST_RENDER_SIZE = { low: 768, standard: 1024, max: 1024 };
 
 /**
- * The first Test batch, rendered by the training worker once the last step is done, so
- * results show the moment the run finishes instead of after a second cold start. The
- * prompts are captions spread across the dataset, already trigger-first, which keeps
- * them in the vocabulary the LoRA was trained on.
+ * The prompt a test renders when the creator has not written one: the first generated
+ * image's caption, trigger-first, so it stays in the vocabulary the LoRA learned.
  *
- * @param {string[]} captions trigger-first captions, in dataset order
- * @returns {{ prompts: string[], lora_weight: number } | null}
+ * @param {{ items: { status: string, currentVersionId: string | null, caption: string | null }[], triggerWord: string | null }} input
+ * @returns {string | null}
  */
-export function buildFinalSamples(captions) {
-  const usable = captions.map((caption) => caption.trim()).filter(Boolean);
-  if (usable.length === 0) return null;
-  const count = Math.min(FINAL_SAMPLE_COUNT, usable.length);
-  const prompts = Array.from({ length: count }, (_, index) =>
-    usable[Math.floor((index * usable.length) / count)].slice(0, 1000),
-  );
-  return { prompts, lora_weight: FINAL_SAMPLE_WEIGHT };
+export function defaultTestPrompt({ items, triggerWord }) {
+  const first = items
+    .filter((item) => item.status === "generated" && item.currentVersionId)
+    .map((item) => captionWithTrigger({ triggerWord, caption: item.caption }).trim())
+    .find(Boolean);
+  return first ? first.slice(0, 1000) : null;
+}
+
+/**
+ * The renders the post-training test sends: one prompt at each sweep weight, all on one
+ * seed, so the only thing that changes across them is how strongly the LoRA applies.
+ *
+ * @param {{ testPrompt: string | null, defaultPrompt: string | null, effort: string | null, seed: number }} input
+ * @returns {{ prompt: string, lora_weight: number, seed: number, width: number, height: number }[] | null}
+ */
+export function buildTestSweep({ testPrompt, defaultPrompt, effort, seed }) {
+  const prompt = testPrompt?.trim() || defaultPrompt;
+  if (!prompt) return null;
+  const size = TEST_RENDER_SIZE[effort] ?? TEST_RENDER_SIZE.standard;
+  return TEST_SWEEP_WEIGHTS.map((weight) => ({ prompt, lora_weight: weight, seed, width: size, height: size }));
 }
 
 /**

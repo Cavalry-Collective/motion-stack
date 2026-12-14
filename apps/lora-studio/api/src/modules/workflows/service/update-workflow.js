@@ -5,7 +5,7 @@ import { furthestStep } from "../domain/workflow.js";
  * except `current_step`, which the domain clamps so progress only moves forward
  * (workflow.js `furthestStep`): going back to an earlier screen and pressing Next
  * there used to rewind the workflow's recorded position, un-completing real work. */
-export function makeUpdateWorkflow({ workflowsRepo, datasetItemsRepo, plansRepo }) {
+export function makeUpdateWorkflow({ workflowsRepo, datasetItemsRepo, plansRepo, updatePlanSettings }) {
   return async function updateWorkflow(workflowId, patch) {
     const existing = await workflowsRepo.findById(workflowId);
     if (!existing) throw notFound("WORKFLOW_NOT_FOUND", "That workflow was not found.");
@@ -43,6 +43,19 @@ export function makeUpdateWorkflow({ workflowsRepo, datasetItemsRepo, plansRepo 
       );
     }
 
+    // Effort sets how many images a generated dataset holds, so it is fixed once any
+    // exist. An uploaded dataset's size is the creator's own, so there it stays open.
+    const effortChanges = patch.effort != null && patch.effort !== existing.effort;
+    if (effortChanges && existing.sourceMode !== "upload_dataset") {
+      const { total } = await datasetItemsRepo.summary(workflowId);
+      if (total > 0) {
+        throw conflict(
+          "WORKFLOW_EFFORT_SET",
+          "This LoRA's dataset is already generated at its effort. Duplicate it to change the effort.",
+        );
+      }
+    }
+
     // Custom clothing is only a choice once there is something to dress the subject in.
     const clothingMode = patch.clothing_mode ?? existing.clothingMode;
     const clothingDescription = patch.clothing_description ?? existing.clothingDescription;
@@ -61,8 +74,16 @@ export function makeUpdateWorkflow({ workflowsRepo, datasetItemsRepo, plansRepo 
       clothingMode: patch.clothing_mode ?? null,
       clothingDescription: patch.clothing_description ?? null,
       recommendedWeight: patch.recommended_weight ?? null,
+      effort: patch.effort ?? null,
+      testPrompt: patch.test_prompt,
     });
     if (!updated) throw notFound("WORKFLOW_NOT_FOUND", "That workflow was not found.");
+
+    // A character plan already composed is resized to the new effort, so Dataset shows
+    // the count the creator just chose.
+    if (effortChanges && (await plansRepo.findByWorkflow(workflowId))?.recipe) {
+      await updatePlanSettings(workflowId, { recipe: {} });
+    }
     return updated;
   };
 }

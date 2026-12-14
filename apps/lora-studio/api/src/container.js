@@ -47,9 +47,10 @@ import {
   makeReconcileInFlightJobs,
   makeReconcileWorkflowJobs,
 } from "./modules/jobs/service/reconcile-runpod-jobs.js";
+import { makeRenderRatingsRepo } from "./modules/preview/repo/render-ratings.repo.js";
 import { makePreviewBatchesRepo } from "./modules/preview/repo/preview-batches.repo.js";
 import { makeCreatePreview } from "./modules/preview/service/create-preview.js";
-import { makeDeletePreviewBatch, makeDeletePreviewRender, makeSetListedRenders } from "./modules/preview/service/delete-previews.js";
+import { makeDeletePreviewBatch, makeDeletePreviewRender, makeRateRender, makeSetListedRenders } from "./modules/preview/service/delete-previews.js";
 import { makeListPreviews } from "./modules/preview/service/list-previews.js";
 import { makeSuggestPrompt } from "./modules/preview/service/suggest-prompt.js";
 import { makeCivitaiPublisher } from "./modules/publishing/repo/civitai.publisher.js";
@@ -94,6 +95,7 @@ import { makeBuildDatasetZip } from "./modules/training/service/build-dataset-zi
 import { makeManageCheckpoints } from "./modules/training/service/manage-checkpoints.js";
 import { makeManageRuns } from "./modules/training/service/manage-runs.js";
 import { makeManageTargets } from "./modules/training/service/manage-targets.js";
+import { makeStartPostTrainingTest } from "./modules/training/service/start-post-training-test.js";
 import { makeStartTraining } from "./modules/training/service/start-training.js";
 import { makeTrainingSubmitter } from "./modules/training/service/training-submitter.js";
 import { makePlansRepo } from "./modules/workflows/repo/plans.repo.js";
@@ -257,6 +259,7 @@ export function buildContainer({ env, overrides = {} } = {}) {
     checkpointsRepo: asFunction(makeCheckpointsRepo).singleton(),
     runsRepo: asFunction(makeRunsRepo).singleton(),
     previewBatchesRepo: asFunction(makePreviewBatchesRepo).singleton(),
+    renderRatingsRepo: asFunction(makeRenderRatingsRepo).singleton(),
     publishesRepo: asFunction(makePublishesRepo).singleton(),
     jobsRepo: asFunction(makeJobsRepo).singleton(),
 
@@ -324,6 +327,7 @@ export function buildContainer({ env, overrides = {} } = {}) {
     buildDatasetZip: asFunction(makeBuildDatasetZip).singleton(),
     trainingSubmitter: asFunction(makeTrainingSubmitter).singleton(),
     startTraining: asFunction(makeStartTraining).singleton(),
+    startPostTrainingTest: asFunction(makeStartPostTrainingTest).singleton(),
     manageRuns: asFunction(makeManageRuns).singleton(),
 
     // Use cases — preview batches
@@ -332,6 +336,7 @@ export function buildContainer({ env, overrides = {} } = {}) {
     deletePreviewBatch: asFunction(makeDeletePreviewBatch).singleton(),
     deletePreviewRender: asFunction(makeDeletePreviewRender).singleton(),
     setListedRenders: asFunction(makeSetListedRenders).singleton(),
+    rateRender: asFunction(makeRateRender).singleton(),
     suggestPrompt: asFunction(makeSuggestPrompt).singleton(),
 
     // Use cases — deliver: listing draft, deliverables, publish

@@ -502,7 +502,7 @@ test("Expand path: create, plan, expand, caption, train, preview, deliver", asyn
     await completeJob(await cradle().jobsRepo.findById(batch.jobId));
 
     const previews = (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/previews` })).json();
-    // Each finished run already left its closing samples as a Test batch; the sweep is the one more.
+    // Each finished run already started its test as a batch; the sweep is the one more.
     const fromTraining = previews.data.filter((entry) => entry.request.source === "training");
     assert.ok(fromTraining.length > 0);
     assert.equal(previews.totalRecords, fromTraining.length + 1);

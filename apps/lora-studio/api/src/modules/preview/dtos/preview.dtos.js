@@ -68,6 +68,23 @@ export const setListedRendersSchema = z
   .object({ pathnames: z.array(z.string().min(1)).max(MAX_RENDERS) })
   .strict();
 
+/**
+ * PUT /workflows/:id/previews/:batchId/ratings: the creator's thumbs up (1) or down (-1)
+ * on one render, and an optional note. Null clears either; both null clears the rating.
+ */
+export const rateRenderSchema = z
+  .object({
+    pathname: z.string().min(1),
+    rating: z.union([z.literal(1), z.literal(-1)]).nullable(),
+    feedback: z
+      .string()
+      .trim()
+      .max(300)
+      .nullable()
+      .transform((value) => (value === "" ? null : value)),
+  })
+  .strict();
+
 export const listPreviewsQuerySchema = paginationQuerySchema.extend({
   target_id: z.string().uuid().optional(),
 });

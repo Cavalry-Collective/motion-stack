@@ -402,7 +402,7 @@ test("the Civitai token is spliced onto the submitted input only, never onto wha
   assert.equal(stored.results.renders.length, 1, "the rest of the output is untouched");
 });
 
-test("Test renders keep the creator's words, are picked for the listing, and are deleted one at a time or a batch at once, never while rendering", async () => {
+test("Test renders keep the creator's words, are picked for the listing, are rated, and are deleted one at a time or a batch at once, never while rendering", async () => {
   const { workflow, target } = await seedTrainedWorkflow();
   const previewsUrl = `/internal/v1/workflows/${workflow.id}/previews`;
   const deleteRender = (batchId, pathname, workflowId = workflow.id) =>
@@ -436,8 +436,13 @@ test("Test renders keep the creator's words, are picked for the listing, and are
   assert.equal(whileQueued.json().error.code, "PREVIEW_BATCH_RUNNING");
   assert.equal((await deleteRender(batch.id, "anything.png")).json().error.code, "PREVIEW_BATCH_RUNNING");
   assert.equal((await setListed([])).json().error.code, "PREVIEW_BATCH_RUNNING");
+  const rate = (payload, batchId = batch.id) => authed({ method: "PUT", url: `${previewsUrl}/${batchId}/ratings`, payload });
+  assert.equal((await rate({ pathname: "anything.png", rating: 1, feedback: null })).json().error.code, "PREVIEW_BATCH_RUNNING");
 
   await completeJob(await cradle().jobsRepo.findById(batch.jobId));
+  // The test the finished run started renders too.
+  const started = (await authed({ method: "GET", url: previewsUrl })).json().data.find((entry) => entry.request.source === "training");
+  await completeJob(await cradle().jobsRepo.findById(started.jobId));
   const listed = (await authed({ method: "GET", url: previewsUrl })).json().data;
   const [first, second] = listed
     .find((entry) => entry.id === batch.id)
@@ -471,11 +476,27 @@ test("Test renders keep the creator's words, are picked for the listing, and are
   assert.equal((await setListed([first], batch.id)).statusCode, 200);
   assert.equal((await authed({ method: "PUT", url: `/internal/v1/workflows/${otherWorkflow.id}/previews/${batch.id}/listed`, payload: { pathnames: [] } })).statusCode, 404);
 
-  // One render goes, with its file; the other stays.
+  // A thumb and an optional note are kept on one render, and come back with the batch.
+  assert.deepEqual((await rate({ pathname: first, rating: -1, feedback: "  face too soft " })).json(), { pathname: first, rating: -1, feedback: "face too soft" });
+  assert.deepEqual((await rate({ pathname: second, rating: 1, feedback: null })).json(), { pathname: second, rating: 1, feedback: null });
+  assert.equal((await rate({ pathname: first, rating: 0, feedback: null })).statusCode, 400);
+  assert.equal((await rate({ pathname: first, rating: 1, feedback: "x".repeat(301) })).statusCode, 400);
+  assert.equal((await rate({ pathname: "not-in-this-batch.png", rating: 1, feedback: null })).json().error.code, "RENDER_NOT_IN_BATCH");
+  const rated = (await authed({ method: "GET", url: previewsUrl })).json().data.find((entry) => entry.id === batch.id);
+  assert.deepEqual(rated.ratings, [
+    { pathname: first, rating: -1, feedback: "face too soft" },
+    { pathname: second, rating: 1, feedback: null },
+  ]);
+  // Clearing both takes the rating away.
+  await rate({ pathname: second, rating: null, feedback: "" });
+  assert.deepEqual((await authed({ method: "GET", url: previewsUrl })).json().data.find((entry) => entry.id === batch.id).ratings.map((entry) => entry.pathname), [first]);
+
+  // One render goes, with its file and its rating; the other stays.
   assert.equal((await deleteRender(batch.id, first)).statusCode, 204);
   const kept = (await authed({ method: "GET", url: previewsUrl })).json().data.find((entry) => entry.id === batch.id);
   assert.deepEqual(kept.results.renders.map((render) => render.pathname), [second]);
   assert.deepEqual(kept.listed, [], "a deleted render leaves the listing too");
+  assert.deepEqual(kept.ratings, []);
   assert.equal(await cradle().storagePort.read(first), null);
   assert.ok(await cradle().storagePort.read(second));
 
@@ -484,10 +505,17 @@ test("Test renders keep the creator's words, are picked for the listing, and are
   assert.equal(await cradle().previewBatchesRepo.findById(batch.id), null);
   assert.equal(await cradle().storagePort.read(second), null);
 
-  // The trainer's batch leaves Test, but its images are the run's samples and stay for Deliver.
+  // The test a finished run started is an ordinary batch: it goes with its files.
   const trainingFile = trainingBatch.results.renders[0].pathname;
   assert.equal((await deleteBatch(trainingBatch.id)).statusCode, 204);
   assert.equal((await authed({ method: "GET", url: previewsUrl })).json().totalRecords, 0);
-  assert.ok(await cradle().storagePort.read(trainingFile));
+  assert.equal(await cradle().storagePort.read(trainingFile), null);
+  // A batch recorded from the trainer's own samples, before the test moved to the preview
+  // worker, points at the run's files, which Deliver still lists: those stay.
+  const sample = await cradle().storagePort.put({ pathname: `workflows/${workflow.id}/runs/r1/samples/final_0.png`, buffer: Buffer.from("png"), contentType: "image/png" });
+  const recorded = await cradle().previewBatchesRepo.insert({ workflowId: workflow.id, targetId: target.id, request: { source: "training", renders: [] } });
+  await cradle().previewBatchesRepo.update(recorded.id, { status: "succeeded", results: { renders: [{ pathname: sample.locator }] } });
+  assert.equal((await deleteBatch(recorded.id)).statusCode, 204);
+  assert.ok(await cradle().storagePort.read(sample.locator));
   assert.equal((await deleteBatch(trainingBatch.id)).statusCode, 404);
 });

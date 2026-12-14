@@ -46,7 +46,7 @@ const generate = (workflowId, payload = {}) =>
 const bandCounts = (plan) =>
   ["close", "bust", "body"].map((band) => plan.slots.filter((slot) => slot.band === band).length);
 
-test("PATCH plan {recipe} composes a Standard or Max set across three bands", async () => {
+test("PATCH plan {recipe} composes a set across three bands, sized by the LoRA's effort", async () => {
   const flux = await createWorkflow();
   const response = await patchPlan(flux.id, { recipe: { focus: 50 } });
   assert.equal(response.statusCode, 200);
@@ -64,15 +64,20 @@ test("PATCH plan {recipe} composes a Standard or Max set across three bands", as
   // The derived axes keep Review's grouping and the planner prompt honest.
   assert.deepEqual(plan.axes[0], { name: "shot distance", values: ["face", "bust", "full-body"] });
 
-  // Every family starts at Standard; Max widens the set and keeps the Focus position.
+  // Every family starts at Standard. Effort is the LoRA's, set on Subject: Max widens the
+  // composed set at once and keeps the Focus position.
   const sdxl = await createWorkflow({ family: "sdxl", trigger_word: "k1rasdxl" });
+  assert.equal(sdxl.effort, "standard");
   assert.equal((await patchPlan(sdxl.id, { recipe: { focus: 50 } })).json().slots.length, 16);
-  const larger = (await patchPlan(sdxl.id, { recipe: { size: "max" } })).json();
+  const raised = await authed({ method: "PATCH", url: `/internal/v1/workflows/${sdxl.id}`, payload: { effort: "max" } });
+  assert.equal(raised.json().effort, "max");
+  const larger = (await authed({ method: "GET", url: `/internal/v1/workflows/${sdxl.id}` })).json().plan;
   assert.equal(larger.slots.length, 24);
   assert.deepEqual(bandCounts(larger), [8, 8, 8]);
   assert.deepEqual(larger.recipe, { focus: 50, size: "max" });
   assert.equal((await patchPlan(sdxl.id, { recipe: { focus: 50 } })).json().slots.length, 24, "a Focus move keeps the size");
-  assert.equal((await patchPlan(sdxl.id, { recipe: { size: "huge" } })).statusCode, 400);
+  assert.equal((await patchPlan(sdxl.id, { recipe: { size: "max" } })).statusCode, 400, "the plan no longer takes a size of its own");
+  assert.equal((await authed({ method: "PATCH", url: `/internal/v1/workflows/${sdxl.id}`, payload: { effort: "huge" } })).statusCode, 400);
 
   const missing = await patchPlan(randomUUID(), { recipe: { focus: 50 } });
   assert.equal(missing.statusCode, 404);
@@ -93,9 +98,8 @@ test("a deployment can start every new plan at another size, and a creator's cho
     const plan = (await call({ method: "PATCH", url: `/internal/v1/workflows/${created.id}/plan`, payload: { recipe: { focus: 50 } } })).json();
     assert.deepEqual(plan.recipe, { focus: 50, size: "low" });
     assert.equal(plan.slots.length, 12);
-    const chosen = (
-      await call({ method: "PATCH", url: `/internal/v1/workflows/${created.id}/plan`, payload: { recipe: { size: "standard" } } })
-    ).json();
+    await call({ method: "PATCH", url: `/internal/v1/workflows/${created.id}`, payload: { effort: "standard" } });
+    const chosen = (await call({ method: "GET", url: `/internal/v1/workflows/${created.id}` })).json().plan;
     assert.equal(chosen.slots.length, 16);
   } finally {
     await local.close();
@@ -184,7 +188,7 @@ test("POST plan writes an instruction for every composed slot and keeps the comp
   assert.ok(moved.slots.some((slot) => slot.instruction.length > 0));
 });
 
-test("the composition locks once the dataset is generated", async () => {
+test("the composition and the effort lock once the dataset is generated", async () => {
   const workflow = await createWorkflow();
   await addReference(workflow.id);
   await patchPlan(workflow.id, { recipe: { focus: 50 } });
@@ -204,6 +208,11 @@ test("the composition locks once the dataset is generated", async () => {
     assert.equal(response.statusCode, 409);
     assert.equal(response.json().error.code, "PLAN_LOCKED");
   }
+
+  // The effort sized the set that was generated, so it is fixed too.
+  const effort = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { effort: "max" } });
+  assert.equal(effort.statusCode, 409);
+  assert.equal(effort.json().error.code, "WORKFLOW_EFFORT_SET");
 
   // Instructions are still editable after expansion, as before.
   const edited = await patchSlot(workflow.id, "S01", { instruction: "Soften the smile." });

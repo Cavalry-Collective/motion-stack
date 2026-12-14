@@ -22,6 +22,7 @@ export const createWorkflowSchema = z
     type: z.enum(WORKFLOW_TYPES),
     family: z.enum(FAMILIES).optional(),
     description: z.string().nullable().optional(),
+    effort: z.enum(Object.keys(DATASET_SIZES)).optional(),
   })
   .strict();
 
@@ -42,6 +43,16 @@ export const updateWorkflowSchema = z
     clothing_description: z.string().trim().min(1).max(300).optional(),
     // The weight the listing recommends, picked on the Review stage. The column holds two decimals.
     recommended_weight: z.number().min(0).max(2).multipleOf(0.05).optional(),
+    // Low, Standard or Max: the dataset size and the post-training test's render size.
+    effort: z.enum(Object.keys(DATASET_SIZES)).optional(),
+    // The post-training test's image prompt. Blank or null hands it back to the default caption.
+    test_prompt: z
+      .string()
+      .trim()
+      .max(2000)
+      .nullable()
+      .optional()
+      .transform((value) => (value === "" ? null : value)),
   })
   .strict();
 
@@ -64,13 +75,11 @@ const axisSchema = z.object({
 });
 
 /**
- * A composed plan is steered by Focus, 0 for faces to 100
- * for bodies, and its size: Standard or Max. `reset_tuned` hands every hand-tuned slot back to the recipe.
- * Both are character-only; the service says so (update-plan-settings.js).
+ * A composed plan is steered by Focus, 0 for faces to 100 for bodies. Its size follows the
+ * LoRA's effort, set on the workflow. `reset_tuned` hands every hand-tuned slot back to
+ * the recipe. Both are character-only; the service says so (update-plan-settings.js).
  */
-const recipeSchema = z
-  .object({ focus: z.number().int().min(0).max(100).optional(), size: z.enum(Object.keys(DATASET_SIZES)).optional() })
-  .strict();
+const recipeSchema = z.object({ focus: z.number().int().min(0).max(100).optional() }).strict();
 
 export const planSettingsPatchSchema = z
   .object({

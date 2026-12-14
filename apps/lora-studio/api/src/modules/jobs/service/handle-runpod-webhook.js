@@ -23,6 +23,7 @@ export function makeHandleRunpodWebhook({
   previewBatchesRepo,
   checkItemFidelity,
   generateItemThumbnail,
+  startPostTrainingTest,
 }) {
   /** Appends the generated image as a new version and points the item at it. */
   async function applyDatasetItemSuccess(job, output, client) {
@@ -68,7 +69,6 @@ export function makeHandleRunpodWebhook({
    * (../../publishing/service/list-deliverables.js).
    */
   async function applyRunSuccess(job, output, client) {
-    await recordFinalSamplesAsTestBatch(job, output.test_renders, client);
     await runsRepo.update(
       job.subjectId,
       {
@@ -79,38 +79,6 @@ export function makeHandleRunpodWebhook({
           samples: output.samples ?? [],
           metrics: output.metrics ?? {},
           seed: output.seed ?? null,
-        },
-      },
-      client,
-    );
-  }
-
-  /**
-   * The images the trainer rendered after its last step become the LoRA's first Test
-   * batch, so the Test section has results the moment the run succeeds.
-   */
-  async function recordFinalSamplesAsTestBatch(job, testRenders, client) {
-    if (!Array.isArray(testRenders) || testRenders.length === 0) return;
-    const run = await runsRepo.findById(job.subjectId, client);
-    if (!run) return;
-    const batch = await previewBatchesRepo.insert(
-      {
-        workflowId: job.workflowId,
-        targetId: run.targetId,
-        request: {
-          renders: testRenders.map(({ prompt, seed, lora_weight }) => ({ prompt, seed, lora_weight })),
-          run_id: run.id,
-          source: "training",
-        },
-      },
-      client,
-    );
-    await previewBatchesRepo.update(
-      batch.id,
-      {
-        status: "succeeded",
-        results: {
-          renders: testRenders.map(({ pathname, seed, lora_weight }) => ({ pathname, seed, lora_weight })),
         },
       },
       client,
@@ -165,6 +133,8 @@ export function makeHandleRunpodWebhook({
     // Gemini, which must happen after the version is committed, never inside the
     // webhook's transaction.
     let generatedVersion = null;
+    // Set when a training run succeeds: its test renders start after the commit.
+    let trainedRunId = null;
 
     const outcome = await withTransaction(async (client) => {
       const claimed = await jobsRepo.transitionIfPending(
@@ -194,7 +164,10 @@ export function makeHandleRunpodWebhook({
           await applyDatasetBatch(claimed, output, reason, client);
         } else if (claimed.type === "train") {
           if (reason) await runsRepo.update(claimed.subjectId, { status: "failed", error: reason }, client);
-          else await applyRunSuccess(claimed, output, client);
+          else {
+            await applyRunSuccess(claimed, output, client);
+            trainedRunId = claimed.subjectId;
+          }
         } else if (claimed.type === "preview") {
           if (reason) await applyPreviewFailure(claimed, reason, client);
           else {
@@ -219,6 +192,12 @@ export function makeHandleRunpodWebhook({
         checkItemFidelity({ itemId: job.subjectId, versionId: generatedVersion.id }).catch(() => null),
         generateItemThumbnail({ itemId: job.subjectId, versionId: generatedVersion.id }).catch(() => null),
       ]);
+    }
+
+    // Starting the test submits a GPU job, which must never run inside the transaction.
+    // A failure leaves Review with no renders yet; Render there still works.
+    if (trainedRunId) {
+      await startPostTrainingTest({ workflowId: job.workflowId, runId: trainedRunId }).catch(() => null);
     }
 
     return outcome;

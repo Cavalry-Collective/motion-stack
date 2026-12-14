@@ -276,13 +276,7 @@ test("train builds the dataset zip exactly per CONTRACTS.md and fans out one job
     },
     progress_url: `${APP_BASE_URL}/internal/v1/jobs/${sdxlJob.id}/progress`,
     progress_secret: sdxlJob.progressSecret,
-    // The first Test batch, rendered on this worker after the last step: captions spread
-    // across the dataset, trigger-first.
-    final_samples: submissions[0].input.final_samples,
   });
-  assert.equal(submissions[0].input.final_samples.prompts.length, 4);
-  assert.equal(submissions[0].input.final_samples.lora_weight, 0.8);
-  assert.ok(submissions[0].input.final_samples.prompts.every((prompt) => prompt.startsWith("me1char")));
   // seed is optional in the contract: the worker draws one and echoes it back.
   assert.equal("seed" in submissions[0].input, false);
 
@@ -376,15 +370,16 @@ test("a run moves queued → running → succeeded, recording progress then file
   assert.equal(finished.progress.pct, 100);
   assert.equal(finished.progress.metrics.wall_s, 60);
 
-  // The trainer's closing samples are the LoRA's first Test batch, ready with the run.
+  // A finished run starts its test: one batch on the preview worker, queued at once.
   const previews = (
     await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/previews` })
   ).json().data;
   assert.equal(previews.length, 1);
-  assert.equal(previews[0].status, "succeeded");
+  assert.equal(previews[0].status, "queued");
   assert.equal(previews[0].request.run_id, run.id);
-  assert.equal(previews[0].results.renders.length, 4);
-  assert.ok(previews[0].request.renders.every((render) => render.prompt.startsWith("me1char") && render.lora_weight === 0.8));
+  assert.equal(previews[0].request.source, "training");
+  assert.deepEqual(previews[0].request.renders.map((render) => render.lora_weight), [0.6, 0.8, 1.0]);
+  assert.ok(previews[0].request.renders.every((render) => render.prompt.startsWith("me1char")));
 });
 
 test("a train job that reports a worker error fails the run with the reason", async () => {

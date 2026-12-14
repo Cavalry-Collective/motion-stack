@@ -30,13 +30,15 @@ export function rendersWithout(batch, pathname) {
 }
 
 /**
- * The stored images a delete may remove. A batch the trainer recorded points at the
- * run's own sample files, which Deliver still lists, so those files stay.
+ * The stored images a delete may remove. A training batch with no job of its own was
+ * recorded from the trainer's closing samples, before the test moved to the preview
+ * worker. It points at the run's own sample files, which Deliver still lists, so those
+ * files stay.
  *
- * @param {{ request: { source?: string }, results: { renders?: { pathname: string }[] } | null }} batch
+ * @param {{ jobId: string | null, request: { source?: string }, results: { renders?: { pathname: string }[] } | null }} batch
  * @param {{ pathname: string }[]} [renders] The renders being deleted; all of them by default.
  */
 export function ownedRenderFiles(batch, renders = batch.results?.renders ?? []) {
-  if (batch.request?.source === "training") return [];
+  if (batch.request?.source === "training" && !batch.jobId) return [];
   return renders.map((render) => render.pathname);
 }

@@ -15,7 +15,7 @@ import {
   MAX_DATASET_IMAGES,
   selectTrainableItems,
 } from "../../../src/modules/training/domain/dataset-zip.js";
-import { buildFinalSamples, finalFile, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
+import { buildTestSweep, defaultTestPrompt, finalFile, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
 import {
   buildOutputName,
   FAMILIES,
@@ -263,12 +263,21 @@ test("the app offers exactly the families both workers can train", () => {
   assert.deepEqual(CHECKPOINT_FAMILIES.slice().sort(), ["flux", "krea", "sdxl"]);
 });
 
-test("final samples take up to four captions spread across the dataset", () => {
-  const captions = Array.from({ length: 10 }, (_, index) => `me1char, shot ${index}`);
-  assert.deepEqual(buildFinalSamples(captions), {
-    prompts: ["me1char, shot 0", "me1char, shot 2", "me1char, shot 5", "me1char, shot 7"],
-    lora_weight: 0.8,
-  });
-  assert.deepEqual(buildFinalSamples(["me1char, one", "  "]).prompts, ["me1char, one"]);
-  assert.equal(buildFinalSamples([]), null);
+test("the post-training test renders one prompt at three weights on one seed, sized by effort", () => {
+  const items = [
+    { status: "failed", currentVersionId: null, caption: "skipped" },
+    { status: "generated", currentVersionId: "v1", caption: "portrait, smiling" },
+    { status: "generated", currentVersionId: "v2", caption: "full body" },
+  ];
+  // The default is the first generated image's caption, trigger-first.
+  assert.equal(defaultTestPrompt({ items, triggerWord: "me1char" }), "me1char, portrait, smiling");
+  assert.equal(defaultTestPrompt({ items: [], triggerWord: "me1char" }), null);
+
+  const sweep = buildTestSweep({ testPrompt: null, defaultPrompt: "me1char, portrait", effort: "standard", seed: 7 });
+  assert.deepEqual(sweep, [0.6, 0.8, 1.0].map((lora_weight) => ({ prompt: "me1char, portrait", lora_weight, seed: 7, width: 1024, height: 1024 })));
+  // The creator's own prompt wins; Low renders smaller; a LoRA from before effort renders at Standard's size.
+  const low = buildTestSweep({ testPrompt: "me1char on a beach", defaultPrompt: "me1char, portrait", effort: "low", seed: 7 });
+  assert.ok(low.every((render) => render.prompt === "me1char on a beach" && render.width === 768 && render.height === 768));
+  assert.equal(buildTestSweep({ testPrompt: "  ", defaultPrompt: "x", effort: null, seed: 1 })[0].width, 1024);
+  assert.equal(buildTestSweep({ testPrompt: null, defaultPrompt: null, effort: "max", seed: 1 }), null);
 });

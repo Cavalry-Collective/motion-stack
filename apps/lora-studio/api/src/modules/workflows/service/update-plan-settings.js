@@ -61,7 +61,7 @@ export function makeUpdatePlanSettings({ workflowsRepo, plansRepo, datasetItemsR
 
     const existing = await plansRepo.findByWorkflow(workflow.id);
     const focus = recipe?.focus ?? existing?.recipe?.focus ?? DEFAULT_FOCUS;
-    const size = recipe?.size ?? (existing?.recipe ? sizeOfRecipe(existing.recipe, workflow.family) : env.DEFAULT_DATASET_SIZE);
+    const size = workflow.effort ?? (existing?.recipe ? sizeOfRecipe(existing.recipe, workflow.family) : env.DEFAULT_DATASET_SIZE);
     const held = existing?.recipe ? existing.slots : [];
     const slots = composeSlots({
       family: workflow.family,

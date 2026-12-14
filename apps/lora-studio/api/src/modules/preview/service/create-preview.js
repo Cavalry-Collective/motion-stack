@@ -31,9 +31,14 @@ export function makeCreatePreview({
   checkpointsRepo,
   uploadTokenPort,
 }) {
+  /**
+   * `source` is set only by the app itself: "training" marks the test a finished run
+   * starts, so Review can tell it from the creator's own renders.
+   */
   return async function createPreview(
     workflowId,
     { target_id: targetId, checkpoint_id: renderCheckpointId, renders, description },
+    { source } = {},
   ) {
     const workflow = await workflowsRepo.findById(workflowId);
     if (!workflow) throw notFound("WORKFLOW_NOT_FOUND", "That workflow was not found.");
@@ -97,7 +102,13 @@ export function makeCreatePreview({
       targetId: target.id,
       // `checkpoint_id` is recorded whether or not it was overridden, so a stored batch
       // says what it rendered on without re-deriving it from the target.
-      request: { renders, run_id: run.id, checkpoint_id: catalogEntry.id, ...(description ? { description } : {}) },
+      request: {
+        renders,
+        run_id: run.id,
+        checkpoint_id: catalogEntry.id,
+        ...(description ? { description } : {}),
+        ...(source ? { source } : {}),
+      },
     });
     const job = await jobsRepo.insert({
       type: "preview",

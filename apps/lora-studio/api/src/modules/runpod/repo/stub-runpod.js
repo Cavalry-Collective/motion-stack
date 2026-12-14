@@ -88,20 +88,9 @@ export function makeStubRunpod({ storagePort }) {
     });
     files.push({ pathname: finalStored.locator, epoch: epochs, final: true });
 
-    const testRenders = [];
-    for (const [index, prompt] of (input.final_samples?.prompts ?? []).entries()) {
-      const stored = await storagePort.put({
-        pathname: `${upload.prefix}/samples/final_${index}.png`,
-        buffer: PLACEHOLDER_PNG,
-        contentType: "image/png",
-      });
-      testRenders.push({ pathname: stored.locator, prompt, seed: seed + index, lora_weight: input.final_samples.lora_weight });
-    }
-
     return {
       files,
-      samples: testRenders.map((render) => render.pathname),
-      test_renders: testRenders,
+      samples: [],
       metrics: { final_loss: 0.081, wall_s: 60 },
       seed,
       params: { ...params, family: input.family },
