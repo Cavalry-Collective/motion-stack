@@ -299,7 +299,7 @@ LoRAs are architecture-locked.
 | `output_name` | string | — | required; `[A-Za-z0-9][A-Za-z0-9._-]{0,79}`, names the files |
 | `seed` | int | drawn | passed to ai-toolkit as `SEED` |
 | `params` | object | family defaults | below |
-| `final_samples` | object | — | optional; `{prompts: [1–4 strings], lora_weight}`. Rendered once after the last step, ignored when `params.sample_prompt` is set |
+| `final_samples` | object | — | optional; `{renders: [1–12 × {prompt, lora_weight, seed?, width?, height?}]}`. Rendered once after the last step, each at its own LoRA weight; a render without a seed uses the run's seed, and one without a size uses `params.resolution`. Ignored when `params.sample_prompt` is set |
 | `upload` | object | — | required; use `token_url` |
 | `progress_url`, `progress_secret` | string | — | recommended: runs last tens of minutes |
 
@@ -357,15 +357,16 @@ must have a `.txt` sidecar and `manifest.count` must equal the number of images.
    {"pathname": "workflows/w1/runs/r1/mei_v1_sdxl_000000600.safetensors", "epoch": 2, "final": false},
    {"pathname": "workflows/w1/runs/r1/mei_v1_sdxl.safetensors",           "epoch": 10, "final": true}],
  "samples": ["workflows/w1/runs/r1/samples/…jpg"],
- "test_renders": [{"pathname": "workflows/w1/runs/r1/samples/…jpg", "prompt": "mei_person, cafe", "seed": 42, "lora_weight": 0.8}],
+ "test_renders": [{"pathname": "workflows/w1/runs/r1/samples/…jpg", "prompt": "mei_person, cafe", "seed": 42, "lora_weight": 0.8, "width": 1024, "height": 1024}],
  "metrics": {"final_loss": 0.081, "wall_s": 2140.5},
  "seed": 42,
  "params": { /* effective params + family + resolved total steps */ }}
 ```
 
 Files are ascending by step, final last. `samples` is empty unless `sample_prompt` or
-`final_samples` was given. `test_renders` labels the `final_samples` images in prompt
-order, prompt `i` with seed `seed + i`, and is empty otherwise. `final_loss` is `null` if the trainer's progress output could not be parsed —
+`final_samples` was given. `test_renders` labels the `final_samples` images in the order
+of `final_samples.renders`, with the seed and size each was rendered at, and is empty
+otherwise. `final_loss` is `null` if the trainer's progress output could not be parsed —
 progress parsing is best effort and never fails a run.
 
 ---

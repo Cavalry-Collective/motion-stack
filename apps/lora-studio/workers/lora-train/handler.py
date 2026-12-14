@@ -136,30 +136,34 @@ def parse_input(job_input: dict) -> dict:
     }
 
 
-MAX_FINAL_SAMPLES = 4
+# Two prompts at three weights is the post-training test; the cap leaves room for a
+# retrain's replayed prompts without letting one job render without bound.
+MAX_FINAL_SAMPLES = 12
 
 
-def parse_final_samples(payload: object) -> dict | None:
-    """Test images rendered on this worker once training ends, so the first Test batch is
-    ready the moment the run is. Optional: absent, nothing extra is rendered."""
+def parse_final_samples(payload: object) -> list[dict] | None:
+    """Test images rendered on this worker once training ends, each with its own prompt,
+    LoRA weight, seed and size, so the post-training test is ready the moment the run is
+    and needs no second worker. Optional: absent, nothing extra is rendered."""
     if payload is None:
         return None
     require_dict(payload, "final_samples")
-    prompts = payload.get("prompts")
-    if (
-        not isinstance(prompts, list)
-        or not 1 <= len(prompts) <= MAX_FINAL_SAMPLES
-        or not all(
-            isinstance(prompt, str) and 0 < len(prompt.strip()) <= 1000 for prompt in prompts
-        )
-    ):
-        raise InputError(
-            f"final_samples.prompts must hold 1 to {MAX_FINAL_SAMPLES} non-empty prompts"
-        )
-    return {
-        "prompts": [prompt.strip() for prompt in prompts],
-        "lora_weight": require_float(payload, "lora_weight", minimum=0.0, maximum=2.0, default=1.0),
-    }
+    renders = payload.get("renders")
+    if not isinstance(renders, list) or not 1 <= len(renders) <= MAX_FINAL_SAMPLES:
+        raise InputError(f"final_samples.renders must hold 1 to {MAX_FINAL_SAMPLES} renders")
+    parsed = []
+    for render in renders:
+        require_dict(render, "final_samples.renders[]")
+        parsed.append({
+            "prompt": require_str(render, "prompt", max_length=1000),
+            "lora_weight": require_float(render, "lora_weight", minimum=0.0, maximum=2.0),
+            "seed": require_seed(render),
+            "width": require_int(render, "width", minimum=256, maximum=2048, default=None)
+            if render.get("width") is not None else None,
+            "height": require_int(render, "height", minimum=256, maximum=2048, default=None)
+            if render.get("height") is not None else None,
+        })
+    return parsed
 
 
 def parse_checkpoint(payload: object) -> dict:
@@ -230,7 +234,7 @@ def build_config(
     output_dir: str,
     image_count: int,
     seed: int,
-    final_samples: dict | None = None,
+    final_samples: list[dict] | None = None,
 ) -> dict:
     """Translate the job contract into an ostris/ai-toolkit job config.
 
@@ -301,17 +305,17 @@ def build_config(
         }
     elif final_samples:
         # Once, after the last step: a sample interval past the end never fires mid-run,
-        # and ai-toolkit always samples when training finishes.
+        # and ai-toolkit always samples when training finishes. Each entry of `samples`
+        # (ai-toolkit's SampleItem) carries its own weight, seed and size.
         process["sample"] = {
             **FAMILY_SAMPLE[family],
             "sample_every": schedule["total_steps"] + 1,
             "width": params["resolution"],
             "height": params["resolution"],
-            "prompts": final_samples["prompts"],
+            "samples": [_sample_item(render, seed) for render in final_samples],
             "neg": "",
             "seed": seed,
-            "walk_seed": True,
-            "network_multiplier": final_samples["lora_weight"],
+            "walk_seed": False,
             "sample_steps": 20,
         }
         train["skip_first_sample"] = True
@@ -324,6 +328,19 @@ def build_config(
         "config": {"name": name, "process": [process]},
         "meta": {"name": name, "version": "1.0"},
     }
+
+
+def _sample_item(render: dict, run_seed: int) -> dict:
+    item = {
+        "prompt": render["prompt"],
+        "network_multiplier": render["lora_weight"],
+        "seed": render["seed"] if render["seed"] is not None else run_seed,
+    }
+    if render["width"] is not None:
+        item["width"] = render["width"]
+    if render["height"] is not None:
+        item["height"] = render["height"]
+    return item
 
 
 def run_training(config_path: Path, env: dict):
@@ -528,15 +545,18 @@ def _epoch_for_step(step: int, schedule: dict) -> int:
 
 
 def _test_renders(parsed: dict, samples: list[str], seed: int) -> list[dict]:
-    """The final samples labelled the way a Test render is: `walk_seed` gives prompt i
-    the seed `seed + i`, and ai-toolkit names the files in prompt order."""
+    """The final samples labelled the way a Test render is. ai-toolkit names the files in
+    the order of `samples`, so file i is render i."""
     final = parsed["final_samples"]
     if not final or parsed["params"]["sample_prompt"]:
         return []
+    resolution = parsed["params"]["resolution"]
     return [
-        {"pathname": pathname, "prompt": prompt, "seed": seed + index,
-         "lora_weight": final["lora_weight"]}
-        for index, (pathname, prompt) in enumerate(zip(samples, final["prompts"], strict=False))
+        {"pathname": pathname, "prompt": render["prompt"],
+         "seed": render["seed"] if render["seed"] is not None else seed,
+         "lora_weight": render["lora_weight"],
+         "width": render["width"] or resolution, "height": render["height"] or resolution}
+        for pathname, render in zip(samples, final, strict=False)
     ]
 
 

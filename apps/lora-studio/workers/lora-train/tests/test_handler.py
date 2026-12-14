@@ -179,17 +179,28 @@ class TestBuildConfig:
         assert with_prompt["sample"]["sampler"] == "ddpm"
         assert "disable_sampling" not in with_prompt["train"]
 
-    def test_final_samples_render_once_after_the_last_step(self):
-        final = {"prompts": ["mei_person, cafe", "mei_person, beach"], "lora_weight": 0.8}
+    def test_final_samples_render_once_after_the_last_step_each_at_its_own_weight(self):
+        final = worker.parse_final_samples({"renders": [
+            {"prompt": "mei_person, cafe", "lora_weight": weight, "seed": 7,
+             "width": 768, "height": 768}
+            for weight in (0.6, 0.8, 1.0)
+        ] + [{"prompt": "mei_person, beach", "lora_weight": 1.0}]})
         merged = {**worker.FAMILY_DEFAULTS["sdxl"], "sample_prompt": None}
         config = worker.build_config(
             "sdxl", merged, name="mei_v1", base_model="repo", dataset_dir="/d",
             output_dir="/o", image_count=30, seed=42, final_samples=final,
         )["config"]["process"][0]
 
-        assert config["sample"]["prompts"] == final["prompts"]
-        assert config["sample"]["network_multiplier"] == 0.8
-        assert config["sample"]["walk_seed"] is True
+        # One ai-toolkit sample item per render: the same seed across the three weights,
+        # and the run's seed and resolution where a render names none.
+        cafe = {"prompt": "mei_person, cafe", "seed": 7, "width": 768, "height": 768}
+        assert config["sample"]["samples"] == [
+            {**cafe, "network_multiplier": 0.6},
+            {**cafe, "network_multiplier": 0.8},
+            {**cafe, "network_multiplier": 1.0},
+            {"prompt": "mei_person, beach", "network_multiplier": 1.0, "seed": 42},
+        ]
+        assert config["sample"]["walk_seed"] is False
         # Never mid-run, never before the first step: only ai-toolkit's closing sample.
         assert config["sample"]["sample_every"] > config["train"]["steps"]
         assert config["train"]["skip_first_sample"] is True
@@ -265,17 +276,34 @@ class TestHappyPath:
 
     def test_returns_the_final_samples_as_test_renders(self, dataset_zip):
         result = worker.handler(
-            job(final_samples={"prompts": ["mei_person, cafe", "mei_person, beach"],
-                               "lora_weight": 0.8}, seed=100),
+            job(final_samples={"renders": [
+                {"prompt": "mei_person, cafe", "lora_weight": 0.6, "seed": 7,
+                 "width": 768, "height": 768},
+                {"prompt": "mei_person, cafe", "lora_weight": 1.0},
+            ]}, seed=100),
             trainer=fake_trainer(samples=2),
             session=session_with_dataset(dataset_zip),
         )
+        resolution = worker.FAMILY_DEFAULTS["sdxl"]["resolution"]
         assert result["test_renders"] == [
             {"pathname": "workflows/w1/runs/r1/samples/sample_0.jpg",
-             "prompt": "mei_person, cafe", "seed": 100, "lora_weight": 0.8},
+             "prompt": "mei_person, cafe", "seed": 7, "lora_weight": 0.6,
+             "width": 768, "height": 768},
             {"pathname": "workflows/w1/runs/r1/samples/sample_1.jpg",
-             "prompt": "mei_person, beach", "seed": 101, "lora_weight": 0.8},
+             "prompt": "mei_person, cafe", "seed": 100, "lora_weight": 1.0,
+             "width": resolution, "height": resolution},
         ]
+
+    def test_refuses_final_samples_it_cannot_render(self):
+        for bad in (
+            {"renders": []},
+            {"renders": [{"prompt": "x", "lora_weight": 1.0}] * (worker.MAX_FINAL_SAMPLES + 1)},
+            {"renders": [{"prompt": "x", "lora_weight": 3.0}]},
+            {"renders": [{"prompt": "", "lora_weight": 1.0}]},
+            {"prompts": ["mei_person, cafe"], "lora_weight": 0.8},
+        ):
+            with pytest.raises(worker.InputError):
+                worker.parse_final_samples(bad)
 
     def test_passes_the_seed_to_ai_toolkit_and_echoes_it(self, dataset_zip):
         record = []
