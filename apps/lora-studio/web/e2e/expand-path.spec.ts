@@ -19,7 +19,7 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
   await test.step("Subject — one reference, then continue", async () => {
     await page.getByLabel("Add a reference").setInputFiles([pngFile("ref.png")]);
     // Continue stays pressable during an upload and names what is missing, so wait for it to land.
-    await expect(page.getByRole("navigation", { name: "Stages" })).toContainText("1 reference");
+    await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(1);
     await page.getByRole("button", { name: "Continue to dataset" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${id}/dataset`));
   });

@@ -21,7 +21,7 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await page.getByRole("radio", { name: "I have a dataset" }).click();
     await page.getByLabel("Browse files").setInputFiles(pngFiles(10, "shoot"));
     // Continue stays pressable during an upload and names what is missing, so wait for it to land.
-    await expect(page.getByRole("navigation", { name: "Stages" })).toContainText("10 images");
+    await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(10);
     await page.getByRole("button", { name: "Continue to dataset" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${id}/dataset`));
   });
