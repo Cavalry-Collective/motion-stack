@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from "react";
 
 import { updatePlanComposition, updatePlanSettings } from "@/services/workflows";
-import type { DatasetSize, Plan, PlanAxis } from "@/services/workflows";
+import type { Plan, PlanAxis } from "@/services/workflows";
 
 import { productImageCount } from "../wizard/plan-model";
 
-type Composition = { kind: "recipe"; focus: number; size?: DatasetSize } | { kind: "axes"; axes: PlanAxis[] };
+type Composition = { kind: "recipe"; focus: number } | { kind: "axes"; axes: PlanAxis[] };
 
 /**
  * Saves the composition while it is being moved: the
@@ -39,7 +39,7 @@ export function useComposition({
           sent = wanted.current;
           onPlan(
             sent.kind === "recipe"
-              ? await updatePlanComposition(workflowId, { focus: sent.focus, size: sent.size })
+              ? await updatePlanComposition(workflowId, { focus: sent.focus })
               : await updatePlanSettings(workflowId, { axes: sent.axes, image_count: productImageCount(sent.axes) }),
           );
         } while (wanted.current !== sent);
@@ -55,7 +55,7 @@ export function useComposition({
 
   return {
     saving,
-    compose: useCallback((focus: number, size?: DatasetSize) => save({ kind: "recipe", focus, size }), [save]),
+    compose: useCallback((focus: number) => save({ kind: "recipe", focus }), [save]),
     saveAxes: useCallback((axes: PlanAxis[]) => save({ kind: "axes", axes }), [save]),
   };
 }

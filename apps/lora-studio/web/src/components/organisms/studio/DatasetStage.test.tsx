@@ -122,12 +122,16 @@ function lora(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
     clothingMode: "plain_fitted",
     clothingDescription: null,
     recommendedWeight: null,
+    effort: null,
+    testPrompt: null,
     createdAt: "2026-10-20T09:00:00.000Z",
     updatedAt: "2026-10-24T09:00:00.000Z",
     references: [{ id: "ref-1", position: 1, url: "/ref.png", thumbnailUrl: null, label: null }] as WorkflowDetail["references"],
     plan: COMPOSED,
     itemSummary: { total: 0, captioned: 0, byStatus: {} },
     trained: false,
+    targets: [],
+    testPromptDefault: null,
     publishedOn: [],
     ...overrides,
   };
@@ -211,7 +215,7 @@ beforeEach(() => {
 });
 
 describe("Compose", () => {
-  it("re-bands the planned images while the slider moves, and Effort under Advanced narrows or widens the set", async () => {
+  it("re-bands the planned images while the slider moves, at the effort chosen on Subject", async () => {
     vi.mocked(updatePlanComposition).mockResolvedValue(
       plan([slot("S01", "close"), slot("S02", "body"), slot("S03", "body")]),
     );
@@ -220,21 +224,12 @@ describe("Compose", () => {
 
     fireEvent.keyDown(screen.getByRole("slider"), { key: "PageUp" });
 
-    expect(updatePlanComposition).toHaveBeenCalledWith("wf-1", { focus: 60, size: "standard" });
+    expect(updatePlanComposition).toHaveBeenCalledWith("wf-1", { focus: 60 });
     await waitFor(() => expect(within(band("Full body")).getAllByRole("button")).toHaveLength(2));
     expect(within(band("Bust")).queryAllByRole("button")).toHaveLength(0);
 
-    // Effort sits under Advanced. Standard is the default; Max keeps the Focus position.
-    expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull();
+    // Effort is set on Subject, so Advanced no longer offers it.
     fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
-    expect(within(screen.getByRole("radiogroup", { name: "Effort" })).getByRole("radio", { name: "Standard" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(screen.getByRole("radio", { name: "Low" }));
-    expect(updatePlanComposition).toHaveBeenLastCalledWith("wf-1", { focus: 60, size: "low" });
-    fireEvent.click(screen.getByRole("radio", { name: "Max" }));
-    await waitFor(() => expect(updatePlanComposition).toHaveBeenLastCalledWith("wf-1", { focus: 60, size: "max" }));
-    // The same Advanced row closes it again.
-    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
-    expect(screen.getByRole("button", { name: "Advanced" }).getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull();
   });
 

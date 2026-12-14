@@ -25,6 +25,16 @@ export const CONTEXT_ROW_MIN_HEIGHT =
 
 type HeaderWorkflow = { id: string; name: string; type: WorkflowType; family: WorkflowFamily | null };
 
+/** The trained checkpoint's name, shown beside the type and model once training succeeded. */
+export function trainedCheckpointLabel(workflow: {
+  trained: boolean;
+  // Optional: a LoRA stored by an older build, or handed over in navigation state, has none.
+  targets?: { checkpointId: string; checkpointDisplay: string | null }[];
+}): string | null {
+  const [target] = workflow.targets ?? [];
+  return workflow.trained && target ? (target.checkpointDisplay ?? target.checkpointId) : null;
+}
+
 /**
  * The studio's context line (design/studio-redesign.html `.crumbs`): the LoRA's name,
  * editable in place, then its type and model and the save state. Enter or leaving the
@@ -40,10 +50,14 @@ export function StudioHeader({
   saveState,
   setSaveState,
   applyWorkflow,
+  checkpoint = null,
+  className,
 }: {
   workflow: HeaderWorkflow | null;
   /** Where the LoRA stands, for the stage dots; null before the LoRA exists. */
   stageProgress?: StageProgress | null;
+  checkpoint?: string | null;
+  className?: string;
   saveState: SaveState;
   setSaveState: (state: SaveState) => void;
   applyWorkflow: (updated: Workflow) => void;
@@ -57,6 +71,7 @@ export function StudioHeader({
       className={cn(
         "relative flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:pr-[calc(var(--spacing-6)*1.25)]",
         CONTEXT_ROW_MIN_HEIGHT,
+        className,
       )}
     >
       <nav aria-label={t("studio.breadcrumb_label")} className="flex max-w-full min-w-[0px] items-center gap-2 text-200">
@@ -79,6 +94,7 @@ export function StudioHeader({
       </nav>
       {workflow ? <Badge>{workflowTypeLabel(workflow.type)}</Badge> : null}
       {workflow?.family ? <Badge>{workflowFamilyLabel(workflow.family)}</Badge> : null}
+      {checkpoint ? <Badge>{checkpoint}</Badge> : null}
       {/* empty:hidden: with nothing to say, the slot would still wrap onto its own line
           on a phone and push the stage down by a row gap. */}
       <span
@@ -95,14 +111,49 @@ export function StudioHeader({
   );
 }
 
-function NameField({
+/**
+ * The same context at `lg` and up, where the stage rail is a column: the name, the
+ * badges and the save state sit once under "Your LoRAs", so no stage starts with a line
+ * repeating them above its title.
+ */
+export function RailContext({
   workflow,
+  checkpoint,
+  saveState,
   setSaveState,
   applyWorkflow,
 }: {
   workflow: HeaderWorkflow;
+  checkpoint: string | null;
+  saveState: SaveState;
   setSaveState: (state: SaveState) => void;
   applyWorkflow: (updated: Workflow) => void;
+}) {
+  return (
+    <div className="grid gap-2 px-2 pt-3">
+      <NameField workflow={workflow} setSaveState={setSaveState} applyWorkflow={applyWorkflow} className="text-300 font-semibold" />
+      <div className="flex flex-wrap gap-1">
+        <Badge>{workflowTypeLabel(workflow.type)}</Badge>
+        {workflow.family ? <Badge>{workflowFamilyLabel(workflow.family)}</Badge> : null}
+        {checkpoint ? <Badge className="max-w-full truncate">{checkpoint}</Badge> : null}
+      </div>
+      <span className="text-caption empty:hidden">
+        <SavedIndicator state={saveState} />
+      </span>
+    </div>
+  );
+}
+
+function NameField({
+  workflow,
+  setSaveState,
+  applyWorkflow,
+  className,
+}: {
+  workflow: HeaderWorkflow;
+  setSaveState: (state: SaveState) => void;
+  applyWorkflow: (updated: Workflow) => void;
+  className?: string;
 }) {
   const [draft, setDraft] = useState(workflow.name);
   const [editedFrom, setEditedFrom] = useState(workflow.name);
@@ -147,7 +198,10 @@ function NameField({
       }}
       // Named so the LoRA's name carries across from Home and between stages. A long
       // name ends in an ellipsis instead of widening the page.
-      className="field-sizing-content max-w-full min-w-[0px] rounded-1 border border-transparent bg-transparent px-1 font-medium text-ellipsis text-foreground [view-transition-name:lora-name] hover:border-border-strong focus-visible:border-transparent"
+      className={cn(
+        "field-sizing-content max-w-full min-w-[0px] rounded-1 border border-transparent bg-transparent px-1 font-medium text-ellipsis text-foreground [view-transition-name:lora-name] hover:border-border-strong focus-visible:border-transparent",
+        className,
+      )}
     />
   );
 }

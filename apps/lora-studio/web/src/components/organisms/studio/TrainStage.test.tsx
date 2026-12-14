@@ -49,6 +49,8 @@ const state = vi.hoisted(() => ({
   reloadRuns: vi.fn(),
 }));
 vi.mock("../wizard/use-targets", () => ({ useTargets: () => ({ ...state.targets, reload: state.reloadTargets }) }));
+const reviewNotes = vi.hoisted(() => ({ batches: [] as unknown[] }));
+vi.mock("../wizard/use-previews", () => ({ usePreviews: () => ({ status: "ready", batches: reviewNotes.batches, error: null, reload: vi.fn() }) }));
 vi.mock("../wizard/use-runs", () => ({ useRuns: () => ({ status: state.runsStatus, runs: state.runs, error: state.runsError, reload: state.reloadRuns }) }));
 
 const target = (checkpointId: string, display: string): TrainingTarget =>
@@ -63,10 +65,10 @@ function Address() {
   return <span data-testid="address">{useLocation().pathname}</span>;
 }
 
-function renderStage() {
+function renderStage(lora: WorkflowDetail = workflow) {
   return render(
     <Routes>
-      <Route path="*" element={<><TrainStage workflow={workflow} {...shell} /><Address /></>} />
+      <Route path="*" element={<><TrainStage workflow={lora} {...shell} /><Address /></>} />
     </Routes>,
     { route: "/w/wf-1/train" },
   );
@@ -84,7 +86,7 @@ beforeEach(() => {
 });
 
 describe("TrainStage", () => {
-  it("offers only the family's checkpoints, one at a time, and names the choice on the primary action", async () => {
+  it("offers only the family's checkpoints, one at a time, names the choice on the primary action, and keeps an optional test prompt", async () => {
     const { unmount } = renderStage();
     expect(screen.getAllByRole("radio")).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Open Example SDXL fine-tune on Civitai" }).getAttribute("href")).toBe(
@@ -103,14 +105,29 @@ describe("TrainStage", () => {
     state.targets.targets = [target("sdxl-1.0", "SDXL 1.0 base")];
     const { unmount: unmount2 } = renderStage();
     expect(screen.getByRole("radio", { name: "SDXL 1.0 base" })).toHaveProperty("checked", true);
-    expect(screen.getByRole("button", { name: /^Train for SDXL 1\.0 base · ~\d+ min$/ })).toBe(primary());
+    expect(screen.getByRole("button", { name: "Train for SDXL 1.0 base" })).toBe(primary());
     vi.mocked(startTraining).mockReturnValue(new Promise(() => {}));
     await userEvent.setup().click(primary());
     expect(startTraining).toHaveBeenCalledWith("wf-1", { target_ids: ["target-sdxl-1.0"] });
     // While it starts, the button spins but keeps its words, so it keeps its width.
     expect(primary().getAttribute("aria-busy")).toBe("true");
-    expect(screen.getByRole("button", { name: /^Train for SDXL 1\.0 base · ~\d+ min$/ })).toBe(primary());
+    expect(screen.getByRole("button", { name: "Train for SDXL 1.0 base" })).toBe(primary());
     unmount2();
+
+    // The post-training test renders the first caption unless the creator writes their
+    // own prompt, in the same box as Review's; Reset goes back to the caption.
+    const user = userEvent.setup();
+    const unmount3 = renderStage({ ...workflow, testPrompt: null, testPromptDefault: "ava_lora, portrait" } as WorkflowDetail).unmount;
+    expect(screen.getByRole("heading", { name: "Post-training image test · optional" })).toBeTruthy();
+    const prompt = screen.getByRole("textbox", { name: "Image prompt" });
+    expect(prompt.getAttribute("placeholder")).toBe("ava_lora, portrait");
+    expect(screen.getByRole("button", { name: "Create prompt from image" })).toBeTruthy();
+    await user.type(prompt, "ava_lora on a beach");
+    await waitFor(() => expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { test_prompt: "ava_lora on a beach" }), { timeout: 2000 });
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect((prompt as HTMLTextAreaElement).value).toBe("");
+    await waitFor(() => expect(updateWorkflow).toHaveBeenLastCalledWith("wf-1", { test_prompt: null }), { timeout: 2000 });
+    unmount3();
 
     // With no RunPod key, training cannot start; the action opens RunPod's connection instead.
     connectionsState.runpod = false;
@@ -183,12 +200,12 @@ describe("TrainStage", () => {
     expect(screen.getAllByText("Stopped").length).toBeGreaterThan(0);
     expect(screen.getByRole("radio", { name: "Example SDXL fine-tune" }).matches(":disabled")).toBe(false);
     // After a stopped or failed run, the primary action says it trains again.
-    expect(primary().textContent).toMatch(/^Train again · ~\d+ min$/);
+    expect(primary().textContent).toBe("Train again");
     stopped.unmount();
 
     state.runs = [run("failed", { error: "inference_failed: CUDA out of memory" })];
     renderStage();
-    expect(primary().textContent).toMatch(/^Train again · ~\d+ min$/);
+    expect(primary().textContent).toBe("Train again");
     const failure = screen.getAllByText(/^The GPU ran out of memory/)[0];
     expect(failure.textContent).toBe("The GPU ran out of memory. Train again; if it fails twice, lower the resolution in Training parameters.");
     // The place it names is a link to the same settings as the table's own link.
@@ -198,7 +215,7 @@ describe("TrainStage", () => {
     expect(screen.queryByText(/CUDA/)).toBe(null);
   });
 
-  it("moves on to Review once trained, saying so next to the button when that fails", async () => {
+  it("moves on to Review once trained, saying so next to the button when that fails, or trains again with the notes from Review in view", async () => {
     const user = userEvent.setup();
     state.targets.targets = [target("sdxl-1.0", "SDXL 1.0 base")];
     // A run that finishes while the screen is open re-reads the LoRA, so the stage
@@ -210,9 +227,22 @@ describe("TrainStage", () => {
     expect(shell.refresh).toHaveBeenCalledTimes(1);
     training.unmount();
 
+    // The thumbs-down and notes left on Review sit above Train again; a thumbs-up does not.
+    reviewNotes.batches = [
+      {
+        id: "batch-1",
+        ratings: [
+          { pathname: "r0.png", rating: 1, feedback: null },
+          { pathname: "r2.png", rating: -1, feedback: "face too soft" },
+        ],
+        results: { renders: [0.6, 0.8, 1.0].map((weight, index) => ({ pathname: `r${index}.png`, url: `/r${index}.png`, lora_weight: weight })) },
+      },
+    ];
     vi.mocked(updateWorkflow).mockRejectedValueOnce(new Error("offline"));
     renderStage();
     expect(screen.getAllByText("Trained").length).toBeGreaterThan(0);
+    const notes = screen.getByRole("heading", { name: "Your notes from Review" }).closest("div")!.parentElement!;
+    expect(within(notes).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Weight 1.0 · Thumbs downface too soft"]);
     // Rendering lives on the Review stage, not here.
     expect(screen.queryByText("test panel")).toBe(null);
 
@@ -225,6 +255,19 @@ describe("TrainStage", () => {
     await user.click(within(failure).getByRole("button", { name: /try again/i }));
     expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "preview" });
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/test"));
+    cleanup();
+
+    // Once trained, the same checkpoint can train again from here, after a confirm, since
+    // it spends GPU credit. Continue to review stays the one primary action.
+    renderStage();
+    const again = screen.getByRole("button", { name: "Train again" });
+    expect(again.className.includes("bg-primary")).toBe(false);
+    expect(primary().textContent).toBe("Continue to review");
+    await user.click(again);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText(/same dataset and checkpoint/)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Train again" }));
+    await waitFor(() => expect(startTraining).toHaveBeenCalledWith("wf-1", { target_ids: ["target-sdxl-1.0"] }));
   });
 
   it("shows a LoRA from before one checkpoint per LoRA on its first target, naming the others", () => {

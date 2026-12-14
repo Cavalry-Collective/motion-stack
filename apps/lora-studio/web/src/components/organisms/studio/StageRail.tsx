@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 
 import { ArrowLeft } from "lucide-react";
 
@@ -38,7 +39,10 @@ export function StageRail({
   workflowId,
   current,
   workflow,
+  context = null,
 }: {
+  /** The LoRA's name and badges, drawn under "Your LoRAs" where the rail is a column. */
+  context?: ReactNode;
   /** Null on the new-LoRA screen, where nothing exists to link to yet. */
   workflowId: string | null;
   current: StudioStage;
@@ -64,6 +68,7 @@ export function StageRail({
         <ArrowLeft aria-hidden className="size-(--icon-size-sm)" />
         {t("studio.back_home")}
       </Link>
+      {context ? <div className="max-lg:hidden">{context}</div> : null}
       <ol className="m-0 flex list-none gap-1 p-0 lg:mt-2 lg:grid">
         {STUDIO_STAGES.map((stage, index) => {
           const status = workflow ? stageStatus(stage, workflow) : "locked";

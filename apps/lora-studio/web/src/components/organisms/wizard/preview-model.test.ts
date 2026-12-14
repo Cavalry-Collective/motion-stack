@@ -27,7 +27,7 @@ function batch(overrides: Partial<PreviewBatch> = {}): PreviewBatch {
     results: null,
     status: "queued",
     jobId: "job-1",
-    listed: [],
+    listed: [], ratings: [],
     createdAt: "2026-07-01T00:00:00.000Z",
     updatedAt: "2026-07-01T00:00:00.000Z",
     ...overrides,

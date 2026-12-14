@@ -8,7 +8,6 @@ import { useConfirm } from "@/components/molecules/ConfirmDialog";
 import { Disclosure } from "@/components/molecules/Disclosure";
 import { EmptyState } from "@/components/molecules/EmptyState";
 import { MenuItem } from "@/components/molecules/MenuPop";
-import { SegmentedControl } from "@/components/molecules/SegmentedControl";
 import { ActionError } from "@/components/molecules/ActionError";
 import { Banner } from "@/components/molecules/Banner";
 import { ErrorState } from "@/components/molecules/ErrorState";
@@ -33,7 +32,6 @@ import { terminateJob } from "@/services/jobs";
 import { getSettings } from "@/services/settings";
 import type { AxesCatalog } from "@/services/settings";
 import {
-  DATASET_SIZES,
   generatePlan,
   regeneratePlanSlot,
   removePlanSlot,
@@ -43,7 +41,7 @@ import {
   updatePlanSlot,
   updateWorkflow,
 } from "@/services/workflows";
-import type { DatasetSize, Plan, PlanAxis, UpdateWorkflowInput, Workflow, WorkflowDetail } from "@/services/workflows";
+import type { Plan, PlanAxis, UpdateWorkflowInput, Workflow, WorkflowDetail } from "@/services/workflows";
 import { useJobsInFlight } from "@/store/jobs";
 
 import { isComposedPlan, needsInstructions, plannedCount } from "../wizard/composition-model";
@@ -95,25 +93,10 @@ import type { DatasetPhase } from "./stage-model";
 import { useComposition } from "./use-composition";
 import { WriteGuidanceDialog } from "./WriteGuidanceDialog";
 
-const SIZE_LABEL_KEY: Record<DatasetSize, MessageKey> = {
-  low: "composition.size_low",
-  standard: "composition.size_standard",
-  max: "composition.size_max",
-};
-
 /** Where a fresh character plan opens: equal thirds (composition.js DEFAULT_FOCUS). */
 const DEFAULT_FOCUS = 50;
 /** How often the "waiting for a GPU" time ticks between polls. */
 const RAMP_UP_CLOCK_MS = 1000;
-/** What the screen shows before a plan exists. The backend picks the size a new plan starts at. */
-const DEFAULT_SIZE: DatasetSize = "standard";
-
-/** A plan composed before the size choice carries none; its slot count says which it was. */
-function sizeOfPlan(plan: Plan | null): DatasetSize {
-  if (!plan?.recipe) return DEFAULT_SIZE;
-  return plan.recipe.size ?? (plan.slots.length > 16 ? "max" : "standard");
-}
-
 /** The type planned by composition rather than by axes. */
 const COMPOSED_TYPE = "character";
 
@@ -229,7 +212,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const [advancedParam, setAdvancedParam] = useUrlState("advanced");
   const [plan, setPlan] = useState<Plan | null>(workflow.plan);
   const [focus, setFocus] = useState(workflow.plan?.recipe?.focus ?? DEFAULT_FOCUS);
-  const [size, setSize] = useState<DatasetSize>(() => sizeOfPlan(workflow.plan));
   const [axesCatalog, setAxesCatalog] = useState<AxesCatalog | null>(null);
   const [axesDraft, setAxesDraft] = useState<PlanAxis[]>(() => initialAxesDraft(workflow.plan, workflow.type));
   const [busy, setBusy] = useState<Busy>(null);
@@ -405,13 +387,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   function handleFocus(next: number) {
     setFocus(next);
     setSaveState("saving");
-    void composition.compose(next, size);
-  }
-
-  function handleSize(next: DatasetSize) {
-    setSize(next);
-    setSaveState("saving");
-    void composition.compose(focus, next);
+    void composition.compose(next);
   }
 
   async function saveClothing(patch: UpdateWorkflowInput) {
@@ -986,20 +962,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
                         plannerPromptDefault={workflow.plan?.plannerPromptDefault ?? null}
                         typeLabel={workflowTypeLabel(workflow.type)}
                         disabled={busy !== null}
-                        effort={
-                          composed && phase === "compose" ? (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-200 font-medium">{t("composition.size_label")}</span>
-                              <SegmentedControl
-                                label={t("composition.size_label")}
-                                options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(SIZE_LABEL_KEY[candidate]) }))}
-                                value={size}
-                                disabled={hasItems || busy === "writing"}
-                                onValueChange={handleSize}
-                              />
-                            </div>
-                          ) : null
-                        }
                         onSave={(text) =>
                           void run(null, "dataset.save_error", async () => applyPlan(await updatePlannerPrompt(workflow.id, text)), {
                             place: "bar",

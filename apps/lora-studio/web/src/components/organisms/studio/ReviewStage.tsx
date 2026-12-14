@@ -1,6 +1,5 @@
 import { useState } from "react";
 
-import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
 import { Card } from "@/components/atoms/Card";
 import { Skeleton } from "@/components/atoms/Skeleton";
@@ -57,11 +56,21 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
 
   const ready = status === "ready" && runsStatus === "ready";
 
+  // A thumbs-up suggests its weight for the listing, but never replaces one the creator chose.
+  const [suggested, setSuggested] = useState(false);
+  function suggestWeight(weight: number) {
+    if (suggested || workflow.recommendedWeight !== null) return;
+    if (!RECOMMENDED_WEIGHTS.some((each) => each === weight)) return;
+    setSuggested(true);
+    updateWorkflow(workflow.id, { recommended_weight: weight })
+      .then(applyWorkflow)
+      .catch(() => setSuggested(false));
+  }
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PageHeader
         title={t("review_stage.title")}
-        description={ready && trained && target ? <Badge>{target.checkpointDisplay ?? target.checkpointId}</Badge> : null}
         className="mb-0"
       />
       {status === "error" ? (
@@ -83,10 +92,10 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
       ) : trained && target ? (
         <TestPanel
           workflowId={workflow.id}
-          name={workflow.name}
           triggerWord={workflow.triggerWord}
           target={target}
-          decision={(picked) => (
+          onThumbsUp={suggestWeight}
+          decision={(picked, { notes, thumbsDown }) => (
             <div className="grid gap-4 sm:grid-cols-2">
               <Card className="grid content-start gap-3">
                 <div className="grid gap-1">
@@ -111,9 +120,14 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
                 <div className="grid gap-1">
                   <h2 className="m-[0px] text-300 font-semibold">{t("review_stage.looks_wrong")}</h2>
                   <p className="m-[0px] text-200 text-muted-foreground">{t("review_stage.looks_wrong_hint")}</p>
+                  {notes + thumbsDown > 0 ? (
+                    <p className="m-[0px] text-200">{tCount("review_stage.notes_count", notes, { down: thumbsDown })}</p>
+                  ) : null}
                 </div>
                 <Button asChild className="w-fit max-sm:w-full">
-                  <Link href={routes.studioStage(workflow.id, "train")}>{t("review_stage.train_again")}</Link>
+                  <Link href={routes.studioStage(workflow.id, "train")}>
+                    {t(notes + thumbsDown > 0 ? "review_stage.retrain_with_notes" : "review_stage.train_again")}
+                  </Link>
                 </Button>
               </Card>
             </div>

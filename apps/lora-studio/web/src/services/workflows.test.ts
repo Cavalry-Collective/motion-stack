@@ -84,7 +84,7 @@ describe("createWorkflow", () => {
 });
 
 describe("getWorkflow", () => {
-  it("GETs /workflows/:id and parses references and the plan, dropping what no screen reads yet", async () => {
+  it("GETs /workflows/:id and parses references, the plan and the trained checkpoint", async () => {
     const fetchMock = respondWith({
       ...WORKFLOW_ROW,
       references: [
@@ -134,7 +134,7 @@ describe("getWorkflow", () => {
       defaults: null,
       tuned: false,
     });
-    expect(workflow).not.toHaveProperty("targets");
+    expect(workflow.targets).toEqual([]);
     expect(workflow.itemSummary).toEqual({ total: 8, captioned: 5, byStatus: { generated: 8 } });
   });
 

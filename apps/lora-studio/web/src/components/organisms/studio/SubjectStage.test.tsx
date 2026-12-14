@@ -58,12 +58,16 @@ function lora(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
     clothingMode: "plain_fitted",
     clothingDescription: null,
     recommendedWeight: null,
+    effort: null,
+    testPrompt: null,
     createdAt: "2026-10-20T09:00:00.000Z",
     updatedAt: "2026-10-24T09:00:00.000Z",
     references: [],
     plan: null,
     itemSummary: { total: 0, captioned: 0, byStatus: {} },
     trained: false,
+    targets: [],
+    testPromptDefault: null,
     publishedOn: [],
     ...overrides,
   };
@@ -135,6 +139,12 @@ describe("SubjectStage on a new LoRA", () => {
       false, true, true, true, true, true, true,
     ]);
     expect(screen.getByRole("radiogroup", { name: "Base model family" })).toBeTruthy();
+    // Effort starts at Standard; what each level costs sits behind the help mark, with no counts.
+    const effort = screen.getByRole("radiogroup", { name: "Effort" });
+    expect(within(effort).getByRole("radio", { name: "Standard" }).getAttribute("aria-checked")).toBe("true");
+    const effortHelp = document.getElementById(effort.getAttribute("aria-describedby")!)!;
+    expect(effortHelp.textContent).toContain("Low · Quickest and cheapest. Rougher results.");
+    expect(effortHelp.textContent).not.toMatch(/\d/);
     expect(screen.getByRole("radiogroup", { name: "Source" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Reference photos" })).toBeTruthy();
     // Continue stays the action; what it still needs is its description, not a visible note.
@@ -210,6 +220,7 @@ describe("SubjectStage on a new LoRA", () => {
       name: "Mei",
       type: "character",
       family: "sdxl",
+      effort: "standard",
       trigger_word: "mei_lora",
       description: null,
     });
@@ -373,11 +384,13 @@ describe("SubjectStage on a saved LoRA", () => {
     expect(captionsMock).not.toHaveBeenCalled();
   });
 
-  it("saves a type change straight away, and keeps the type once a plan exists", async () => {
+  it("saves a type or effort change straight away, and keeps the type once a plan exists", async () => {
     const user = userEvent.setup();
     const { unmount } = renderStage(lora());
     await user.click(screen.getByRole("radio", { name: /Location/ }));
     expect(updateMock).toHaveBeenCalledWith("wf-1", { type: "location" });
+    await user.click(screen.getByRole("radio", { name: "Max" }));
+    expect(updateMock).toHaveBeenCalledWith("wf-1", { effort: "max" });
     unmount();
 
     renderStage(lora({ currentStep: "plan", plan: {} as WorkflowDetail["plan"] }));
@@ -421,10 +434,11 @@ describe("SubjectStage on a saved LoRA", () => {
     expect(shell.setSaveState).not.toHaveBeenCalledWith("error");
   });
 
-  it("fixes the family once the dataset is captioned", () => {
+  it("fixes the family once the dataset is captioned, and the effort once it is generated", () => {
     renderStage(lora({ currentStep: "trigger", itemSummary: { total: 24, captioned: 24, byStatus: {} } }));
     const flux = within(screen.getByRole("radiogroup", { name: "Base model family" })).getByRole("radio", { name: "Flux" });
     expect(flux.matches(":disabled")).toBe(true);
+    expect(within(screen.getByRole("radiogroup", { name: "Effort" })).getByRole("radio", { name: "Low" }).matches(":disabled")).toBe(true);
   });
 });
 

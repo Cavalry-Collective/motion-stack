@@ -114,6 +114,8 @@ export type SubjectLocks = {
   source: boolean;
   /** References and uploads stay as they were once Dataset has started from them. */
   images: boolean;
+  /** A generated dataset is planned at its effort (backend `WORKFLOW_EFFORT_SET`). */
+  effort: boolean;
 };
 
 export function subjectLocks(
@@ -125,5 +127,6 @@ export function subjectLocks(
     family: workflow.itemSummary.captioned > 0,
     source: continued || workflow.itemSummary.total > 0,
     images: continued,
+    effort: workflow.sourceMode !== "upload_dataset" && workflow.itemSummary.total > 0,
   };
 }

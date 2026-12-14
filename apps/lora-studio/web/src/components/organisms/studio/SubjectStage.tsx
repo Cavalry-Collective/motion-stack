@@ -26,6 +26,7 @@ import { routes } from "@/lib/routes";
 import { workflowFamilyLabel, workflowTypeLabel } from "@/lib/workflow-labels";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MEGABYTES, deleteItem, runCaptions, uploadItems } from "@/services/dataset";
 import {
+  DATASET_SIZES,
   MAX_REFERENCES,
   WORKFLOW_FAMILIES,
   WORKFLOW_TYPES,
@@ -35,6 +36,7 @@ import {
   updateWorkflow,
 } from "@/services/workflows";
 import type {
+  DatasetSize,
   Reference,
   SourceMode,
   UpdateWorkflowInput,
@@ -70,6 +72,26 @@ const TYPE_CAPTION_KEY: Record<WorkflowType, MessageKey> = {
   object: "type.object_caption",
   location: "type.location_caption",
 };
+
+const EFFORT_LABEL_KEY: Record<DatasetSize, MessageKey> = {
+  low: "composition.size_low",
+  standard: "composition.size_standard",
+  max: "composition.size_max",
+};
+
+/** What a LoRA plans at until the creator picks (env.js DEFAULT_DATASET_SIZE in production). */
+const DEFAULT_EFFORT: DatasetSize = "standard";
+
+/** One plain line per effort: what it costs and what it gives, no counts. */
+function EffortHelp() {
+  return (
+    <span className="grid gap-1">
+      {DATASET_SIZES.map((candidate) => (
+        <span key={candidate}>{t(`subject.effort_help_${candidate}`)}</span>
+      ))}
+    </span>
+  );
+}
 
 const REFERENCE_TYPES = "image/png,image/jpeg";
 const UPLOAD_TYPES = "image/png,image/jpeg,image/webp";
@@ -139,6 +161,8 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const [triggerInvalid, setTriggerInvalid] = useState(false);
   const [type, setType] = useState<WorkflowType>(workflow?.type ?? "character");
   const [family, setFamily] = useState<WorkflowFamily>(workflow?.family ?? "sdxl");
+  // A LoRA from before the choice has none saved and plans at the app default, Standard.
+  const [effort, setEffort] = useState<DatasetSize>(workflow?.effort ?? DEFAULT_EFFORT);
   const [sourceMode, setSourceMode] = useState<SourceMode>(workflow?.sourceMode ?? "dataset_expand");
   const [creating, setCreating] = useState(false);
   const [continuing, setContinuing] = useState(false);
@@ -154,12 +178,12 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const savableTrigger = isTriggerWordValid(trigger.trim()) ? trigger.trim() : "";
   const locks = workflow
     ? subjectLocks(workflow)
-    : { type: false, family: false, source: false, images: false };
+    : { type: false, family: false, source: false, images: false, effort: false };
 
   // What the screen shows right now, for the edits made while a create is in flight.
-  const latest = useRef({ name, trigger: savableTrigger, type, family, sourceMode });
+  const latest = useRef({ name, trigger: savableTrigger, type, family, effort, sourceMode });
   useEffect(() => {
-    latest.current = { name, trigger: savableTrigger, type, family, sourceMode };
+    latest.current = { name, trigger: savableTrigger, type, family, effort, sourceMode };
   });
 
   const focusKey = handoff?.focus ?? null;
@@ -191,13 +215,14 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
     setCreating(true);
     setSaveState("saving");
     setError(null);
-    const sent = { name: trimmedName, trigger: savableTrigger, type, family };
+    const sent = { name: trimmedName, trigger: savableTrigger, type, family, effort };
     let created: Workflow;
     try {
       created = await createWorkflow({
         name: sent.name,
         type: sent.type,
         family: sent.family,
+        effort: sent.effort,
         trigger_word: sent.trigger || null,
         description: null,
       });
@@ -214,6 +239,7 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
     const patch: UpdateWorkflowInput = { source_mode: now.sourceMode };
     if (now.type !== sent.type) patch.type = now.type;
     if (now.family !== sent.family) patch.family = now.family;
+    if (now.effort !== sent.effort) patch.effort = now.effort;
     if (now.name.trim() && now.name.trim() !== sent.name) patch.name = now.name.trim();
     if (now.trigger && now.trigger !== sent.trigger) patch.trigger_word = now.trigger;
     let saved = created;
@@ -236,6 +262,8 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
         plan: null,
         itemSummary: { total: 0, captioned: 0, byStatus: {} },
         trained: false,
+        targets: [],
+        testPromptDefault: null,
         publishedOn: [],
       },
       focus,
@@ -489,6 +517,19 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
             onValueChange={(next) => void choose(next, family, setFamily, { family: next }, "details")}
           />
         </div>
+
+        <Field label={t("subject.effort_label")} help={<EffortHelp />}>
+          {(control) => (
+            <SegmentedControl
+              label={t("subject.effort_label")}
+              aria-describedby={control["aria-describedby"]}
+              options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(EFFORT_LABEL_KEY[candidate]) }))}
+              value={effort}
+              disabled={locks.effort}
+              onValueChange={(next) => void choose(next, effort, setEffort, { effort: next }, "details")}
+            />
+          )}
+        </Field>
         {errorAt("details")}
       </Card>
 

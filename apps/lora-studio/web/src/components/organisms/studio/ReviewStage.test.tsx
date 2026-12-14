@@ -15,11 +15,21 @@ vi.mock("@/services/workflows", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/workflows")>()),
   updateWorkflow: vi.fn(),
 }));
+const panel = vi.hoisted(() => ({ notes: { notes: 0, thumbsDown: 0 } }));
 vi.mock("./TestPanel", () => ({
-  TestPanel: ({ decision }: { decision?: (picked: number) => ReactNode }) => (
+  TestPanel: ({
+    decision,
+    onThumbsUp,
+  }: {
+    decision?: (picked: number, notes: { notes: number; thumbsDown: number }) => ReactNode;
+    onThumbsUp?: (weight: number) => void;
+  }) => (
     <>
       <p>test panel</p>
-      {decision?.(2)}
+      <button type="button" onClick={() => onThumbsUp?.(0.6)}>
+        thumbs up at 0.6
+      </button>
+      {decision?.(2, panel.notes)}
     </>
   ),
 }));
@@ -34,7 +44,7 @@ vi.mock("../wizard/use-runs", () => ({
 
 const target = { id: "target-1", family: "sdxl", checkpointId: "sdxl-1.0", checkpointDisplay: "SDXL 1.0 base" } as TrainingTarget;
 const run = (status: Run["status"]) => ({ id: `run-${status}`, targetId: "target-1", status }) as Run;
-const workflow = { id: "wf-1", name: "Ava", triggerWord: "ava_lora", recommendedWeight: null } as unknown as WorkflowDetail;
+const workflow = { id: "wf-1", name: "Ava", triggerWord: "ava_lora", recommendedWeight: null as number | null } as unknown as WorkflowDetail;
 const applyWorkflow = vi.fn();
 
 function Address() {
@@ -54,6 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.targets = [target];
   state.runs = [];
+  panel.notes = { notes: 0, thumbsDown: 0 };
   vi.mocked(updateWorkflow).mockImplementation(async (id, patch) => ({ id, ...patch }) as unknown as Workflow);
 });
 
@@ -69,6 +80,12 @@ describe("ReviewStage", () => {
   it("renders the trained LoRA, records the recommended weight, and continues to Publish, saying so next to the button when that fails", async () => {
     const user = userEvent.setup();
     state.runs = [run("succeeded")];
+    const { unmount } = renderStage();
+    // With no weight chosen yet, the first thumbs-up suggests its weight.
+    await user.click(screen.getByRole("button", { name: "thumbs up at 0.6" }));
+    expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { recommended_weight: 0.6 });
+    unmount();
+    vi.mocked(updateWorkflow).mockClear();
     renderStage();
     expect(screen.getByRole("heading", { name: "Review", level: 1 })).toBeTruthy();
     expect(screen.getByText("test panel")).toBeTruthy();
@@ -84,6 +101,13 @@ describe("ReviewStage", () => {
     expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { recommended_weight: 0.8 });
     expect(applyWorkflow).toHaveBeenCalledWith(expect.objectContaining({ recommendedWeight: 0.8 }));
 
+    // A thumbs-up never replaces a weight the creator chose.
+    vi.mocked(updateWorkflow).mockClear();
+    workflow.recommendedWeight = 0.8;
+    await user.click(screen.getByRole("button", { name: "thumbs up at 0.6" }));
+    expect(updateWorkflow).not.toHaveBeenCalled();
+    workflow.recommendedWeight = null;
+
     vi.mocked(updateWorkflow).mockRejectedValueOnce(new Error("offline"));
 
     await user.click(screen.getByRole("button", { name: "Continue to publish" }));
@@ -93,5 +117,13 @@ describe("ReviewStage", () => {
     await user.click(within(failure).getByRole("button", { name: /try again/i }));
     expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "deliver" });
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/publish"));
+  });
+
+  it("takes the creator's notes and thumbs-down to Train for the retrain", () => {
+    state.runs = [run("succeeded")];
+    panel.notes = { notes: 1, thumbsDown: 2 };
+    renderStage();
+    expect(screen.getByText("Your 1 note and 2 thumbs-down go with the retrain.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Retrain with my notes" }).getAttribute("href")).toBe("/w/wf-1/train");
   });
 });

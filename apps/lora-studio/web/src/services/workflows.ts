@@ -219,6 +219,10 @@ const workflowSchema = z.object({
   clothingMode: z.enum(CLOTHING_MODES).default("keep"),
   clothingDescription: z.string().nullable().default(null),
   recommendedWeight: z.number().nullable().default(null),
+  /** Low, Standard or Max, chosen on Subject. Null on a LoRA from before the choice: the app default. */
+  effort: z.enum(DATASET_SIZES).nullable().default(null),
+  /** The post-training test's image prompt; null means the default caption. */
+  testPrompt: z.string().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -379,9 +383,7 @@ const itemSummarySchema = z.object({
 
 export type ItemSummary = z.infer<typeof itemSummarySchema>;
 
-/** GET /workflows/:id's full wizard-resume shape (get-workflow.js). `targets` is
- * dropped by the schema (zod strips unrecognised keys) — Targets reads its own list
- * from the training module instead of this one. */
+/** GET /workflows/:id's full wizard-resume shape (get-workflow.js). */
 const workflowDetailSchema = workflowSchema.extend({
   references: z.array(referenceSchema),
   plan: planSchema.nullable(),
@@ -389,6 +391,11 @@ const workflowDetailSchema = workflowSchema.extend({
   // Whether a training run finished, and which sites hold the model's link
   // (get-workflow.js). Defaulted, since the apps deploy apart.
   trained: z.boolean().default(false),
+  // Only what the stage rail names the trained checkpoint by; Train reads the full list
+  // from the training module.
+  targets: z.array(z.object({ checkpointId: z.string(), checkpointDisplay: z.string().nullable() })).default([]),
+  /** What the post-training test renders when its prompt is empty: the first caption. */
+  testPromptDefault: z.string().nullable().default(null),
   publishedOn: z.array(z.string()).default([]),
 });
 
@@ -412,6 +419,7 @@ export type CreateWorkflowInput = {
   type: WorkflowType;
   family?: WorkflowFamily;
   description?: string | null;
+  effort?: DatasetSize;
 };
 
 export function createWorkflow(input: CreateWorkflowInput): Promise<Workflow> {
@@ -436,6 +444,9 @@ export type UpdateWorkflowInput = Partial<{
   clothing_mode: ClothingMode;
   clothing_description: string;
   recommended_weight: number;
+  effort: DatasetSize;
+  /** Null hands the post-training test back to the default caption. */
+  test_prompt: string | null;
 }>;
 
 export function updateWorkflow(id: string, patch: UpdateWorkflowInput): Promise<Workflow> {
@@ -522,13 +533,11 @@ export function generatePlan(
 
 /**
  * PATCH /workflows/:id/plan {recipe} — composes (or recomposes) a character plan from
- * the Focus position, 0 for faces to 100 for bodies, and its size (update-plan-settings.js). The
- * response carries the planned slots; nothing has asked the planner yet.
+ * the Focus position, 0 for faces to 100 for bodies, at the LoRA's effort
+ * (update-plan-settings.js). The response carries the planned slots; nothing has asked
+ * the planner yet.
  */
-export function updatePlanComposition(
-  workflowId: string,
-  recipe: { focus?: number; size?: DatasetSize },
-): Promise<Plan> {
+export function updatePlanComposition(workflowId: string, recipe: { focus?: number }): Promise<Plan> {
   return apiRequest(`/workflows/${encodeURIComponent(workflowId)}/plan`, {
     method: "PATCH",
     body: { recipe },

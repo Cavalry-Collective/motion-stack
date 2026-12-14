@@ -113,13 +113,13 @@ describe("a studio stage", () => {
 
     getWorkflowMock.mockResolvedValueOnce(lora("targets"));
     await act(() => router.navigate("/w/wf-1/train"));
-    await waitFor(() => expect(screen.getByRole("textbox", { name: "LoRA name" })).toHaveProperty("value", "Ava"));
+    await waitFor(() => expect(screen.getAllByRole("textbox", { name: "LoRA name" })[0]).toHaveProperty("value", "Ava"));
 
     // This fetch never answers, so what draws is the stored copy.
     getWorkflowMock.mockReturnValueOnce(new Promise(() => {}));
     await act(() => router.navigate("/w/wf-2/train"));
     expect(screen.getByText("train screen")).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "LoRA name" })).toHaveProperty("value", "Bea");
+    expect(screen.getAllByRole("textbox", { name: "LoRA name" })[0]).toHaveProperty("value", "Bea");
   });
 
   it("draws one stepper only: the stage rail", async () => {

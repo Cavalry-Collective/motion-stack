@@ -53,6 +53,8 @@ import {
 import { useRuns } from "../wizard/use-runs";
 import { useTargets } from "../wizard/use-targets";
 import type { SaveState } from "../wizard/WizardShell";
+import { RetrainNotes } from "./RetrainNotes";
+import { TestPromptCard } from "./TestPromptCard";
 import { runPercent, secondsLeft, trainPhase } from "./train-stage-model";
 import { workerActivity } from "./worker-activity";
 import { WorkerActivityLine } from "./WorkerActivityLine";
@@ -256,6 +258,21 @@ export function TrainStage({
     );
   }
 
+  /**
+   * A new run on the same dataset and checkpoint, after the creator has seen the results.
+   * It costs GPU time, so it asks first. Another checkpoint means another LoRA: the
+   * trained one's files belong to this checkpoint (manage-targets.js "TARGET_LOCKED").
+   */
+  async function trainAgain() {
+    if (!target) return;
+    const confirmed = await confirm({
+      title: t("train.again_confirm", { name: targetName }),
+      body: t("train.again_body"),
+      confirmLabel: t("train.train_again"),
+    });
+    if (confirmed) await train();
+  }
+
   const continueToReview = () =>
     run(
       "continuing",
@@ -270,9 +287,6 @@ export function TrainStage({
     );
 
   const targetName = target?.checkpointDisplay ?? target?.checkpointId ?? "";
-  const targetCheckpoint =
-    checkpoints.find((checkpoint) => checkpoint.id === target?.checkpointId) ??
-    null;
   // Until the runs are known, Train cannot say whether this LoRA is untrained, training
   // or done, so it offers no action rather than the wrong one (a second paid run).
   const runsKnown = runsStatus === "ready";
@@ -292,13 +306,25 @@ export function TrainStage({
         </Button>
       </>
     ) : phase === "trained" ? (
-      <Button
-        variant="primary"
-        busy={busy === "continuing"}
-        onClick={() => void continueToReview()}
-      >
-        {busy === "continuing" ? t("train.continuing") : t("train.continue")}
-      </Button>
+      <>
+        {connections.runpod ? (
+          <Button
+            busy={busy === "starting"}
+            disabled={busy !== null && busy !== "starting"}
+            onClick={() => void trainAgain()}
+          >
+            {t("train.train_again")}
+          </Button>
+        ) : null}
+        <Button
+          variant="primary"
+          busy={busy === "continuing"}
+          disabled={busy !== null && busy !== "continuing"}
+          onClick={() => void continueToReview()}
+        >
+          {busy === "continuing" ? t("train.continuing") : t("train.continue")}
+        </Button>
+      </>
     ) : !connections.runpod ? (
       <ConnectAction service="runpod" />
     ) : (
@@ -309,10 +335,9 @@ export function TrainStage({
         onClick={() => void train()}
       >
         {target
-          ? t(retrying ? "train.train_again" : "train.train_for", {
-              name: targetName,
-              time: (targetCheckpoint && minutesFor(targetCheckpoint)) ?? "—",
-            })
+          ? retrying
+            ? t("train.train_again")
+            : t("train.train_for", { name: targetName })
           : t("train.pick")}
       </Button>
     );
@@ -341,6 +366,8 @@ export function TrainStage({
           ) : null
         }
       />
+
+      {phase === "trained" ? <RetrainNotes workflowId={workflow.id} /> : null}
 
       <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <SectionHead
@@ -518,6 +545,7 @@ export function TrainStage({
         ) : null}
       </Card>
 
+      <TestPromptCard workflow={workflow} applyWorkflow={applyWorkflow} setSaveState={setSaveState} />
     </div>
   );
 }

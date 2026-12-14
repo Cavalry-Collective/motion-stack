@@ -3,7 +3,6 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 
 import { Button } from "@/components/atoms/Button";
 import { Card } from "@/components/atoms/Card";
-import { Chip } from "@/components/atoms/Chip";
 import { Input } from "@/components/atoms/Input";
 import { Label } from "@/components/atoms/Label";
 import { Select } from "@/components/atoms/Select";
@@ -11,7 +10,6 @@ import { Skeleton } from "@/components/atoms/Skeleton";
 import { Textarea } from "@/components/atoms/Textarea";
 import { ActionError } from "@/components/molecules/ActionError";
 import { useConfirm } from "@/components/molecules/ConfirmDialog";
-import { Dropzone } from "@/components/molecules/Dropzone";
 import { Disclosure } from "@/components/molecules/Disclosure";
 import { ErrorState } from "@/components/molecules/ErrorState";
 import { Field } from "@/components/molecules/Field";
@@ -27,10 +25,11 @@ import {
   SAMPLERS,
   createPreview,
   deletePreviewBatch,
+  rateRender,
   setListedRenders,
   suggestPrompt,
 } from "@/services/preview";
-import type { PreviewBatch } from "@/services/preview";
+import type { PreviewBatch, RenderRating } from "@/services/preview";
 import type { Family, TrainingTarget } from "@/services/training";
 import { useJobsInFlight } from "@/store/jobs";
 import { useConnections } from "@/lib/use-connections";
@@ -48,11 +47,10 @@ import {
   drawSeed,
   isBatchGenerating,
 } from "../wizard/preview-model";
-import { estimatePreview, formatMinutes } from "../wizard/training-model";
 import { useDatasetItems } from "../wizard/use-dataset-items";
 import { usePreviews } from "../wizard/use-previews";
-import { readReferenceImage } from "./reference-image";
-import type { ReferenceImage } from "./reference-image";
+import { PromptBox } from "./PromptBox";
+import { RenderRatingControls } from "./RenderRating";
 import { workerActivity } from "./worker-activity";
 import { WorkerActivityLine } from "./WorkerActivityLine";
 import { ConnectAction } from "./ConnectAction";
@@ -66,16 +64,6 @@ const RENDER_DEFAULTS: Record<
   krea: { cfg: 3.5, steps: 28, sampler: "flowmatch" },
 };
 
-/** Phrases a chip adds to the creator's own words. */
-const IDEAS: MessageKey[] = [
-  "test.idea_portrait",
-  "test.idea_full_body",
-  "test.idea_outdoors",
-  "test.idea_night",
-  "test.idea_outfit",
-  "test.idea_action",
-];
-
 /** How often a waiting render's clock ticks. */
 const ACTIVITY_CLOCK_MS = 1000;
 const SIZES = ["1024x1024", "896x1152", "1152x896"] as const;
@@ -83,25 +71,27 @@ const SIZES = ["1024x1024", "896x1152", "1152x896"] as const;
 const SHOWN_ROWS = 8;
 
 /**
- * The Review stage's test form and results. The creator says in their own words what the
- * picture should show; Render writes the model's prompt from that and renders it at three
- * weights on one seed. Each result sits beside one of their training photos, and they pick
- * which renders go on the listing. The sampler settings and a reference photo sit behind
- * Advanced. `decision` draws the stage's verdict once there is something to judge.
+ * The Review stage's results and test form. The results come first: training leaves its
+ * own renders, and those are what the creator judges first. Under them, the image prompt:
+ * the creator says in their own words, or from an image, what the picture should show;
+ * Render writes the model's prompt from that and renders it at three weights on one seed.
+ * Each result sits beside one of their training photos, and they pick which renders go on
+ * the listing. The sampler settings sit behind Advanced. `decision` draws the stage's
+ * verdict once there is something to judge.
  */
 export function TestPanel({
   workflowId,
-  name,
   triggerWord,
   target,
   decision,
+  onThumbsUp,
 }: {
   workflowId: string;
-  /** The LoRA's name, as the question asks it. */
-  name?: string;
   triggerWord: string | null;
   target: TestTarget;
-  decision?: (picked: number) => ReactNode;
+  decision?: (picked: number, notes: RatingNotes) => ReactNode;
+  /** A thumbs-up on a render at this weight, so Review can suggest it as the recommended weight. */
+  onThumbsUp?: (weight: number) => void;
 }) {
   const connections = useConnections();
   const { status, batches, error: loadError, reload } = usePreviews(workflowId);
@@ -111,12 +101,11 @@ export function TestPanel({
   const tags = target.family === "sdxl";
   const defaults = RENDER_DEFAULTS[target.family];
   const [description, setDescription] = useState("");
-  // The model's prompt. "own" once the creator has edited it or Surprise me wrote it, so
+  // The model's prompt. "own" once the creator has edited it, so
   // Render sends it as it is instead of writing a new one from the description.
   const [prompt, setPrompt] = useState(triggerWord ?? "");
   const [promptSource, setPromptSource] = useState<"description" | "own">("description");
   const [promptOpen, setPromptOpen] = useState(false);
-  const [reference, setReference] = useState<ReferenceImage | null>(null);
   const [steps, setSteps] = useState(defaults.steps);
   const [cfg, setCfg] = useState(defaults.cfg);
   const [sampler, setSampler] = useState(defaults.sampler);
@@ -124,19 +113,15 @@ export function TestPanel({
   const [size, setSize] = useState<string>(SIZES[0]);
   const [negative, setNegative] = useState("");
   // Which control started the work in flight, so only that control spins.
-  const [busy, setBusy] = useState<"surprise" | "rendering" | null>(null);
-  // Which action failed decides where its message sits: under the form, or beside Render.
-  const [error, setError] = useState<{
-    cause: unknown;
-    fallback: MessageKey;
-    retry: () => void;
-    at: "suggest" | "render";
-  } | null>(null);
+  const [busy, setBusy] = useState<"rendering" | null>(null);
+  const [error, setError] = useState<{ cause: unknown; fallback: MessageKey; retry: () => void } | null>(null);
   // Listing picks the creator changed on this visit, by batch, ahead of the reload.
   const [listedOverrides, setListedOverrides] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
   const [listedError, setListedError] = useState<{ cause: unknown; retry: () => void } | null>(null);
+  // Thumbs and notes changed on this visit, keyed by batch and render, ahead of the reload.
+  const [ratingOverrides, setRatingOverrides] = useState<ReadonlyMap<string, RenderRating>>(new Map());
+  const [ratingError, setRatingError] = useState<{ cause: unknown; retry: () => void } | null>(null);
 
-  const estimate = estimatePreview(target.family, SWEEP_WEIGHTS.length, steps);
   const targetBatches = batches.filter((batch) => batch.targetId === target.id);
   // A batch that arrives or leaves swaps the grid inside a view transition, so a new
   // batch lands on top and the older ones slide down (styles/globals.css). Until the
@@ -167,47 +152,18 @@ export function TestPanel({
   }
 
   const listedOf = (batch: PreviewBatch) => listedOverrides.get(batch.id) ?? batch.listed;
+  const ratingsOf = (batch: PreviewBatch): RenderRating[] => {
+    const merged = new Map(batch.ratings.map((rating) => [rating.pathname, rating]));
+    for (const [key, rating] of ratingOverrides) if (key.startsWith(`${batch.id}|`)) merged.set(rating.pathname, rating);
+    return [...merged.values()].filter((rating) => rating.rating !== null || rating.feedback);
+  };
+  const notes = countNotes(targetBatches.flatMap(ratingsOf));
   const picked = targetBatches.reduce((total, batch) => total + listedOf(batch).length, 0);
   const hasRenders = targetBatches.some((batch) => (batch.results?.renders?.length ?? 0) > 0);
   const photos = items.flatMap((item) => (item.url ? [{ id: item.id, url: item.thumbnailUrl ?? item.url }] : []));
 
   const sendsOwnPrompt = promptSource === "own" && prompt.trim() !== "";
-  const canRender = busy === null && (sendsOwnPrompt || description.trim() !== "" || reference !== null);
-
-  function addIdea(label: MessageKey) {
-    const phrase = t(label).toLowerCase();
-    setPromptRestored(true);
-    setDescription((current) => (current.trim() ? `${current.trim().replace(/,$/, "")}, ${phrase}` : phrase));
-    setPromptSource("description");
-  }
-
-  async function chooseReference(files: FileList) {
-    const file = files[0];
-    if (!file) return;
-    setError(null);
-    try {
-      setReference(await readReferenceImage(file));
-      setPromptSource("description");
-    } catch (cause) {
-      setError({ cause, fallback: "test.reference_error", retry: () => void chooseReference(files), at: "suggest" });
-    }
-  }
-
-  async function surprise() {
-    setBusy("surprise");
-    setError(null);
-    try {
-      setPrompt(await suggestPrompt(workflowId, {}));
-      setPromptRestored(true);
-      setDescription("");
-      setPromptSource("own");
-      setPromptOpen(true);
-    } catch (cause) {
-      setError({ cause, fallback: "test.suggest_error", retry: () => void surprise(), at: "suggest" });
-    } finally {
-      setBusy(null);
-    }
-  }
+  const canRender = busy === null && (sendsOwnPrompt || description.trim() !== "");
 
   async function render() {
     setBusy("rendering");
@@ -218,7 +174,6 @@ export function TestPanel({
       if (!sendsOwnPrompt) {
         modelPrompt = await suggestPrompt(workflowId, {
           description: words || undefined,
-          reference_image: reference ? { data: reference.data, content_type: reference.contentType } : undefined,
         });
         setPrompt(modelPrompt);
       }
@@ -235,9 +190,23 @@ export function TestPanel({
       // So the header's jobs menu lists the new render now, not at its next poll.
       reloadJobs();
     } catch (cause) {
-      setError({ cause, fallback: "test.render_error", retry: () => void render(), at: "render" });
+      setError({ cause, fallback: "test.render_error", retry: () => void render() });
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function rate(batch: PreviewBatch, pathname: string, verdict: Pick<RenderRating, "rating" | "feedback">, weight: number | null) {
+    const key = `${batch.id}|${pathname}`;
+    const before = ratingsOf(batch).find((rating) => rating.pathname === pathname) ?? null;
+    setRatingOverrides((current) => new Map(current).set(key, { pathname, ...verdict }));
+    setRatingError(null);
+    if (verdict.rating === 1 && before?.rating !== 1 && weight !== null) onThumbsUp?.(weight);
+    try {
+      await rateRender(workflowId, batch.id, { pathname, ...verdict });
+    } catch (cause) {
+      setRatingOverrides((current) => new Map(current).set(key, before ?? { pathname, rating: null, feedback: null }));
+      setRatingError({ cause, retry: () => void rate(batch, pathname, verdict, weight) });
     }
   }
 
@@ -257,55 +226,74 @@ export function TestPanel({
   return (
     <>
       <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-          <Label htmlFor="test-description" className="text-300 font-semibold">
-            {t("test.ask", { name: name ?? triggerWord ?? "" })}
-          </Label>
-          <Textarea
-            id="test-description"
-            ref={descriptionField}
-            rows={2}
-            value={description}
-            placeholder={t("test.ask_placeholder")}
-            className="text-300"
-            onChange={(event) => {
-              setPromptRestored(true);
-              setDescription(event.target.value);
-              setPromptSource("description");
-            }}
-            onKeyDown={(event) => {
-              // ⌘/Ctrl+Enter renders; a plain Enter stays a new line.
-              if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
-              event.preventDefault();
-              if (canRender) void render();
-            }}
-          />
-          <div role="group" aria-label={t("test.ideas")} className="flex flex-wrap items-center gap-1">
-            <span className="text-caption text-muted-foreground">{t("test.add")}</span>
-            {IDEAS.map((label) => (
-              <Chip key={label} disabled={busy !== null} onClick={() => addIdea(label)}>
-                {t("test.add_idea", { idea: t(label) })}
-              </Chip>
-            ))}
-            <Chip disabled={busy !== null && busy !== "surprise"} aria-busy={busy === "surprise"} onClick={() => void surprise()}>
-              {t("test.surprise")}
-            </Chip>
-          </div>
-          {error?.at === "suggest" ? (
-            <ActionError error={error.cause} fallbackKey={error.fallback} onRetry={error.retry} />
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="m-[0px] text-300 font-semibold">{t("test.results")}</h2>
+          {hasRenders ? (
+            <span aria-live="polite" className="text-caption text-muted-foreground tabular-nums">
+              {tCount("test.picked_count", picked)}
+            </span>
           ) : null}
         </div>
+        {listedError ? (
+          <ActionError error={listedError.cause} fallbackKey="test.listing_error" onRetry={listedError.retry} />
+        ) : null}
+        {ratingError ? (
+          <ActionError error={ratingError.cause} fallbackKey="test.rating_error" onRetry={ratingError.retry} />
+        ) : null}
+        {status === "loading" ? (
+          <SkeletonTiles count={4} />
+        ) : status === "error" ? (
+          <ErrorState
+            title={errorMessage(loadError, "test.load_error")}
+            correlationId={errorCorrelationId(loadError)}
+            onRetry={reload}
+          />
+        ) : shownBatches.length === 0 ? (
+          <p className="m-[0px] text-200 text-muted-foreground">{t("test.empty")}</p>
+        ) : (
+          <ResultRows
+            workflowId={workflowId}
+            batches={shownBatches}
+            photos={photos}
+            listedOf={listedOf}
+            onToggle={(batch, pathname) => void toggleListed(batch, pathname)}
+            ratingsOf={ratingsOf}
+            onRate={(batch, pathname, verdict, weight) => void rate(batch, pathname, verdict, weight)}
+            onDeleted={reload}
+            fallbackFocus={descriptionField}
+          />
+        )}
+      </Card>
+
+      <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <PromptBox
+          workflowId={workflowId}
+          triggerWord={triggerWord}
+          label={t("test.image_prompt")}
+          value={description}
+          placeholder={t("test.ask_placeholder")}
+          disabled={busy !== null}
+          textareaRef={descriptionField}
+          onChange={(value) => {
+            setPromptRestored(true);
+            setDescription(value);
+            setPromptSource("description");
+          }}
+          onSubmit={() => {
+            if (canRender) void render();
+          }}
+        />
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {connections.runpod ? (
+            // Secondary, so the stage's one primary action stays Continue to publish.
             <Button
-              variant="primary"
               className="max-sm:w-full"
               busy={busy === "rendering"}
               disabled={!canRender && busy !== "rendering"}
               onClick={() => void render()}
             >
-              {t("test.render_weights", { time: formatMinutes(estimate.seconds) })}
+              {t("test.render")}
             </Button>
           ) : (
             <ConnectAction service="runpod" />
@@ -319,7 +307,7 @@ export function TestPanel({
           >
             {t(promptOpen ? "test.prompt_hide" : "test.prompt_show")}
           </button>
-          {error?.at === "render" ? (
+          {error ? (
             <ActionError error={error.cause} fallbackKey={error.fallback} onRetry={error.retry} />
           ) : null}
         </div>
@@ -349,34 +337,7 @@ export function TestPanel({
           </div>
         ) : null}
 
-        <Disclosure summary={t("test.advanced")} defaultOpen={reference !== null}>
-          {reference ? (
-            <div className="flex items-center gap-2">
-              <img
-                src={reference.previewUrl}
-                alt={t("test.reference_alt")}
-                className="size-[calc(var(--control-height)*2)] rounded-control object-cover"
-              />
-              <span className="min-w-[0px] flex-1 truncate text-caption text-muted-foreground">
-                {t("test.reference_hint")}
-              </span>
-              <Button size="sm" onClick={() => setReference(null)}>
-                {t("test.reference_remove")}
-              </Button>
-            </div>
-          ) : (
-            <Dropzone
-              size="row"
-              title={t("test.reference_title")}
-              hint={t("test.reference_hint")}
-              browseLabel={t("test.reference_browse")}
-              inputLabel={t("test.reference_title")}
-              accept="image/jpeg,image/png,image/webp"
-              disabled={busy !== null}
-              onFiles={(files) => void chooseReference(files)}
-            />
-          )}
-
+        <Disclosure summary={t("test.advanced")}>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={t("test.steps")}>
             <Input
@@ -443,42 +404,7 @@ export function TestPanel({
 
       </Card>
 
-      <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="m-[0px] text-300 font-semibold">{t("test.results")}</h2>
-          {hasRenders ? (
-            <span aria-live="polite" className="text-caption text-muted-foreground tabular-nums">
-              {tCount("test.picked_count", picked)}
-            </span>
-          ) : null}
-        </div>
-        {listedError ? (
-          <ActionError error={listedError.cause} fallbackKey="test.listing_error" onRetry={listedError.retry} />
-        ) : null}
-        {status === "loading" ? (
-          <SkeletonTiles count={4} />
-        ) : status === "error" ? (
-          <ErrorState
-            title={errorMessage(loadError, "test.load_error")}
-            correlationId={errorCorrelationId(loadError)}
-            onRetry={reload}
-          />
-        ) : shownBatches.length === 0 ? (
-          <p className="m-[0px] text-200 text-muted-foreground">{t("test.empty")}</p>
-        ) : (
-          <ResultRows
-            workflowId={workflowId}
-            batches={shownBatches}
-            photos={photos}
-            listedOf={listedOf}
-            onToggle={(batch, pathname) => void toggleListed(batch, pathname)}
-            onDeleted={reload}
-            fallbackFocus={descriptionField}
-          />
-        )}
-      </Card>
-
-      {hasRenders && decision ? decision(picked) : null}
+      {hasRenders && decision ? decision(picked, notes) : null}
     </>
   );
 }
@@ -487,6 +413,16 @@ export function TestPanel({
  * Where an unfinished render batch is: waiting for a GPU, starting, loading the model or
  * rendering. The worker's phase comes from the jobs list the top bar polls.
  */
+/** What the creator has said about the renders, for the retrain. */
+export type RatingNotes = { notes: number; thumbsDown: number };
+
+function countNotes(ratings: RenderRating[]): RatingNotes {
+  return {
+    notes: ratings.filter((rating) => rating.feedback).length,
+    thumbsDown: ratings.filter((rating) => rating.rating === -1).length,
+  };
+}
+
 function BatchActivity({ batch }: { batch: PreviewBatch }) {
   const now = useNow(ACTIVITY_CLOCK_MS);
   const { jobs } = useJobsInFlight();
@@ -531,6 +467,8 @@ function ResultRows({
   photos,
   listedOf,
   onToggle,
+  ratingsOf,
+  onRate,
   onDeleted,
   fallbackFocus,
 }: {
@@ -539,6 +477,8 @@ function ResultRows({
   photos: Photo[];
   listedOf: (batch: PreviewBatch) => readonly string[];
   onToggle: (batch: PreviewBatch, pathname: string) => void;
+  ratingsOf: (batch: PreviewBatch) => RenderRating[];
+  onRate: (batch: PreviewBatch, pathname: string, verdict: Pick<RenderRating, "rating" | "feedback">, weight: number | null) => void;
   onDeleted: () => void;
   fallbackFocus: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -729,8 +669,9 @@ function ResultRows({
                 rendersByColumn(batch).map((render, index, columns) => {
                   const on = listed.includes(render.pathname);
                   const weight = render.lora_weight ?? null;
+                  const verdict = ratingsOf(batch).find((rating) => rating.pathname === render.pathname) ?? null;
                   return (
-                    <div key={render.pathname} className="grid gap-1">
+                    <div key={render.pathname} className="group/tile relative grid gap-1">
                       <button
                         type="button"
                         aria-pressed={on}
@@ -757,6 +698,11 @@ function ResultRows({
                           <span className="max-sm:hidden">{t(on ? "test.listing_on" : "test.listing_off")}</span>
                         </span>
                       </button>
+                      <RenderRatingControls
+                        verdict={verdict}
+                        weight={weight?.toFixed(1) ?? String(index + 1)}
+                        onRate={(next) => onRate(batch, render.pathname, next, weight)}
+                      />
                       <span className="text-caption text-muted-foreground tabular-nums">
                         {/* The column headers name the weight on a wide screen, for a sweep row. */}
                         {weight === null ? null : (

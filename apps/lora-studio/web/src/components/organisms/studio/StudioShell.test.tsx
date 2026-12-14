@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,12 +31,16 @@ function lora(currentStep: string): WorkflowDetail {
     clothingMode: "plain_fitted",
     clothingDescription: null,
     recommendedWeight: null,
+    effort: null,
+    testPrompt: null,
     createdAt: "2026-10-20T09:00:00.000Z",
     updatedAt: "2026-10-24T09:00:00.000Z",
     references: [],
     plan: null,
     itemSummary: { total: 0, captioned: 0, byStatus: {} },
     trained: false,
+    targets: [],
+    testPromptDefault: null,
     publishedOn: [],
   } as WorkflowDetail;
 }
@@ -94,15 +98,23 @@ describe("StudioShell", () => {
 
     expect(await screen.findByText("board: review")).toBeTruthy();
     expect(screen.getByText("locked: false")).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "LoRA name" })).toBeTruthy();
+    expect(screen.getAllByRole("textbox", { name: "LoRA name" }).length).toBeGreaterThan(0);
   });
 
-  it("keeps the step a LoRA is on editable", async () => {
-    getWorkflowMock.mockResolvedValue(lora("deliver"));
+  it("keeps the step a LoRA is on editable, and names the LoRA and its trained checkpoint in the rail", async () => {
+    getWorkflowMock.mockResolvedValue({
+      ...lora("deliver"),
+      trained: true,
+      targets: [{ checkpointId: "sdxl-1.0", checkpointDisplay: "SDXL 1.0 base" }],
+    });
     renderShell("publish", null, "/w/wf-1/publish");
 
     expect(await screen.findByText("board: deliver")).toBeTruthy();
     expect(screen.getByText("locked: false")).toBeTruthy();
+    const rail = within(screen.getByRole("navigation", { name: "Stages" }));
+    expect((rail.getByRole("textbox", { name: "LoRA name" }) as HTMLInputElement).value).toBe("Ava");
+    expect(rail.getByText("Character")).toBeTruthy();
+    expect(rail.getByText("SDXL 1.0 base")).toBeTruthy();
   });
 
   it("never locks Train as a whole step, since its checkpoint locks on its own", async () => {
@@ -157,7 +169,7 @@ describe("StudioShell", () => {
     answer({ ...lora("captions"), name: "Ava 2" });
     expect(await screen.findByText("board: captions")).toBeTruthy();
     expect(screen.getByText("board: captions").closest("[inert]")).toBe(null);
-    expect(screen.getByRole("textbox", { name: "LoRA name" })).toHaveProperty("value", "Ava 2");
+    expect(screen.getAllByRole("textbox", { name: "LoRA name" })[0]).toHaveProperty("value", "Ava 2");
   });
 
   it("sends a stage the LoRA has not reached to the one it has", async () => {

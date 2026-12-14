@@ -68,6 +68,14 @@ export const PREVIEW_BATCH_STATUSES = ["queued", "running", "succeeded", "failed
 
 export type PreviewBatchStatus = (typeof PREVIEW_BATCH_STATUSES)[number];
 
+const renderRatingSchema = z.object({
+  pathname: z.string(),
+  rating: z.union([z.literal(1), z.literal(-1)]).nullable(),
+  feedback: z.string().nullable(),
+});
+
+export type RenderRating = z.infer<typeof renderRatingSchema>;
+
 const previewBatchSchema = z.object({
   id: z.string(),
   workflowId: z.string(),
@@ -83,6 +91,8 @@ const previewBatchSchema = z.object({
   jobId: z.string().nullable(),
   // Pathnames of the renders picked for the listing. Defaulted, since the apps deploy apart.
   listed: z.array(z.string()).default([]),
+  /** The creator's thumbs and notes on single renders; a render with neither is absent. */
+  ratings: z.array(renderRatingSchema).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -181,4 +191,15 @@ export function suggestPrompt(
     body: input,
     schema: promptSuggestionSchema,
   }).then((response) => response.prompt);
+}
+
+/**
+ * PUT /workflows/:id/previews/:batchId/ratings — a thumb (1 or -1) and an optional note on
+ * one finished render. Null clears either; both null clears the rating.
+ */
+export function rateRender(workflowId: string, batchId: string, rating: RenderRating): Promise<RenderRating> {
+  return apiRequest(
+    `/workflows/${encodeURIComponent(workflowId)}/previews/${encodeURIComponent(batchId)}/ratings`,
+    { method: "PUT", body: rating, schema: renderRatingSchema },
+  );
 }

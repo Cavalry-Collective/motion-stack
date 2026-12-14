@@ -22,7 +22,7 @@ import type { Workflow, WorkflowDetail } from "@/services/workflows";
 import type { SaveState, WizardShellChildProps } from "../wizard/WizardShell";
 import { StepContentSkeleton } from "../wizard/WizardShellSkeleton";
 import { StageRail, stageLabel } from "./StageRail";
-import { CONTEXT_ROW_MIN_HEIGHT, StudioHeader } from "./StudioHeader";
+import { CONTEXT_ROW_MIN_HEIGHT, RailContext, StudioHeader, trainedCheckpointLabel } from "./StudioHeader";
 import { furthestReachableStage, isStageReachable, resolveStageSegment } from "./stage-model";
 import { workflowCacheKey } from "./workflow-cache";
 
@@ -46,7 +46,7 @@ const STAGE_SKELETON_CARDS: Record<StudioStage, string[]> = {
 function StudioStageSkeleton({ stage }: { stage: StudioStage }) {
   return (
     <>
-      <div className={cn("flex items-center", CONTEXT_ROW_MIN_HEIGHT)}>
+      <div className={cn("flex items-center lg:hidden", CONTEXT_ROW_MIN_HEIGHT)}>
         <SkeletonLine className="h-3 w-[calc(var(--table-col-lg)+var(--spacing-6))] max-w-full" />
       </div>
       <SkeletonGroup className="gap-(--page-title-gap)">
@@ -184,7 +184,25 @@ export function StudioShell({
     }
   }, [current, loadedFor, viewKey, stage, workflowId, router]);
 
-  const rail = <StageRail workflowId={workflowId} current={stage} workflow={current} />;
+  const checkpoint = current ? trainedCheckpointLabel(current) : null;
+  const rail = (
+    <StageRail
+      workflowId={workflowId}
+      current={stage}
+      workflow={current}
+      context={
+        current ? (
+          <RailContext
+            workflow={current}
+            checkpoint={checkpoint}
+            saveState={saveState}
+            setSaveState={setSaveState}
+            applyWorkflow={applyWorkflow}
+          />
+        ) : null
+      }
+    />
+  );
 
   if (loadError) {
     return (
@@ -236,6 +254,8 @@ export function StudioShell({
           saveState={saveState}
           setSaveState={setSaveState}
           applyWorkflow={applyWorkflow}
+          checkpoint={checkpoint}
+          className="lg:hidden"
         />
         {/* Keyed so a stage that copied a stored LoRA into its own state starts again
             from the fresh one when they differ. The box is what rises in when the

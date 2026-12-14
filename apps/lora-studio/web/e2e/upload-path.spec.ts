@@ -43,26 +43,32 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     const [run] = await waitForOpenJobs(page.request, id, 1);
     await completeJob(page.request, run);
     await expect(page.getByText("Trained").filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
+    // The finished run starts its own test render at three weights.
+    await completeOpenJobs(page.request, id, 1);
   });
 
   await test.step("Review — its own stage, where one render or several show their prompt, seed and weight", async () => {
     await page.getByRole("button", { name: "Continue to review" }).click();
     await expect(page).toHaveURL(`/w/${id}/test`);
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
+    // The post-training test is waiting: one row of three weights.
+    await expect(page.getByRole("group", { name: /^Renders from / })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /to the listing$/ })).toHaveCount(3);
     // The creator says what they want in their own words; Render writes the prompt and
     // renders it at three weights.
     // Wait for the page to settle, as a person reading it would: the trainer's own
     // renders arrive first, and the stage restarts once if the fresh LoRA differs.
     await expect(page.getByRole("group", { name: /^Renders from / }).first()).toBeVisible();
     await page.waitForLoadState("networkidle");
-    await page.getByRole("textbox", { name: /^What should .* be doing\?$/ }).fill("standing in a park at dusk");
-    await page.getByRole("button", { name: /^Render · / }).click();
+    await page.getByRole("textbox", { name: "Image prompt" }).fill("standing in a park at dusk");
+    await page.getByRole("button", { name: "Render", exact: true }).click();
     await completeOpenJobs(page.request, id, 1);
     const row = page.getByRole("group", { name: /^Renders from / }).first();
     await expect(row.getByText("standing in a park at dusk")).toBeVisible({ timeout: 60_000 });
     // Tapping a render puts it on the listing, and the verdict follows.
     const saved = page.waitForResponse((response) => response.url().includes("/listed"));
-    await row.getByRole("button", { name: "Add the render at weight 0.8 to the listing" }).click();
+    // On a mouse, hovering shows the thumbs over the middle; the corner badge picks the render.
+    await row.getByRole("button", { name: "Add the render at weight 0.8 to the listing" }).click({ position: { x: 8, y: 8 } });
     await saved;
     await expect(page.getByText("1 picked for the listing")).toBeVisible();
     await expect(page.getByText("Couldn't update the listing picks.")).toHaveCount(0);

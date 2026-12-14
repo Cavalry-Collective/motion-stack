@@ -108,22 +108,23 @@ describe("subjectLocks", () => {
   };
 
   it("leaves every field open while the LoRA is on Subject", () => {
-    expect(subjectLocks(onSubject)).toEqual({ type: false, family: false, source: false, images: false });
+    expect(subjectLocks(onSubject)).toEqual({ type: false, family: false, source: false, images: false, effort: false });
   });
 
   it("pins the source once images are uploaded, so switching cannot mix datasets", () => {
     const uploaded = { ...onSubject, sourceMode: "upload_dataset" as const, itemSummary: { ...noItems, total: 4 } };
-    expect(subjectLocks(uploaded)).toMatchObject({ source: true, images: false, family: false });
+    // An uploaded dataset's size is the creator's own, so its effort stays open.
+    expect(subjectLocks(uploaded)).toMatchObject({ source: true, images: false, family: false, effort: false });
   });
 
-  it("fixes the source and images after Continue, the type with a plan and the family with a caption", () => {
+  it("fixes the source and images after Continue, the type with a plan, the family with a caption and the effort with a generated image", () => {
     const planned = {
       ...onSubject,
       currentStep: "review",
       plan: {} as Plan,
       itemSummary: { total: 24, captioned: 3, byStatus: {} },
     };
-    expect(subjectLocks(planned)).toEqual({ type: true, family: true, source: true, images: true });
+    expect(subjectLocks(planned)).toEqual({ type: true, family: true, source: true, images: true, effort: true });
   });
 });
 
