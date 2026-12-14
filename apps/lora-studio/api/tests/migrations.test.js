@@ -68,6 +68,7 @@ test("migrations apply, revert, and re-apply to the same schema", async () => {
     "preview_batches",
     "publishes",
     "references",
+    "render_ratings",
     "runs",
     "settings",
     "training_targets",
@@ -172,3 +173,25 @@ test("a LoRA's planner instructions column comes and goes with its migration", (
 
 test("a job's worker id column comes and goes with its migration", () =>
   assertColumnRoundTrip("1792972800000_add_job_worker_id", "jobs", "worker_id"));
+
+test("a LoRA's effort is copied from the size of its composed plan, and comes and goes with its migration", async () => {
+  const migration = "1796947200000_add_effort_test_prompt_and_render_ratings";
+  const url = scratchUrl.toString();
+  await migrate(url, "up");
+  await migrate(url, "down", stepsToRevert(migration));
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const { rows } = await client.query(
+      `INSERT INTO workflows (name, trigger_word, type, family) VALUES ('effort', 'effort1', 'character', 'sdxl') RETURNING id`,
+    );
+    await client.query(`INSERT INTO plans (workflow_id, recipe) VALUES ($1, '{"focus": 50, "size": "low"}'::jsonb)`, [rows[0].id]);
+    await migrate(url, "up");
+    const { rows: after } = await client.query(`SELECT effort, test_prompt FROM workflows WHERE id = $1`, [rows[0].id]);
+    assert.deepEqual(after[0], { effort: "low", test_prompt: null });
+    assert.equal((await tablesIn(url)).includes("render_ratings"), true);
+  } finally {
+    await client.end();
+  }
+  await assertColumnRoundTrip(migration, "workflows", "effort");
+});
