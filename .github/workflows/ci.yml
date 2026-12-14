@@ -149,6 +149,8 @@ jobs:
     # Never migrate a commit whose own up -> down -> up round-trip is red.
     needs: ci
     runs-on: ubuntu-latest
+    # The production database secret lives in this environment, which only main may use.
+    environment: production
     # Two pushes in quick succession must not race each other onto the same schema.
     concurrency:
       group: migrate-production
