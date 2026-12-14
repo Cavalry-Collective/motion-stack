@@ -43,17 +43,15 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     const [run] = await waitForOpenJobs(page.request, id, 1);
     await completeJob(page.request, run);
     await expect(page.getByText("Trained").filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
-    // The finished run starts its own test render at three weights.
-    await completeOpenJobs(page.request, id, 1);
   });
 
   await test.step("Review — its own stage, where one render or several show their prompt, seed and weight", async () => {
     await page.getByRole("button", { name: "Continue to review" }).click();
     await expect(page).toHaveURL(`/w/${id}/test`);
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
-    // The post-training test is waiting: one row of three weights.
-    await expect(page.getByRole("group", { name: /^Renders from / })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /to the listing$/ })).toHaveCount(3);
+    // The trainer's test is waiting: two prompts, a row each, at three weights.
+    await expect(page.getByRole("group", { name: /^Renders from / })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: /to the listing$/ })).toHaveCount(6);
     // The creator says what they want in their own words; Render writes the prompt and
     // renders it at three weights.
     // Wait for the page to settle, as a person reading it would: the trainer's own

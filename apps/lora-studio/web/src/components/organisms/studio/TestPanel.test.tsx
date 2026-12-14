@@ -246,12 +246,13 @@ describe("TestPanel", () => {
         status: "succeeded",
         listed: [], ratings: [],
         createdAt: finishedAt,
-        request: { renders: [] },
+        // The trainer's test: two prompts, each at three weights.
+        request: {
+          source: "training",
+          renders: ["ava_lora, portrait", "ava_lora, night market"].flatMap((prompt) => [0.6, 0.8, 1.0].map((lora_weight) => ({ prompt, lora_weight, seed: 11 }))),
+        },
         results: {
-          renders: [
-            { pathname: "r1.png", url: "/r1.png", seed: 11, lora_weight: 0.8 },
-            { pathname: "r2.png", url: "/r2.png", seed: 12, lora_weight: 0.8 },
-          ],
+          renders: [0, 1, 2, 3, 4, 5].map((index) => ({ pathname: `r${index}.png`, url: `/r${index}.png`, seed: 11, lora_weight: [0.6, 0.8, 1.0][index % 3] })),
         },
       },
       { id: "batch-1", targetId: "target-1", status: "failed", listed: [], ratings: [], createdAt: failedAt, request: { renders: [] }, results: { error: "CUDA out of memory" } },
@@ -268,6 +269,10 @@ describe("TestPanel", () => {
       `Delete batch from ${failedDate}`,
     ]);
     expect(screen.getByText("These renders failed.")).toBeTruthy();
+    // A batch of several prompts shows a row per prompt, with one Delete for the batch.
+    const promptRows = screen.getAllByRole("group", { name: `Renders from ${finishedDate}` });
+    expect(promptRows.map((row) => within(row).queryByText(/^ava_lora, /)?.textContent)).toEqual(["ava_lora, portrait", "ava_lora, night market"]);
+    expect(promptRows.map((row) => within(row).getAllByRole("button", { name: /to the listing$/ }).length)).toEqual([3, 3]);
 
     // Cancelling puts focus back on the control that asked.
     const deleteFinished = screen.getByRole("button", { name: `Delete batch from ${finishedDate}` });
@@ -277,7 +282,7 @@ describe("TestPanel", () => {
 
     // The confirm names what goes: the image count and the batch's time.
     await user.click(deleteFinished);
-    const confirmBatch = await screen.findByRole("alertdialog", { name: `Delete 2 images from ${finishedDate}?` });
+    const confirmBatch = await screen.findByRole("alertdialog", { name: `Delete 6 images from ${finishedDate}?` });
     expect(within(confirmBatch).getByText("They are removed from Review. You can't undo this.")).toBeTruthy();
     await user.click(within(confirmBatch).getByRole("button", { name: "Delete batch" }));
     expect(deletePreviewBatch).toHaveBeenCalledWith("wf-1", "batch-2");

@@ -440,9 +440,6 @@ test("Test renders keep the creator's words, are picked for the listing, are rat
   assert.equal((await rate({ pathname: "anything.png", rating: 1, feedback: null })).json().error.code, "PREVIEW_BATCH_RUNNING");
 
   await completeJob(await cradle().jobsRepo.findById(batch.jobId));
-  // The test the finished run started renders too.
-  const started = (await authed({ method: "GET", url: previewsUrl })).json().data.find((entry) => entry.request.source === "training");
-  await completeJob(await cradle().jobsRepo.findById(started.jobId));
   const listed = (await authed({ method: "GET", url: previewsUrl })).json().data;
   const [first, second] = listed
     .find((entry) => entry.id === batch.id)
@@ -505,17 +502,10 @@ test("Test renders keep the creator's words, are picked for the listing, are rat
   assert.equal(await cradle().previewBatchesRepo.findById(batch.id), null);
   assert.equal(await cradle().storagePort.read(second), null);
 
-  // The test a finished run started is an ordinary batch: it goes with its files.
+  // The trainer's batch leaves Review, but its images are the run's samples and stay for Deliver.
   const trainingFile = trainingBatch.results.renders[0].pathname;
   assert.equal((await deleteBatch(trainingBatch.id)).statusCode, 204);
   assert.equal((await authed({ method: "GET", url: previewsUrl })).json().totalRecords, 0);
-  assert.equal(await cradle().storagePort.read(trainingFile), null);
-  // A batch recorded from the trainer's own samples, before the test moved to the preview
-  // worker, points at the run's files, which Deliver still lists: those stay.
-  const sample = await cradle().storagePort.put({ pathname: `workflows/${workflow.id}/runs/r1/samples/final_0.png`, buffer: Buffer.from("png"), contentType: "image/png" });
-  const recorded = await cradle().previewBatchesRepo.insert({ workflowId: workflow.id, targetId: target.id, request: { source: "training", renders: [] } });
-  await cradle().previewBatchesRepo.update(recorded.id, { status: "succeeded", results: { renders: [{ pathname: sample.locator }] } });
-  assert.equal((await deleteBatch(recorded.id)).statusCode, 204);
-  assert.ok(await cradle().storagePort.read(sample.locator));
+  assert.ok(await cradle().storagePort.read(trainingFile));
   assert.equal((await deleteBatch(trainingBatch.id)).statusCode, 404);
 });

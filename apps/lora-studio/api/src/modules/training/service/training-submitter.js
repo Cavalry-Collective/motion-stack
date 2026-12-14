@@ -37,9 +37,9 @@ export function makeTrainingSubmitter({
   uploadTokenPort,
 }) {
   /**
-   * @param {{ workflowId: string, target: object, workflow: object, datasetLocator: string, seed?: number }} input
+   * @param {{ workflowId: string, target: object, workflow: object, datasetLocator: string, seed?: number, finalSamples?: object[] | null }} input
    */
-  async function submit({ workflowId, target, workflow, datasetLocator, seed }) {
+  async function submit({ workflowId, target, workflow, datasetLocator, seed, finalSamples = null }) {
     const endpointId = await runpodEndpoints.forKind("lora_train");
 
     const catalogEntry = await checkpointsRepo.findById(target.checkpointId);
@@ -69,6 +69,7 @@ export function makeTrainingSubmitter({
       params: target.params,
       prefix,
       seed,
+      finalSamples,
       callbacks: callbacksFor(job, prefix),
     });
 

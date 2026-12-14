@@ -88,9 +88,29 @@ export function makeStubRunpod({ storagePort }) {
     });
     files.push({ pathname: finalStored.locator, epoch: epochs, final: true });
 
+    // The trainer's closing samples, one per requested render (CONTRACTS.md "final_samples").
+    const testRenders = [];
+    for (const [index, render] of (input.final_samples?.renders ?? []).entries()) {
+      const stored = await storagePort.put({
+        pathname: `${upload.prefix}/samples/final_${index}.png`,
+        buffer: PLACEHOLDER_PNG,
+        contentType: "image/png",
+      });
+      const resolution = params.resolution ?? 1024;
+      testRenders.push({
+        pathname: stored.locator,
+        prompt: render.prompt,
+        seed: render.seed ?? seed,
+        lora_weight: render.lora_weight,
+        width: render.width ?? resolution,
+        height: render.height ?? resolution,
+      });
+    }
+
     return {
       files,
-      samples: [],
+      samples: testRenders.map((render) => render.pathname),
+      test_renders: testRenders,
       metrics: { final_loss: 0.081, wall_s: 60 },
       seed,
       params: { ...params, family: input.family },

@@ -30,9 +30,8 @@ export function rendersWithout(batch, pathname) {
 }
 
 /**
- * The stored images a delete may remove. A training batch with no job of its own was
- * recorded from the trainer's closing samples, before the test moved to the preview
- * worker. It points at the run's own sample files, which Deliver still lists, so those
+ * The stored images a delete may remove. A batch the trainer recorded has no job of its
+ * own and points at the run's own sample files, which Deliver still lists, so those
  * files stay.
  *
  * @param {{ jobId: string | null, request: { source?: string }, results: { renders?: { pathname: string }[] } | null }} batch

@@ -34,6 +34,7 @@ export function buildTrainInput({
   params,
   prefix,
   seed,
+  finalSamples = null,
   callbacks,
 }) {
   const input = {
@@ -56,11 +57,13 @@ export function buildTrainInput({
     progress_secret: callbacks.progressSecret,
   };
 
-  if (seed !== undefined) input.seed = seed;
+  if (seed !== undefined && seed !== null) input.seed = seed;
+  // The trainer renders these after its last step (CONTRACTS.md "final_samples").
+  if (finalSamples?.length) input.final_samples = { renders: finalSamples };
   return input;
 }
 
-/** The weights the post-training test renders its one prompt at, on one seed. */
+/** The weights the post-training test renders each prompt at, on one seed. */
 export const TEST_SWEEP_WEIGHTS = [0.6, 0.8, 1.0];
 
 /** Square render size by effort: Low trades detail for a quicker, cheaper test. */
@@ -81,18 +84,88 @@ export function defaultTestPrompt({ items, triggerWord }) {
   return first ? first.slice(0, 1000) : null;
 }
 
+/** How many prompts the post-training test renders: three weights each, so six images. */
+export const TEST_PROMPT_COUNT = 2;
+
 /**
- * The renders the post-training test sends: one prompt at each sweep weight, all on one
- * seed, so the only thing that changes across them is how strongly the LoRA applies.
+ * A prompt that puts the subject somewhere the training photos never did. A caption prompt
+ * shows whether the LoRA learned the subject; only an unseen setting shows whether it
+ * copies the training photos instead of following the prompt.
+ */
+const NEW_SETTING = {
+  character: "walking through a busy night market, neon signs, candid photo",
+  clothing: "worn by a person walking along a beach at sunset",
+  expression: "an elderly man on a park bench in autumn",
+  pose: "a knight in armour in a castle courtyard",
+  camera_angle: "a lighthouse on a rocky coast at dusk",
+  object: "on a wooden table in a sunlit kitchen",
+  location: "at night in heavy rain",
+};
+
+/** @param {{ type: string, triggerWord: string | null }} input */
+export function newSettingPrompt({ type, triggerWord }) {
+  const scene = NEW_SETTING[type];
+  if (!scene) return null;
+  return triggerWord ? `${triggerWord}, ${scene}` : scene;
+}
+
+/**
+ * The prompts the creator rated on a run, to render again after the next run so the two
+ * can be compared: those with a thumbs-down first, since a retrain has to fix them, then
+ * those with a thumbs-up. Each prompt once, at most TEST_PROMPT_COUNT.
  *
- * @param {{ testPrompt: string | null, defaultPrompt: string | null, effort: string | null, seed: number }} input
+ * @param {{ id: string, request: { run_id?: string, renders?: { prompt?: string }[] }, results: { renders?: { pathname: string }[] } | null }[]} batches
+ * @param {Map<string, { pathname: string, rating: number | null }[]>} ratingsByBatch
+ * @param {string} runId
+ */
+export function ratedPromptsToReplay(batches, ratingsByBatch, runId) {
+  const down = [];
+  const up = [];
+  for (const batch of batches.filter((each) => each.request?.run_id === runId)) {
+    const rendered = batch.results?.renders ?? [];
+    for (const rating of ratingsByBatch.get(batch.id) ?? []) {
+      const index = rendered.findIndex((render) => render.pathname === rating.pathname);
+      const prompt = batch.request.renders?.[index]?.prompt ?? batch.request.renders?.[0]?.prompt;
+      if (!prompt || rating.rating === null) continue;
+      (rating.rating === -1 ? down : up).push(prompt);
+    }
+  }
+  return [...new Set([...down, ...up])].slice(0, TEST_PROMPT_COUNT);
+}
+
+/**
+ * The seed every post-training test of a target renders on: the first test's, so a
+ * retrain's images differ from the last run's only by what training changed.
+ *
+ * @param {{ createdAt: string, request: { source?: string, renders?: { seed?: number }[] } }[]} targetBatches
+ */
+export function testSeedOf(targetBatches) {
+  const first = targetBatches
+    .filter((batch) => batch.request?.source === "training")
+    .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+    .map((batch) => batch.request.renders?.[0]?.seed)
+    .find((seed) => Number.isInteger(seed));
+  return first ?? null;
+}
+
+/**
+ * The renders the post-training test sends: each prompt at every sweep weight, all on one
+ * seed, so across a row only the LoRA's strength changes. A retrain replays the prompts
+ * rated on the run before; a first run renders the creator's prompt (or the first caption)
+ * and one prompt in a setting the dataset never showed.
+ *
+ * @param {{ testPrompt: string | null, defaultPrompt: string | null, newSetting: string | null, replay: string[], effort: string | null, seed: number }} input
  * @returns {{ prompt: string, lora_weight: number, seed: number, width: number, height: number }[] | null}
  */
-export function buildTestSweep({ testPrompt, defaultPrompt, effort, seed }) {
-  const prompt = testPrompt?.trim() || defaultPrompt;
-  if (!prompt) return null;
+export function buildTestSweep({ testPrompt, defaultPrompt, newSetting, replay = [], effort, seed }) {
+  const prompts = replay.length
+    ? replay
+    : [testPrompt?.trim() || defaultPrompt, newSetting].filter(Boolean).slice(0, TEST_PROMPT_COUNT);
+  if (prompts.length === 0) return null;
   const size = TEST_RENDER_SIZE[effort] ?? TEST_RENDER_SIZE.standard;
-  return TEST_SWEEP_WEIGHTS.map((weight) => ({ prompt, lora_weight: weight, seed, width: size, height: size }));
+  return prompts.flatMap((prompt) =>
+    TEST_SWEEP_WEIGHTS.map((weight) => ({ prompt, lora_weight: weight, seed, width: size, height: size })),
+  );
 }
 
 /**

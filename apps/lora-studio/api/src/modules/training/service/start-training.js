@@ -1,6 +1,9 @@
+import { randomInt } from "node:crypto";
+
 import { badRequest, conflict, notFound } from "../../../shared/utils/errors.js";
 import { isTerminal } from "../../jobs/domain/job.js";
 import { selectTrainableItems } from "../domain/dataset-zip.js";
+import { buildTestSweep, defaultTestPrompt, newSettingPrompt, ratedPromptsToReplay, testSeedOf } from "../domain/train-job.js";
 import { paramsFromSettings } from "../domain/training-params.js";
 
 /**
@@ -23,6 +26,8 @@ export function makeStartTraining({
   buildDatasetZip,
   trainingSubmitter,
   settingsRepo,
+  previewBatchesRepo,
+  renderRatingsRepo,
 }) {
   /**
    * Settings → Training is the only place a recipe is edited, so it has to win over
@@ -70,6 +75,27 @@ export function makeStartTraining({
     }
   }
 
+  /**
+   * What the trainer renders after its last step, and the seed it trains on. A retrain
+   * keeps the target's test seed and training seed and replays the prompts rated on the
+   * run before, so its images differ from that run's only by what training changed.
+   */
+  async function postTrainingTest({ workflow, target, items, batches, ratingsByBatch }) {
+    const runs = await runsRepo.listByTarget(target.id);
+    const previous = runs.findLast((run) => run.status === "succeeded") ?? null;
+    const targetBatches = batches.filter((batch) => batch.targetId === target.id);
+    const finalSamples = buildTestSweep({
+      testPrompt: workflow.testPrompt,
+      defaultPrompt: defaultTestPrompt({ items, triggerWord: workflow.triggerWord }),
+      newSetting: newSettingPrompt({ type: workflow.type, triggerWord: workflow.triggerWord }),
+      replay: previous ? ratedPromptsToReplay(targetBatches, ratingsByBatch, previous.id) : [],
+      effort: workflow.effort,
+      seed: testSeedOf(targetBatches) ?? randomInt(2 ** 31),
+    });
+    const trainingSeed = previous?.progress?.seed;
+    return { finalSamples, seed: Number.isInteger(trainingSeed) ? trainingSeed : undefined };
+  }
+
   return async function startTraining(workflowId, { target_ids: targetIds, seed } = {}) {
     const workflow = await workflowsRepo.findById(workflowId);
     if (!workflow) throw notFound("WORKFLOW_NOT_FOUND", "That workflow was not found.");
@@ -112,15 +138,20 @@ export function makeStartTraining({
       resolution: Math.max(...resolved.map((target) => target.params.resolution ?? 1024)),
     });
 
+    const batches = await previewBatchesRepo.listByWorkflow(workflowId);
+    const ratingsByBatch = await renderRatingsRepo.listByBatches(batches.map((batch) => batch.id));
+
     const runs = [];
     for (const target of resolved) {
+      const test = await postTrainingTest({ workflow, target, items, batches, ratingsByBatch });
       runs.push(
         await trainingSubmitter.submit({
           workflowId,
           workflow,
           target,
           datasetLocator: dataset.locator,
-          seed,
+          seed: seed ?? test.seed,
+          finalSamples: test.finalSamples,
         }),
       );
     }

@@ -95,7 +95,6 @@ import { makeBuildDatasetZip } from "./modules/training/service/build-dataset-zi
 import { makeManageCheckpoints } from "./modules/training/service/manage-checkpoints.js";
 import { makeManageRuns } from "./modules/training/service/manage-runs.js";
 import { makeManageTargets } from "./modules/training/service/manage-targets.js";
-import { makeStartPostTrainingTest } from "./modules/training/service/start-post-training-test.js";
 import { makeStartTraining } from "./modules/training/service/start-training.js";
 import { makeTrainingSubmitter } from "./modules/training/service/training-submitter.js";
 import { makePlansRepo } from "./modules/workflows/repo/plans.repo.js";
@@ -327,7 +326,6 @@ export function buildContainer({ env, overrides = {} } = {}) {
     buildDatasetZip: asFunction(makeBuildDatasetZip).singleton(),
     trainingSubmitter: asFunction(makeTrainingSubmitter).singleton(),
     startTraining: asFunction(makeStartTraining).singleton(),
-    startPostTrainingTest: asFunction(makeStartPostTrainingTest).singleton(),
     manageRuns: asFunction(makeManageRuns).singleton(),
 
     // Use cases — preview batches

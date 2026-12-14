@@ -455,8 +455,40 @@ function rendersByColumn(batch: PreviewBatch) {
   return SWEEP_WEIGHTS.map((weight) => renders.find((render) => render.lora_weight === weight)!);
 }
 
+/** One row of the grid: a whole batch, or one prompt of a batch that rendered several. */
+type ResultRow = { key: string; batch: PreviewBatch; source: PreviewBatch; first: boolean };
+
 /**
- * The newest renders first, one row per batch: when it ran, what the creator asked for,
+ * A batch that rendered several prompts, such as the post-training test, shows one row
+ * per prompt. Results line up with the request by position, so each row takes the same
+ * positions from both.
+ */
+function rowsOfBatch(batch: PreviewBatch): ResultRow[] {
+  const requested = batch.request.renders;
+  const groups: number[][] = [];
+  requested.forEach((render, index) => {
+    const last = groups.at(-1);
+    if (last && requested[last[0]]?.prompt === render.prompt) last.push(index);
+    else groups.push([index]);
+  });
+  const results = batch.results?.renders;
+  if (groups.length < 2 || (results && results.length !== requested.length)) {
+    return [{ key: batch.id, batch, source: batch, first: true }];
+  }
+  return groups.map((indices, part) => ({
+    key: `${batch.id}:${part}`,
+    source: batch,
+    first: part === 0,
+    batch: {
+      ...batch,
+      request: { ...batch.request, renders: indices.map((index) => requested[index]!) },
+      results: batch.results && results ? { ...batch.results, renders: indices.map((index) => results[index]!) } : batch.results,
+    },
+  }));
+}
+
+/**
+ * The newest renders first, one row per batch and prompt: when it ran, what the creator asked for,
  * one of their training photos to compare against, then the renders. Tapping a render
  * puts it on the listing or takes it off. A settled batch can be deleted; focus then
  * moves to the next row's Delete, else `fallbackFocus`.
@@ -493,11 +525,12 @@ function ResultRows({
   // Which training photo each row shows; rows start on different photos.
   const [photoChoice, setPhotoChoice] = useState<ReadonlyMap<string, number>>(new Map());
 
-  const rows = batches.filter((batch) => !removed.has(batch.id)).slice(0, SHOWN_ROWS);
+  const shownBatches = batches.filter((batch) => !removed.has(batch.id)).slice(0, SHOWN_ROWS);
+  const rows = shownBatches.flatMap(rowsOfBatch);
 
   // Seconds are shown only where two rows on screen would otherwise read the same.
   const rowsPerMinute = new Map<string, number>();
-  for (const batch of rows) {
+  for (const batch of shownBatches) {
     const minute = formatDateTime(batch.createdAt);
     rowsPerMinute.set(minute, (rowsPerMinute.get(minute) ?? 0) + 1);
   }
@@ -505,7 +538,7 @@ function ResultRows({
     formatDateTime(batch.createdAt, { seconds: (rowsPerMinute.get(formatDateTime(batch.createdAt)) ?? 0) > 1 });
 
   const nextDelete = (index: number) =>
-    rows.slice(index + 1).find((batch) => !isBatchGenerating(batch))?.id ?? null;
+    shownBatches.slice(index + 1).find((batch) => !isBatchGenerating(batch))?.id ?? null;
 
   // Runs after the removed row has left the page. Focus moves only if it went with the
   // row, so a click elsewhere while the request ran is left alone.
@@ -557,19 +590,19 @@ function ResultRows({
           </span>
         ))}
       </div>
-      {rows.map((batch, rowIndex) => {
+      {rows.map(({ key, batch, source, first }, rowIndex) => {
         const date = dateOf(batch);
         const generating = isBatchGenerating(batch);
         const failed = !generating && batchErrorMessage(batch);
         const modelPrompt = batch.request.renders[0]?.prompt?.trim() ?? "";
         const words = batch.request.description ?? modelPrompt;
-        const promptOpen = openPrompts.has(batch.id);
-        const photoIndex = photos.length ? (photoChoice.get(batch.id) ?? rowIndex) % photos.length : 0;
+        const promptOpen = openPrompts.has(key);
+        const photoIndex = photos.length ? (photoChoice.get(key) ?? rowIndex) % photos.length : 0;
         const photo = photos[photoIndex];
         const listed = listedOf(batch);
         return (
           <div
-            key={batch.id}
+            key={key}
             role="group"
             aria-label={t("test.batch_group", { date })}
             data-render-batch=""
@@ -598,8 +631,8 @@ function ResultRows({
                       onClick={() =>
                         setOpenPrompts((current) => {
                           const next = new Set(current);
-                          if (next.has(batch.id)) next.delete(batch.id);
-                          else next.add(batch.id);
+                          if (next.has(key)) next.delete(key);
+                          else next.add(key);
                           return next;
                         })
                       }
@@ -614,7 +647,7 @@ function ResultRows({
                   </>
                 ) : null}
               </div>
-              {generating ? null : (
+              {generating || !first ? null : (
                 <Button
                   variant="danger"
                   size="sm"
@@ -622,13 +655,13 @@ function ResultRows({
                   aria-label={t("test.delete_batch_named", { date })}
                   busy={deleting === batch.id}
                   disabled={deleting !== null && deleting !== batch.id}
-                  onClick={() => void deleteRow(batch, rowIndex)}
+                  onClick={() => void deleteRow(source, shownBatches.indexOf(source))}
                 >
                   {t("test.delete_batch")}
                 </Button>
               )}
             </div>
-            {failure?.key === batch.id ? (
+            {first && failure?.key === batch.id ? (
               <ActionError error={failure.cause} fallbackKey="test.delete_batch_error" onRetry={failure.retry} />
             ) : null}
             <div className="grid grid-cols-4 gap-2 max-sm:grid-cols-2">
@@ -646,7 +679,7 @@ function ResultRows({
                   <button
                     type="button"
                     className="w-fit cursor-pointer border-0 bg-transparent p-[0px] text-caption text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                    onClick={() => setPhotoChoice((current) => new Map(current).set(batch.id, photoIndex + 1))}
+                    onClick={() => setPhotoChoice((current) => new Map(current).set(key, photoIndex + 1))}
                   >
                     {t("test.your_photo_next")}
                   </button>

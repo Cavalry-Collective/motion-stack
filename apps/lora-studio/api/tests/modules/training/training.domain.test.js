@@ -15,7 +15,7 @@ import {
   MAX_DATASET_IMAGES,
   selectTrainableItems,
 } from "../../../src/modules/training/domain/dataset-zip.js";
-import { buildTestSweep, defaultTestPrompt, finalFile, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
+import { buildTestSweep, defaultTestPrompt, finalFile, newSettingPrompt, ratedPromptsToReplay, testSeedOf, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
 import {
   buildOutputName,
   FAMILIES,
@@ -273,11 +273,51 @@ test("the post-training test renders one prompt at three weights on one seed, si
   assert.equal(defaultTestPrompt({ items, triggerWord: "me1char" }), "me1char, portrait, smiling");
   assert.equal(defaultTestPrompt({ items: [], triggerWord: "me1char" }), null);
 
-  const sweep = buildTestSweep({ testPrompt: null, defaultPrompt: "me1char, portrait", effort: "standard", seed: 7 });
-  assert.deepEqual(sweep, [0.6, 0.8, 1.0].map((lora_weight) => ({ prompt: "me1char, portrait", lora_weight, seed: 7, width: 1024, height: 1024 })));
+  // A first run renders the caption and one unseen setting, each at three weights on one seed.
+  const newSetting = newSettingPrompt({ type: "character", triggerWord: "me1char" });
+  assert.equal(newSetting, "me1char, walking through a busy night market, neon signs, candid photo");
+  const sweep = buildTestSweep({ testPrompt: null, defaultPrompt: "me1char, portrait", newSetting, effort: "standard", seed: 7 });
+  assert.deepEqual(
+    sweep,
+    ["me1char, portrait", newSetting].flatMap((prompt) =>
+      [0.6, 0.8, 1.0].map((lora_weight) => ({ prompt, lora_weight, seed: 7, width: 1024, height: 1024 })),
+    ),
+  );
   // The creator's own prompt wins; Low renders smaller; a LoRA from before effort renders at Standard's size.
-  const low = buildTestSweep({ testPrompt: "me1char on a beach", defaultPrompt: "me1char, portrait", effort: "low", seed: 7 });
-  assert.ok(low.every((render) => render.prompt === "me1char on a beach" && render.width === 768 && render.height === 768));
-  assert.equal(buildTestSweep({ testPrompt: "  ", defaultPrompt: "x", effort: null, seed: 1 })[0].width, 1024);
-  assert.equal(buildTestSweep({ testPrompt: null, defaultPrompt: null, effort: "max", seed: 1 }), null);
+  const low = buildTestSweep({ testPrompt: "me1char on a beach", defaultPrompt: "me1char, portrait", newSetting, effort: "low", seed: 7 });
+  assert.equal(low[0].prompt, "me1char on a beach");
+  assert.ok(low.every((render) => render.width === 768 && render.height === 768));
+  assert.equal(buildTestSweep({ testPrompt: "  ", defaultPrompt: "x", newSetting: null, effort: null, seed: 1 })[0].width, 1024);
+  assert.equal(buildTestSweep({ testPrompt: null, defaultPrompt: null, newSetting: null, effort: "max", seed: 1 }), null);
+  // A retrain replays what was rated instead.
+  assert.deepEqual(
+    [...new Set(buildTestSweep({ testPrompt: null, defaultPrompt: "x", newSetting, replay: ["me1char, red dress"], effort: "max", seed: 7 }).map((render) => render.prompt))],
+    ["me1char, red dress"],
+  );
+});
+
+test("a retrain replays the prompts rated on the run before, thumbs-down first, on the target's first test seed", () => {
+  const batch = (id, runId, prompts, createdAt = "2026-12-01T00:00:00Z", source) => ({
+    id,
+    createdAt,
+    request: { run_id: runId, source, renders: prompts.map((prompt, index) => ({ prompt, seed: 40 + index })) },
+    results: { renders: prompts.map((_, index) => ({ pathname: `${id}-${index}.png` })) },
+  });
+  const batches = [
+    batch("old", "run-0", ["me1char, old"]),
+    batch("test", "run-1", ["me1char, cafe", "me1char, cafe", "me1char, market"], "2026-12-02T00:00:00Z", "training"),
+    batch("mine", "run-1", ["me1char, red dress"]),
+  ];
+  const ratings = new Map([
+    ["old", [{ pathname: "old-0.png", rating: -1 }]],
+    ["test", [{ pathname: "test-0.png", rating: 1 }, { pathname: "test-1.png", rating: 1 }, { pathname: "test-2.png", rating: null }]],
+    ["mine", [{ pathname: "mine-0.png", rating: -1 }]],
+  ]);
+  // Only run-1's ratings; the thumbs-down first; each prompt once; a note alone does not count.
+  assert.deepEqual(ratedPromptsToReplay(batches, ratings, "run-1"), ["me1char, red dress", "me1char, cafe"]);
+  assert.deepEqual(ratedPromptsToReplay(batches, ratings, "run-9"), []);
+
+  // The seed is the earliest trainer test's; creator renders do not set it.
+  assert.equal(testSeedOf([batch("later", "run-2", ["x"], "2026-12-05T00:00:00Z", "training"), ...batches]), 40);
+  assert.equal(testSeedOf([batch("mine", "run-1", ["x"])]), null);
 });

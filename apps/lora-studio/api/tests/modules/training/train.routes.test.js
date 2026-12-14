@@ -253,7 +253,12 @@ test("train builds the dataset zip exactly per CONTRACTS.md and fans out one job
 
   const sdxlRun = runs.find((run) => run.targetId === sdxl.id);
   const sdxlJob = await cradle().jobsRepo.findById(sdxlRun.jobId);
-  assert.deepEqual(submissions[0].input, {
+  // The post-training test the trainer renders after its last step (its rules are in
+  // training.domain.test.js): two prompts at three weights, 1024 px at Standard effort.
+  const { final_samples: finalSamples, ...contract } = submissions[0].input;
+  assert.equal(finalSamples.renders.length, 6);
+  assert.ok(finalSamples.renders.every((render) => render.width === 1024 && render.height === 1024));
+  assert.deepEqual(contract, {
     dataset_zip_url: signedFileUrl(app, dataset.pathname),
     family: "sdxl",
     base_checkpoint: { id: "sdxl-1.0", hf_repo: "stabilityai/stable-diffusion-xl-base-1.0" },
@@ -370,16 +375,33 @@ test("a run moves queued → running → succeeded, recording progress then file
   assert.equal(finished.progress.pct, 100);
   assert.equal(finished.progress.metrics.wall_s, 60);
 
-  // A finished run starts its test: one batch on the preview worker, queued at once.
-  const previews = (
-    await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/previews` })
-  ).json().data;
-  assert.equal(previews.length, 1);
-  assert.equal(previews[0].status, "queued");
-  assert.equal(previews[0].request.run_id, run.id);
-  assert.equal(previews[0].request.source, "training");
-  assert.deepEqual(previews[0].request.renders.map((render) => render.lora_weight), [0.6, 0.8, 1.0]);
-  assert.ok(previews[0].request.renders.every((render) => render.prompt.startsWith("me1char")));
+  // The trainer renders the post-training test after its last step: the first caption and
+  // one unseen setting, each at three weights on one seed, ready the moment the run is.
+  const submitted = job.payload.input.final_samples.renders;
+  assert.equal(submitted.length, 6);
+  const previewsUrl = `/internal/v1/workflows/${workflow.id}/previews`;
+  const [test] = (await authed({ method: "GET", url: previewsUrl })).json().data;
+  assert.equal(test.status, "succeeded");
+  assert.equal(test.jobId, null);
+  assert.equal(test.request.run_id, run.id);
+  assert.equal(test.request.source, "training");
+  assert.deepEqual(test.request.renders.map((render) => render.lora_weight), [0.6, 0.8, 1.0, 0.6, 0.8, 1.0]);
+  assert.equal(new Set(test.request.renders.map((render) => render.seed)).size, 1);
+  assert.ok(test.request.renders[0].prompt.startsWith("me1char"));
+  assert.match(test.request.renders[3].prompt, /^me1char, walking through a busy night market/);
+  assert.equal(test.results.renders.length, 6);
+
+  // Training again replays what the creator rated, on the same test seed and training seed,
+  // so the two runs differ only by what training changed.
+  const rated = test.results.renders[3].pathname;
+  await authed({ method: "PUT", url: `${previewsUrl}/${test.id}/ratings`, payload: { pathname: rated, rating: -1, feedback: null } });
+  const again = (await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: {} })).json().runs[0];
+  const input = (await cradle().jobsRepo.findById(again.jobId)).payload.input;
+  assert.deepEqual(
+    input.final_samples.renders.map(({ prompt, lora_weight, seed }) => ({ prompt, lora_weight, seed })),
+    [0.6, 0.8, 1.0].map((lora_weight) => ({ prompt: test.request.renders[3].prompt, lora_weight, seed: test.request.renders[0].seed })),
+  );
+  assert.equal(input.seed, finished.progress.seed);
 });
 
 test("a train job that reports a worker error fails the run with the reason", async () => {
