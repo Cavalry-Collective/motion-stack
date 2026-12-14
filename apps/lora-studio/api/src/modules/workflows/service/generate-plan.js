@@ -17,7 +17,8 @@ import { clothingRule } from "../domain/clothing.js";
 
 /**
  * POST /workflows/:id/plan — (re)generates slot instructions via Gemini.
- * Image count is the cartesian product of the plan's axes (not Settings).
+ * An axis plan's image count is its LoRA's effort, taken as a balanced share of the
+ * cartesian product of its axes (every combination when there are fewer).
  * Full regenerate replaces prior hand-edited slot text (unless preserve_hand_edited).
  *
  * When the workflow is already expanded, each existing dataset item's instruction
@@ -84,7 +85,7 @@ export function makeGeneratePlan({
 
     const skeleton = composed
       ? existingPlan.slots.map((slot) => ({ slotId: slot.slot_id, label: slot.label }))
-      : buildSlotSkeleton({ axes });
+      : buildSlotSkeleton({ axes, effort: workflow.effort });
     // The repair pass re-asks with the same shell and a shorter slot list, so a retried
     // slot is written under exactly the rules its neighbours were.
     const promptForSlots = (slotSkeleton) =>

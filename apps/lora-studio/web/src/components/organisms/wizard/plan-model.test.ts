@@ -11,6 +11,7 @@ import {
   handEditedCount,
   initialAxesDraft,
   initialPlanStep,
+  plannedImageCount,
   productImageCount,
   RECOMMENDED_DATASET_SIZE,
 } from "./plan-model";
@@ -40,6 +41,11 @@ describe("catalogAxesForType / defaultAxesForType", () => {
     expect(axes.map((a) => a.name)).toEqual(["viewpoint", "shot distance", "context"]);
     // 3 viewpoints × 3 shot distances × 2 contexts, as the backend plans it
     expect(productImageCount(axes)).toBe(18);
+    // Effort sizes the plan; axes that offer fewer combinations keep them all.
+    expect(plannedImageCount(axes, "low")).toBe(12);
+    expect(plannedImageCount(axes, "standard")).toBe(16);
+    expect(plannedImageCount(axes, "max")).toBe(18);
+    expect(plannedImageCount(axes, null)).toBe(18);
   });
 
   it("starts every type on a scene axis, within the recommended dataset size", () => {

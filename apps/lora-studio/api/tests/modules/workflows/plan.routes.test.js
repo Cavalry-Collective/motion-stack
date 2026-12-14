@@ -18,7 +18,7 @@ const createWorkflow = async (overrides = {}) =>
     await authed({
       method: "POST",
       url: "/internal/v1/workflows",
-      payload: { name: "Mei — character v1", trigger_word: "me1char", type: "character", ...overrides },
+      payload: { name: "Mei — character v1", trigger_word: "me1char", type: "character", effort: "max", ...overrides },
     })
   ).json();
 
@@ -42,11 +42,19 @@ test("POST /workflows/:id/plan builds exactly 18 slots for a character workflow 
   assert.equal(missing.statusCode, 404);
 });
 
-test("a location workflow's plan comes out to the 24 slots its defaults multiply to (4x3x2)", async () => {
+test("a location workflow's plan is sized by its effort: all 24 combinations its defaults multiply to (4x3x2) at Max, 12 at Low", async () => {
   const workflow = await createWorkflow({ name: "Neon alley", type: "location", trigger_word: "n30nalley" });
 
   const response = await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/plan`, payload: {} });
   assert.equal(response.json().slots.length, 24);
+
+  const low = await createWorkflow({ name: "Quick alley", type: "location", trigger_word: "qu1ckalley", effort: "low" });
+  const lowPlan = (await authed({ method: "POST", url: `/internal/v1/workflows/${low.id}/plan`, payload: {} })).json();
+  assert.equal(lowPlan.slots.length, 12);
+  // Every time of day still appears.
+  for (const time of ["midday", "golden hour", "night"]) {
+    assert.ok(lowPlan.slots.some((slot) => slot.label.includes(`time of day: ${time}`)), time);
+  }
 });
 
 test("PATCH /workflows/:id/plan/slots/:slotId marks a slot hand_edited and it survives regenerate", async () => {
@@ -155,7 +163,7 @@ test("a malformed planner response is surfaced as a 502 with a clear error code,
       method: "POST",
       url: "/internal/v1/workflows",
       headers: { cookie: brokenCookie },
-      payload: { name: "Broken planner test", type: "character" },
+      payload: { name: "Broken planner test", type: "character", effort: "max" },
     })
   ).json();
 
@@ -198,7 +206,7 @@ test("pruned slots stay in the plan but do not count towards the images that wil
       method: "POST",
       url: "/internal/v1/workflows",
       headers: { cookie: pruningCookie },
-      payload: { name: "Pruning test", type: "character" },
+      payload: { name: "Pruning test", type: "character", effort: "max" },
     })
   ).json();
 
@@ -241,7 +249,7 @@ test("a planner that prunes every slot is a 502, not a workflow with nothing to 
       method: "POST",
       url: "/internal/v1/workflows",
       headers: { cookie: emptyCookie },
-      payload: { name: "Everything pruned", type: "character" },
+      payload: { name: "Everything pruned", type: "character", effort: "max" },
     })
   ).json();
 
@@ -287,7 +295,7 @@ test("slots the planner leaves blank are re-asked for on their own, not by regen
       method: "POST",
       url: "/internal/v1/workflows",
       headers: { cookie: repairCookie },
-      payload: { name: "Repairable planner", type: "character" },
+      payload: { name: "Repairable planner", type: "character", effort: "max" },
     })
   ).json();
 
@@ -321,7 +329,7 @@ test("a slot the planner never answers is marked for its own regenerate instead 
       method: "POST",
       url: "/internal/v1/workflows",
       headers: { cookie: stubbornCookie },
-      payload: { name: "Stubborn planner", type: "character" },
+      payload: { name: "Stubborn planner", type: "character", effort: "max" },
     })
   ).json();
 
@@ -365,7 +373,7 @@ test("a slot the planner never answers is marked for its own regenerate instead 
       method: "POST",
       url: "/internal/v1/workflows",
       headers: { cookie: reuseCookie },
-      payload: { name: "Mismatched reuse", type: "character" },
+      payload: { name: "Mismatched reuse", type: "character", effort: "max" },
     })
   ).json();
   await uploadFile(reuseApp, reuseCookie, `/internal/v1/workflows/${withPhoto.id}/references`, {
@@ -411,7 +419,7 @@ test("what a character wears steers the planner, and a clothing change rules out
   const inject = (options) => clothingApp.inject({ ...options, headers: { cookie } });
   const planFor = async (clothing) => {
     const workflow = (
-      await inject({ method: "POST", url: "/internal/v1/workflows", payload: { name: "Dressed", type: "character" } })
+      await inject({ method: "POST", url: "/internal/v1/workflows", payload: { name: "Dressed", type: "character", effort: "max" } })
     ).json();
     if (clothing) await inject({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: clothing });
     await uploadFile(clothingApp, cookie, `/internal/v1/workflows/${workflow.id}/references`, {
@@ -453,7 +461,7 @@ test("a slot the planner never answered can be regenerated on its own, leaving t
     await inject({
       method: "POST",
       url: "/internal/v1/workflows",
-      payload: { name: "Per-slot regenerate", type: "character" },
+      payload: { name: "Per-slot regenerate", type: "character", effort: "max" },
     })
   ).json();
 
@@ -501,7 +509,7 @@ test("regenerating a slot the planner calls impossible records the skip rather t
     await inject({
       method: "POST",
       url: "/internal/v1/workflows",
-      payload: { name: "Per-slot skip", type: "character" },
+      payload: { name: "Per-slot skip", type: "character", effort: "max" },
     })
   ).json();
   await inject({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/plan`, payload: {} });
@@ -539,7 +547,7 @@ test("a manual skip survives regenerate, and so does a manual restore of a prune
   const inject = (options) => overrideApp.inject({ ...options, headers: { cookie: overrideCookie } });
 
   const workflow = await (
-    await inject({ method: "POST", url: "/internal/v1/workflows", payload: { name: "Overrides", type: "character" } })
+    await inject({ method: "POST", url: "/internal/v1/workflows", payload: { name: "Overrides", type: "character", effort: "max" } })
   ).json();
   const first = (
     await inject({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/plan`, payload: {} })
@@ -640,7 +648,7 @@ test("a Flux workflow is planned with the Flux planner instructions, not the SDX
 
   try {
     const workflow = (
-      await as({ method: "POST", url: "/internal/v1/workflows", payload: { name: "Flux plan", type: "character", family: "flux" } })
+      await as({ method: "POST", url: "/internal/v1/workflows", payload: { name: "Flux plan", type: "character", family: "flux", effort: "max" } })
     ).json();
     const planned = await as({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/plan`, payload: {} });
     assert.equal(planned.statusCode, 200);
@@ -662,7 +670,7 @@ test("a LoRA's own planner instructions and the owner's guidance steer the plann
 
   try {
     const workflow = (
-      await as({ method: "POST", url: "/internal/v1/workflows", payload: { name: "Own planner", type: "character" } })
+      await as({ method: "POST", url: "/internal/v1/workflows", payload: { name: "Own planner", type: "character", effort: "max" } })
     ).json();
     const planUrl = `/internal/v1/workflows/${workflow.id}/plan`;
 

@@ -1,4 +1,4 @@
-import type { PlanAxis, PlanSlot, WorkflowType } from "@/services/workflows";
+import type { DatasetSize, PlanAxis, PlanSlot, WorkflowType } from "@/services/workflows";
 import { WORKFLOW_TYPES } from "@/services/workflows";
 import type { AxesCatalog, CatalogAxisSetting } from "@/services/settings";
 
@@ -303,13 +303,25 @@ export function defaultAxesForType(
     }));
 }
 
-/** Cartesian product size — the number of images expand will create. */
+/** Cartesian product size: how many combinations the axes offer. */
 export function productImageCount(axes: PlanAxis[]): number {
   if (axes.length === 0) return 0;
   return axes.reduce((product, axis) => {
     const n = axis.values.filter((value) => value.trim()).length;
     return product * n;
   }, 1);
+}
+
+/** Images per effort; mirrors composition.js DATASET_SIZES. */
+const EFFORT_IMAGE_COUNT: Record<DatasetSize, number> = { low: 12, standard: 16, max: 24 };
+
+/**
+ * How many images an axis plan makes (planner.js plannedImageCount): the LoRA's effort,
+ * or every combination when the axes offer fewer.
+ */
+export function plannedImageCount(axes: PlanAxis[], effort: DatasetSize | null): number {
+  const product = productImageCount(axes);
+  return effort ? Math.min(product, EFFORT_IMAGE_COUNT[effort]) : product;
 }
 
 /**

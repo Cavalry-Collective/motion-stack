@@ -10,6 +10,7 @@ import {
   DEFAULT_PLANNER_TYPE_GUIDANCE,
   EXPERIMENTAL_TYPES,
   normalizePlannerResponse,
+  plannedImageCount,
   productImageCount,
   PLANNER_SCHEMA,
   RECOMMENDED_DATASET_SIZE,
@@ -115,10 +116,34 @@ test("experimental types are still flagged for the UI", () => {
   assert.ok(!EXPERIMENTAL_TYPES.includes("character"));
 });
 
-test("the skeleton is the full product — no pad or truncate to a settings count", () => {
-  const axes = [{ name: "angle", values: ["front", "left", "right"] }];
-  assert.equal(buildSlotSkeleton({ axes }).length, 3);
-  assert.equal(productImageCount(axes), 3);
+test("effort sets an axis plan's size, as a balanced share of the combinations", () => {
+  // 4 × 3 × 2 = 24 combinations.
+  const axes = [
+    { name: "subject", values: ["a", "b", "c", "d"] },
+    { name: "setting", values: ["indoor", "street", "park"] },
+    { name: "light", values: ["day", "night"] },
+  ];
+  assert.equal(productImageCount(axes), 24);
+  assert.deepEqual(["low", "standard", "max"].map((effort) => plannedImageCount(axes, effort)), [12, 16, 24]);
+  assert.equal(buildSlotSkeleton({ axes, effort: "max" }).length, 24);
+
+  const low = buildSlotSkeleton({ axes, effort: "low" });
+  assert.equal(low.length, 12);
+  assert.deepEqual(low.map((slot) => slot.slotId), Array.from({ length: 12 }, (_, index) => `S${String(index + 1).padStart(2, "0")}`));
+  // Every value appears, and as evenly as 12 allows: 3 each of 4 subjects, 4 each of 3 settings, 6 each of 2 lights.
+  const uses = (axis, value) => low.filter((slot) => slot.label.includes(`${axis}: ${value}`)).length;
+  assert.deepEqual(["a", "b", "c", "d"].map((value) => uses("subject", value)), [3, 3, 3, 3]);
+  assert.deepEqual(["indoor", "street", "park"].map((value) => uses("setting", value)), [4, 4, 4]);
+  assert.deepEqual(["day", "night"].map((value) => uses("light", value)), [6, 6]);
+  // No combination twice, and the same axes always plan the same images.
+  assert.equal(new Set(low.map((slot) => slot.label)).size, 12);
+  assert.deepEqual(buildSlotSkeleton({ axes, effort: "low" }), low);
+
+  // Axes that offer fewer than the effort keep every combination; with no effort, all of them.
+  const few = [{ name: "angle", values: ["front", "left", "right"] }];
+  assert.equal(plannedImageCount(few, "max"), 3);
+  assert.equal(buildSlotSkeleton({ axes: few, effort: "max" }).length, 3);
+  assert.equal(buildSlotSkeleton({ axes }).length, 24);
 });
 
 test("empty axes produce no slots", () => {

@@ -4,7 +4,7 @@
 
 import { clothingRule } from "./clothing.js";
 import { badGateway, badRequest } from "../../../shared/utils/errors.js";
-import { compositionFields } from "./composition.js";
+import { DATASET_SIZES, compositionFields } from "./composition.js";
 
 /**
  * Soft target for training-set size (quality over quantity for character-style LoRAs).
@@ -195,16 +195,69 @@ function crossProduct(axes) {
 }
 
 /**
- * One slot per axis combination. Image count is defined by the product, not Settings.
+ * How many images an axis plan makes: the LoRA's effort, or every combination when the
+ * axes offer fewer.
  *
- * @param {{ axes: { name: string, values: string[] }[] }} input
+ * @param {{ name: string, values: string[] }[]} axes
+ * @param {keyof typeof DATASET_SIZES | null | undefined} effort
  */
-export function buildSlotSkeleton({ axes }) {
+export function plannedImageCount(axes, effort) {
+  const product = productImageCount(axes);
+  return effort ? Math.min(product, DATASET_SIZES[effort]) : product;
+}
+
+/**
+ * Picks `size` combinations that spread every value, and every pair of values across two
+ * axes, as evenly as the count allows. Greedy and deterministic: the next pick is the
+ * combination whose values and pairs have been used least so far, the earliest on a tie,
+ * so the same axes and effort always plan the same images.
+ */
+function balancedCombos(combos, size) {
+  const valueUses = new Map();
+  const pairUses = new Map();
+  const keysOf = (combo) => {
+    const values = combo.map((entry) => `${entry.axis}\u0000${entry.value}`);
+    const pairs = values.flatMap((first, index) => values.slice(index + 1).map((second) => `${first}\u0001${second}`));
+    return { values, pairs };
+  };
+  const keyed = combos.map((combo, index) => ({ index, ...keysOf(combo) }));
+  const chosen = [];
+  const remaining = new Set(keyed);
+  while (chosen.length < size) {
+    let best = null;
+    let bestScore = null;
+    for (const candidate of remaining) {
+      const score = [
+        candidate.values.reduce((total, key) => total + (valueUses.get(key) ?? 0), 0),
+        candidate.pairs.reduce((total, key) => total + (pairUses.get(key) ?? 0), 0),
+      ];
+      if (!best || score[0] < bestScore[0] || (score[0] === bestScore[0] && score[1] < bestScore[1])) {
+        best = candidate;
+        bestScore = score;
+      }
+    }
+    remaining.delete(best);
+    chosen.push(best.index);
+    for (const key of best.values) valueUses.set(key, (valueUses.get(key) ?? 0) + 1);
+    for (const key of best.pairs) pairUses.set(key, (pairUses.get(key) ?? 0) + 1);
+  }
+  return chosen.sort((first, second) => first - second).map((index) => combos[index]);
+}
+
+/**
+ * One slot per planned axis combination: every combination, or a balanced `effort`-sized
+ * share of them when the axes offer more.
+ *
+ * @param {{ axes: { name: string, values: string[] }[], effort?: keyof typeof DATASET_SIZES | null }} input
+ */
+export function buildSlotSkeleton({ axes, effort = null }) {
   const active = (axes ?? []).filter(
     (axis) => axis?.name && Array.isArray(axis.values) && axis.values.some((v) => String(v).trim()),
   );
   if (active.length === 0) return [];
-  const combos = crossProduct(active);
+  const product = crossProduct(active);
+  const size = plannedImageCount(active, effort);
+  const combos = size < product.length ? balancedCombos(product, size) : product;
   return combos.map((combo, index) => ({
     slotId: `S${String(index + 1).padStart(2, "0")}`,
     // Axis name + value so Review/Captions show coverage, not a bare token like "running".

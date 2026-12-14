@@ -52,6 +52,7 @@ import {
   estimateJobMinutes,
   initialAxesDraft,
   normalizeAxesCatalog,
+  plannedImageCount,
   productImageCount,
 } from "../wizard/plan-model";
 import { useConnections } from "@/lib/use-connections";
@@ -374,7 +375,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const renderable = plannedSlots.filter((slot) => !slot.skipped && !slot.needsInstruction).length;
   // Before writing, every planned image still owes its instruction, so Compose counts
   // what is planned; later phases count what will actually render.
-  const imageCount = phase === "compose" ? (composed ? plannedCount(plannedSlots) : productImageCount(axesDraft)) : renderable;
+  const imageCount = phase === "compose" ? (composed ? plannedCount(plannedSlots) : plannedImageCount(axesDraft, workflow.effort)) : renderable;
   // A character's first plan is composed on arrival; until it lands there is no count.
   const planPending = phase === "compose" && composed && !plan;
   const editedCount = plannedSlots.filter((slot) => slot.handEdited).length;
@@ -441,7 +442,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     setWritingResets(!preserveHandEdited);
     return run("writing", "dataset.write_error", async () => {
       // The axes being shown are what gets written for, whatever is still saving.
-      if (!composed) await updatePlanSettings(workflow.id, { axes: axesDraft, image_count: productImageCount(axesDraft) });
+      if (!composed) await updatePlanSettings(workflow.id, { axes: axesDraft, image_count: plannedImageCount(axesDraft, workflow.effort) });
       applyPlan(await generatePlan(workflow.id, { preserveHandEdited, guidance }), "instructions");
       // Rendered images carry their instruction, so an expanded dataset re-reads them.
       if (hasItems) reload();
@@ -705,7 +706,8 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
       return <ConnectAction service={connections.plannerProvider} />;
     }
     if (phase === "compose") {
-      const tooMany = imageCount > MAX_DATASET_SIZE;
+      // The server refuses axes that offer more combinations than this, whatever the effort.
+      const tooMany = !composed && productImageCount(axesDraft) > MAX_DATASET_SIZE;
       // Training refuses a smaller dataset, so it is refused here, before any is made.
       const tooFew = imageCount < MIN_TRAINING_IMAGES;
       return (
