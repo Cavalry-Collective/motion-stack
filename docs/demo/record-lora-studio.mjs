@@ -15,17 +15,23 @@
  * Headless Chromium creates a new LoRA and walks it through the four stages.
  * Every field is typed. The GPU jobs are the test-mode stub's: the script plays
  * the worker, posts progress and finishes each job in quick succession, and
- * paints each result with a drawn duck (duck.mjs, posed by portraits.mjs) before the webhook
- * lands. The browser reaches nothing but the local stack: every other request is
+ * paints each result with a picture from a real run before the webhook lands. The browser reaches nothing but the local stack: every other request is
  * aborted, so "Open civitai" opens nothing.
  *
  * A speed-run clock is drawn over the header afterwards. It is labelled
  * "Simulated · sped up", and its splits are estimates of real elapsed time on
  * warm workers (SPLITS below), not the length of the recording.
  *
+ * The pictures, captions and instructions come from a LoRA made for real,
+ * exported to a folder that DEMO_SOURCE names. manifest.json there holds:
+ *
+ *   { "name", "triggerWord", "reference": file,
+ *     "items": [{ "slot", "label", "caption", "instruction", "file" }],
+ *     "trainingRenders": [{ "prompt", "weight", "file" }] }
+ *
  * Run it from the repo root, with the database container up (`pnpm db:up`):
  *
- *   env -u http_proxy -u https_proxy node docs/demo/record-lora-studio.mjs
+ *   env -u http_proxy -u https_proxy DEMO_SOURCE=<folder> node docs/demo/record-lora-studio.mjs
  */
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -33,8 +39,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { duck } from './duck.mjs'
-import { REFERENCE_POSES, SLOT_POSES, planPose, previewPose } from './portraits.mjs'
 import { capture, drawPointer, encode, hand, loadWebDependency, requireFfmpeg, sleep, timeline } from './recording.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -64,8 +68,21 @@ const SAMPLE_ID = '5a3e0d64-9f2b-4c81-b0e7-1c9d2f6a4e10'
 
 /* ── the run ── */
 
-const LORA_NAME = 'Pip the duck — character v1'
-const TRIGGER_WORD = 'pip_v1'
+const SOURCE = process.env.DEMO_SOURCE
+if (!SOURCE) throw new Error('set DEMO_SOURCE to the folder holding manifest.json and its pictures')
+const REAL = JSON.parse(fs.readFileSync(path.join(SOURCE, 'manifest.json'), 'utf8'))
+const realFile = name => fs.readFileSync(path.join(SOURCE, name))
+const realItemByLabel = new Map(REAL.items.map(item => [item.label, item]))
+/** The real item planned for this label, or the next one in order for a label the real plan lacks. */
+const realItem = (label, position) => realItemByLabel.get(label) ?? REAL.items[position % REAL.items.length]
+const LORA_NAME = REAL.name
+/* Rewording runs before the end of the file is reached, so its state lives up here. */
+const promptFor = new Map()   // fixture prompt -> real prompt, so a polled row does not change
+const captioned = new Set()   // items already given a real caption
+function realPrompt (text) {
+  if (!promptFor.has(text)) promptFor.set(text, REAL.trainingRenders[promptFor.size % REAL.trainingRenders.length].prompt)
+  return promptFor.get(text)
+}
 const CIVITAI_LINK = 'https://civitai.com/models/2207415'
 const EPOCHS = 10
 
@@ -75,7 +92,7 @@ const EPOCHS = 10
    includes the upload on Civitai itself, which happens off screen. */
 const CLOCK = {
   start: 0,
-  subjectDone: 48,          // name, trigger word, family, one photo
+  subjectDone: 30,          // name, family, one photo; the trigger word is the suggested one
   instructionsAsked: 62,
   generateClicked: 95,      // the planner writes 16 instructions
   generationDone: 170,      // 17 images, four workers
@@ -83,10 +100,9 @@ const CLOCK = {
   trainClicked: 205,
   trained: 870,             // about 11 minutes of training, test renders included
   trainDone: 885,
-  reviewRendered: 960,      // one prompt at three weights, about a minute on a warm worker
-  reviewDone: 985,          // pick the listing images and the weight
-  linkTyped: 1150,          // download, listing, the upload on Civitai
-  publishDone: 1156,
+  reviewDone: 910,          // pick the listing images and the weight from the training renders
+  linkTyped: 1075,          // download, listing, the upload on Civitai
+  publishDone: 1081,
 }
 /* The clock is drawn as an overlay, dark and monospaced like a speedrun splits
    timer, so it reads as added to the recording rather than part of the app. */
@@ -243,7 +259,6 @@ await context.route(`${ORIGIN}/api/**`, async route => {
 })
 const page = await context.newPage()
 context.on('page', opened => opened.close())
-const painter = await browser.newPage({ viewport: { width: 512, height: 512 } })
 
 await signIn(page)
 await drawPointer(page)
@@ -311,19 +326,19 @@ const itemsPolled = () => page.waitForResponse(response =>
 const runsPolled = () => page.waitForResponse(response =>
   /\/runs(\?|$)/.test(response.url()) && response.request().method() === 'GET')
 
-const reference = await paintPng({ ...REFERENCE_POSES.front, hue: 18 })
+const reference = realFile(REAL.reference)
 const { frames, stop } = capture(page, FRAMES)
 await hold(450)
 
-/* 1. Subject: a new LoRA, typed in, with one reference photo. */
+/* 1. Subject: a new LoRA, named, with one reference photo. */
 await clickOn(page.getByRole('link', { name: 'New LoRA' }).first(), 550)
 mark('start')
 await page.waitForURL(/\/w\/new\/subject$/)
 const nameField = page.getByRole('textbox', { name: 'Name', exact: true })
 await nameField.waitFor()
 await typeInto(nameField, LORA_NAME)
-// Leaving the name field creates the LoRA, the address takes its id, and the app suggests a trigger word.
-await typeInto(page.getByRole('textbox', { name: 'Trigger word' }), TRIGGER_WORD, { overSuggestion: true })
+// Leaving the name field creates the LoRA, the address takes its id, and the app suggests the trigger word.
+await page.keyboard.press('Tab')
 await page.waitForURL(/\/w\/[0-9a-f-]{36}\/subject$/)
 const loraId = /\/w\/([0-9a-f-]{36})\//.exec(page.url())[1]
 await clickOn(page.getByRole('radio', { name: /^Character/ }), 400)
@@ -331,7 +346,7 @@ await bringIntoView(page.getByText('Browse files', { exact: true }))
 await clickOn(page.getByRole('radio', { name: 'SDXL' }), 400)
 const chooser = page.waitForEvent('filechooser')
 await clickOn(page.getByText('Browse files', { exact: true }), 450)
-await (await chooser).setFiles({ name: 'pip.png', mimeType: 'image/png', buffer: reference })
+await (await chooser).setFiles({ name: REAL.reference, mimeType: 'image/png', buffer: reference })
 // The upload has landed once its tile offers Remove in place of the pending one.
 await page.getByRole('button', { name: 'Remove' }).first().waitFor()
 await settleImages()
@@ -360,7 +375,7 @@ await itemsPolled()
 let painted = 0
 for (const job of batches) {
   await finishJob(job, async output => {
-    for (const item of output.items) await paintFile(item.pathname, planPose(labelOf(item), painted++))
+    for (const item of output.items) writeReal(item.pathname, realItem(labelOf(item), painted++).file)
   })
   await itemsPolled()
 }
@@ -390,9 +405,9 @@ for (let epoch = 1; epoch <= EPOCHS; epoch++) {
   })
   await runsPolled()
 }
-let rendered = 0
 await finishJob(trainJob, async output => {
-  for (const render of output.test_renders) await paintFile(render.pathname, { ...previewPose(1), hue: 18, smile: rendered++ / 3 })
+  output.test_renders.forEach((render, index) =>
+    writeReal(render.pathname, REAL.trainingRenders[index % REAL.trainingRenders.length].file))
 })
 await page.getByText('Trained').filter({ visible: true }).first().waitFor({ timeout: 30000 })
 await settleImages()
@@ -402,29 +417,16 @@ await hold(900)
 await clickOn(page.getByRole('button', { name: 'Continue to review' }))
 mark('trainDone')
 
-/* 4. Review: say what the LoRA should be doing, render it at three weights, and pick
-   what goes on the listing. */
+/* 4. Review: pick what goes on the listing from the training renders, and the weight. */
 await page.waitForURL(/\/test/)
-const ask = page.getByRole('textbox', { name: /^What should .* be doing\?$/ })
-await ask.waitFor()
-await hold(400)
-await typeInto(ask, 'reading in a cafe by the window')
-await clickOn(page.getByRole('button', { name: '+ Close-up' }))
-await clickOn(page.getByRole('button', { name: /^Render · / }))
-const rendering = fastForward(1600)
-const [previewJob] = await settledOpenJobs(loraId)
-await finishJob(previewJob, async output => {
-  for (const render of output.renders) await paintFile(render.pathname, previewPose(render.lora_weight ?? 0.8))
-})
 const resultRow = page.getByRole('group', { name: /^Renders from / }).first()
-await resultRow.getByRole('button', { name: /to the listing$/ }).first().waitFor({ timeout: 30000 })
+const addToListing = resultRow.getByRole('button', { name: /to the listing$/ })
+await addToListing.first().waitFor({ timeout: 30000 })
 await settleImages()
-rendering.end()
-mark('reviewRendered')
 await bringIntoView(resultRow)
 await hold(1100)
-await clickOn(resultRow.getByRole('button', { name: 'Add the render at weight 0.8 to the listing' }))
-await clickOn(resultRow.getByRole('button', { name: 'Add the render at weight 1.0 to the listing' }))
+await clickOn(addToListing.nth(0))
+await clickOn(addToListing.nth(2))
 const weights = page.getByRole('radiogroup', { name: 'Recommended weight' })
 await bringIntoView(weights)
 await clickOn(weights.getByRole('radio', { name: '0.8' }))
@@ -519,12 +521,9 @@ function labelOf (entry) {
   return entry.params?.label ?? itemLabels.get(entry.item_id) ?? ''
 }
 
-async function paintPng (pose) {
-  await painter.setContent(`<body style="margin:0">${duck(pose)}</body>`)
-  return painter.screenshot({ type: 'png' })
-}
-async function paintFile (pathname, pose) {
-  fs.writeFileSync(path.join(STORAGE, ...pathname.split('/')), await paintPng(pose))
+/** Puts a real run's picture where the stub stored its placeholder. */
+function writeReal (pathname, file) {
+  fs.writeFileSync(path.join(STORAGE, ...pathname.split('/')), realFile(file))
 }
 
 /** Rewords test mode's fixture text in a response, wherever it sits. */
@@ -538,35 +537,19 @@ function reword (value) {
      worker has posted progress is shown as running, as RunPod would report it. */
   if (value.type === 'dataset_batch' && value.status === 'queued' && value.progress?.phase) copy.status = 'running'
   if (typeof value.caption === 'string' && value.caption.includes('fixture')) {
-    // A stored caption is the model's words alone; the screen puts the trigger word in front.
-    copy.caption = tagsFor(value.label ?? '').join(', ')
+    copy.caption = realItem(value.label ?? '', captioned.size).caption
+    captioned.add(value.id)
   }
   return copy
 }
 function rewordText (text) {
   const instruction = /^(.*) — test-fixture edit instruction for \S+\.$/.exec(text)
-  if (instruction) return instructionFor(instruction[1])
+  if (instruction) return realItem(instruction[1], 0).instruction ?? text
+  if (/fixture, test-mode|test-fixture example prompt/.test(text)) return realPrompt(text)
   return text
-    .replace(/, fixture, test-mode/g, ', rubber duck, solo, yellow, scarf, outdoors')
-    .replace(/, test-fixture example prompt/g, ', rubber duck, solo, yellow, scarf, outdoors')
     .replace(/, test-fixture description/g, '')
     .replace(/A test-fixture (\S+) LoRA listing\./, 'A $1 LoRA trained on SDXL.')
 }
-function attributesOf (label) {
-  return Object.fromEntries(label.split(' · ').filter(pair => pair.includes(': ')).map(pair => pair.split(': ')))
-}
-function instructionFor (label) {
-  const { 'shot distance': shot, viewpoint, setting, pose, expression } = attributesOf(label)
-  const framing = { face: 'Close-up', bust: 'Bust shot', 'full body': 'Full body' }[shot] ?? 'Portrait'
-  const parts = [framing, viewpoint && `${viewpoint} view`, pose, setting && `${setting} setting`, expression && expression !== 'neutral' && expression]
-  return `${parts.filter(Boolean).join(', ')}. Keep its beak, eyes and scarf.`
-}
-function tagsFor (label) {
-  const { 'shot distance': shot, viewpoint, setting, pose } = attributesOf(label)
-  const framing = { face: 'close-up', bust: 'upper body', 'full body': 'full body' }[shot] ?? 'portrait'
-  return ['rubber duck', 'solo', framing, viewpoint && `${viewpoint} view`, pose, setting].filter(Boolean)
-}
-
 /**
  * Draws the speed-run clock, one PNG per output frame. The clock runs between
  * the CLOCK readings set during the run, so it ticks smoothly in the GIF and
@@ -638,31 +621,34 @@ async function settleImages () {
   await sleep(150)
 }
 
-/** Replaces the seeded silhouettes with the drawn duck, file for file. */
+/** Replaces the seeded sample's silhouettes with the real run's pictures, file for file. */
 async function repaintSample () {
   const client = new pg.Client({ connectionString: DATABASE_URL })
   await client.connect()
   try {
-    const paint = (pathname, pose) => {
-      if (!pathname.endsWith('.svg')) throw new Error(`unexpected sample file ${pathname}`)
-      fs.writeFileSync(path.join(STORAGE, ...pathname.split('/')), duck(pose))
+    /* The seed stores SVGs; each moves to a PNG path so it is served as the picture it now is. */
+    const repaint = (pathname, file) => {
+      const png = pathname.replace(/\.svg$/, '.png')
+      writeReal(png, file)
+      return png
     }
-    const references = await client.query(
-      'SELECT pathname, label FROM "references" WHERE workflow_id = $1', [SAMPLE_ID])
-    for (const { pathname, label } of references.rows) paint(pathname, REFERENCE_POSES[label])
-
-    const items = await client.query(
-      `SELECT v.pathname, i.label, i.slot_id FROM dataset_items i
-         JOIN item_versions v ON v.id = i.current_version_id
-        WHERE i.workflow_id = $1`, [SAMPLE_ID])
-    for (const { pathname, label, slot_id: slotId } of items.rows) {
-      const position = Number(slotId.replace('slot-', ''))
-      paint(pathname, { hue: 188 + position * 12, ...SLOT_POSES[label] })
+    const references = await client.query('SELECT id, pathname FROM "references" WHERE workflow_id = $1', [SAMPLE_ID])
+    for (const { id, pathname } of references.rows) {
+      await client.query('UPDATE "references" SET pathname = $2, thumbnail_pathname = NULL WHERE id = $1', [id, repaint(pathname, REAL.reference)])
     }
-
-    const batches = await client.query('SELECT results FROM preview_batches WHERE workflow_id = $1', [SAMPLE_ID])
-    for (const { results } of batches.rows) {
-      for (const render of results.renders) paint(render.pathname, previewPose(render.lora_weight))
+    const versions = await client.query(
+      `SELECT v.id, v.pathname FROM dataset_items i JOIN item_versions v ON v.id = i.current_version_id
+        WHERE i.workflow_id = $1 ORDER BY i.slot_id`, [SAMPLE_ID])
+    for (const [index, { id, pathname }] of versions.rows.entries()) {
+      await client.query('UPDATE item_versions SET pathname = $2, thumbnail_pathname = NULL WHERE id = $1',
+        [id, repaint(pathname, REAL.items[index % REAL.items.length].file)])
+    }
+    const batches = await client.query('SELECT id, results FROM preview_batches WHERE workflow_id = $1', [SAMPLE_ID])
+    for (const { id, results } of batches.rows) {
+      results.renders.forEach((render, index) => {
+        render.pathname = repaint(render.pathname, REAL.trainingRenders[index % REAL.trainingRenders.length].file)
+      })
+      await client.query('UPDATE preview_batches SET results = $2 WHERE id = $1', [id, results])
     }
   } finally {
     await client.end()
