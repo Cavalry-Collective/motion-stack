@@ -79,6 +79,12 @@ const EFFORT_LABEL_KEY: Record<DatasetSize, MessageKey> = {
   max: "composition.size_max",
 };
 
+const EFFORT_HELP_KEY: Record<DatasetSize, MessageKey> = {
+  low: "subject.effort_help_low",
+  standard: "subject.effort_help_standard",
+  max: "subject.effort_help_max",
+};
+
 /** What a LoRA plans at until the creator picks (env.js DEFAULT_DATASET_SIZE in production). */
 const DEFAULT_EFFORT: DatasetSize = "standard";
 
@@ -87,7 +93,7 @@ function EffortHelp() {
   return (
     <span className="grid gap-1">
       {DATASET_SIZES.map((candidate) => (
-        <span key={candidate}>{t(`subject.effort_help_${candidate}`)}</span>
+        <span key={candidate}>{t(EFFORT_HELP_KEY[candidate])}</span>
       ))}
     </span>
   );
