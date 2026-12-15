@@ -704,7 +704,9 @@ function ResultRows({
                   const weight = render.lora_weight ?? null;
                   const verdict = ratingsOf(batch).find((rating) => rating.pathname === render.pathname) ?? null;
                   return (
-                    <div key={render.pathname} className="group/tile relative grid gap-1">
+                    <div key={render.pathname} className="grid content-start gap-1">
+                      {/* The image and its rating overlay share a box, so the overlay covers the image only. */}
+                      <div className="group/tile relative grid content-start pointer-coarse:gap-1">
                       <button
                         type="button"
                         aria-pressed={on}
@@ -714,8 +716,9 @@ function ResultRows({
                         })}
                         onClick={() => onToggle(batch, render.pathname)}
                         className={cn(
-                          "group relative block cursor-pointer overflow-hidden rounded-control border-2 bg-muted p-[0px]",
-                          on ? "border-primary" : "border-transparent hover:border-border",
+                          // The frame is an inset outline, so a framed render is the same size as the photo beside it.
+                          "group relative block cursor-pointer overflow-hidden rounded-control border-0 bg-muted p-[0px] [outline-offset:-2px]",
+                          on ? "[outline:2px_solid_var(--primary)]" : "hover:[outline:2px_solid_var(--border)]",
                         )}
                       >
                         <img src={render.url} alt="" className="block aspect-square w-full object-contain" />
@@ -736,6 +739,7 @@ function ResultRows({
                         weight={weight?.toFixed(1) ?? String(index + 1)}
                         onRate={(next) => onRate(batch, render.pathname, next, weight)}
                       />
+                      </div>
                       <span className="text-caption text-muted-foreground tabular-nums">
                         {/* The column headers name the weight on a wide screen, for a sweep row. */}
                         {weight === null ? null : (
