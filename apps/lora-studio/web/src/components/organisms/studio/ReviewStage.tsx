@@ -44,7 +44,7 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
   const connections = useConnections();
   const [retraining, setRetraining] = useState(false);
   const [retrainError, setRetrainError] = useState<unknown>(null);
-  const [summary, setSummary] = useState<RatingSummary>({ notes: 0, thumbsDown: 0, unrated: 0 });
+  const [summary, setSummary] = useState<RatingSummary>({ notes: 0, thumbsDown: 0, unrated: 0, total: 0 });
   const feedback = summary.notes + summary.thumbsDown;
   const unratedLine = summary.unrated > 0 ? tCount("review_stage.unrated_body", summary.unrated) : null;
 
@@ -184,8 +184,10 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
             <Card className="grid content-start gap-3">
               <h2 className="m-[0px] text-300 font-semibold">{t("review_stage.looks_right", { name: workflow.name })}</h2>
               <RecommendedWeight workflow={workflow} applyWorkflow={applyWorkflow} />
+              {/* How far the rating has got, since Continue and Train again ask while any are left. */}
               <p className="m-[0px] text-200 text-muted-foreground">
-                {notes + thumbsDown > 0 ? tCount("review_stage.notes_count", notes, { down: thumbsDown }) : t("review_stage.looks_wrong_hint")}
+                {summary.total > 0 ? t("review_stage.rated_progress", { rated: summary.total - summary.unrated, total: summary.total }) : null}
+                {notes + thumbsDown > 0 ? ` ${tCount("review_stage.notes_count", notes, { down: thumbsDown })}` : null}
               </p>
             </Card>
           )}

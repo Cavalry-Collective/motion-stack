@@ -83,6 +83,8 @@ const previewBatchSchema = z.object({
   request: z.object({
     renders: z.array(requestRenderSchema),
     run_id: z.string().optional(),
+    // "training" for the trainer's own test; absent for a render made on Review.
+    source: z.string().optional(),
     // What the creator asked for in their own words.
     description: z.string().optional(),
   }),

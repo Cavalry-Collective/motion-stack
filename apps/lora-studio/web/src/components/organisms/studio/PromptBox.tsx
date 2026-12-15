@@ -45,6 +45,7 @@ export function PromptBox({
   description = null,
   onSubmit,
   textareaRef,
+  rows = 3,
 }: {
   workflowId: string;
   triggerWord: string | null;
@@ -59,6 +60,8 @@ export function PromptBox({
   /** ⌘/Ctrl+Enter; a plain Enter stays a new line. */
   onSubmit?: () => void;
   textareaRef?: Ref<HTMLTextAreaElement>;
+  /** Lines the box shows before it scrolls; a list of prompts uses fewer. */
+  rows?: number;
 }) {
   const id = useId();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -96,7 +99,7 @@ export function PromptBox({
       <Textarea
         id={id}
         ref={textareaRef}
-        rows={3}
+        rows={rows}
         value={value}
         placeholder={placeholder}
         disabled={disabled}

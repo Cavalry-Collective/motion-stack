@@ -192,13 +192,14 @@ export function TestPanel({
   const latestBatches = groupByVersion(targetBatches, versions)[0]?.batches ?? [];
   const notes = countNotes(latestBatches.flatMap(ratingsOf));
   const rated = new Set(latestBatches.flatMap((batch) => ratingsOf(batch).map((rating) => `${batch.id}|${rating.pathname}`)));
-  const unrated = latestBatches
+  const settled = latestBatches
     .filter((batch) => !isBatchGenerating(batch))
-    .flatMap((batch) => (batch.results?.renders ?? []).map((render) => `${batch.id}|${render.pathname}`))
-    .filter((key) => !rated.has(key)).length;
+    .flatMap((batch) => (batch.results?.renders ?? []).map((render) => `${batch.id}|${render.pathname}`));
+  const unrated = settled.filter((key) => !rated.has(key)).length;
+  const total = settled.length;
   useEffect(() => {
-    onSummary?.({ ...notes, unrated });
-  }, [onSummary, notes.notes, notes.thumbsDown, unrated]); // eslint-disable-line react-hooks/exhaustive-deps -- the counts stand for `notes`.
+    onSummary?.({ ...notes, unrated, total });
+  }, [onSummary, notes.notes, notes.thumbsDown, unrated, total]); // eslint-disable-line react-hooks/exhaustive-deps -- the counts stand for `notes`.
   const [shipping, setShipping] = useState<string | null>(null);
   const [shipError, setShipError] = useState<{ cause: unknown; retry: () => void } | null>(null);
   async function ship(runId: string | null) {
@@ -489,7 +490,7 @@ export function TestPanel({
 /** What the creator has said about the renders, for the retrain. */
 export type RatingNotes = { notes: number; thumbsDown: number };
 /** The notes, plus how many of the newest version's renders are not rated yet. */
-export type RatingSummary = RatingNotes & { unrated: number };
+export type RatingSummary = RatingNotes & { unrated: number; total: number };
 
 function countNotes(ratings: RenderRating[]): RatingNotes {
   return {
@@ -691,7 +692,7 @@ function ResultRows({
                       <BatchActivity batch={batch} />
                     </>
                   ) : (
-                    date
+                    `${t(batch.request.source === "training" ? "test.source_training" : "test.source_own")} · ${date}`
                   )}
                 </span>
                 <p className="m-[0px] text-200 [overflow-wrap:anywhere]">{words}</p>
@@ -737,7 +738,8 @@ function ResultRows({
             {first && failure?.key === batch.id ? (
               <ActionError error={failure.cause} fallbackKey="test.delete_batch_error" onRetry={failure.retry} />
             ) : null}
-            <div className="grid grid-cols-3 gap-2">
+            {/* Capped, so three renders stay comparable at a glance instead of filling a wide screen. */}
+            <div className="grid max-w-[720px] grid-cols-3 gap-2">
               {generating ? (
                 batch.request.renders.slice(0, SWEEP_WEIGHTS.length).map((render, index) => (
                   <div key={index} className="grid gap-1">

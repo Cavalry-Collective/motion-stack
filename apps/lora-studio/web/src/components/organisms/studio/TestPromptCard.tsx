@@ -105,6 +105,7 @@ export function TestPromptCard({
               workflowId={workflow.id}
               triggerWord={workflow.triggerWord}
               label={t("train.test_prompt_label", { number: index + 1 })}
+              rows={2}
               value={row.text}
               onChange={(text) => change(rows.map((each) => (each.id === row.id ? { ...each, text } : each)))}
               headerAction={

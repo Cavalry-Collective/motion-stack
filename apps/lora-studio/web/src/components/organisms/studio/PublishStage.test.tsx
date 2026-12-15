@@ -148,6 +148,9 @@ describe("PublishStage", () => {
 
     // Listing images are a plain grid: no prompts, no thumbs, one toggle per image.
     const images = screen.getByRole("heading", { name: "Listing images" }).closest("[data-publish-card]") as HTMLElement;
+    // The images are picked before the listing is written, so they come first.
+    const listingHeading = screen.getByRole("heading", { name: /^Listing$/ });
+    expect(images.compareDocumentPosition(listingHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(images).getAllByRole("button").length).toBe(2);
     expect(within(images).queryByText("ava_lora, portrait")).toBe(null);
     expect(within(images).getByText("Pick the images the listing shows. With none picked, it shows them all.")).toBeTruthy();

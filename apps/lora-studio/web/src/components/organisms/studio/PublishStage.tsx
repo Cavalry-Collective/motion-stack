@@ -300,7 +300,21 @@ export function PublishStage({
             )}
           </Card>
 
-          <Card data-publish-card className="grid gap-3 [--publish-card-name:publish-listing] max-lg:order-3">
+          <Card data-publish-card className="grid gap-3 [--publish-card-name:publish-images] max-lg:order-3">
+            <SectionHead as="h2" title={t("publish.images")} />
+            {status === "ready" ? (
+              <ListingImages
+                workflowId={workflow.id}
+                batches={target ? batches.filter((batch) => batch.targetId === target.targetId) : batches}
+                runId={target?.runId ?? null}
+                onChanged={reload}
+              />
+            ) : (
+              <SkeletonTiles count={4} />
+            )}
+          </Card>
+
+          <Card data-publish-card className="grid gap-3 [--publish-card-name:publish-listing] max-lg:order-4">
             <SectionHead
               as="h2"
               title={t("publish.listing")}
@@ -326,20 +340,6 @@ export function PublishStage({
                   </Button>
                 }
               />
-            )}
-          </Card>
-
-          <Card data-publish-card className="grid gap-3 [--publish-card-name:publish-images] max-lg:order-4">
-            <SectionHead as="h2" title={t("publish.images")} />
-            {status === "ready" ? (
-              <ListingImages
-                workflowId={workflow.id}
-                batches={target ? batches.filter((batch) => batch.targetId === target.targetId) : batches}
-                runId={target?.runId ?? null}
-                onChanged={reload}
-              />
-            ) : (
-              <SkeletonTiles count={4} />
             )}
           </Card>
         </div>

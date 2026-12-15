@@ -22,7 +22,7 @@ vi.mock("@/services/training", async (importOriginal) => ({
   startTraining: vi.fn(),
   shipRun: vi.fn(),
 }));
-const panel = vi.hoisted(() => ({ notes: { notes: 0, thumbsDown: 0 }, unrated: 0 }));
+const panel = vi.hoisted(() => ({ notes: { notes: 0, thumbsDown: 0 }, unrated: 0, total: 0 }));
 vi.mock("./TestPanel", () => ({
   TestPanel: ({
     decision,
@@ -35,9 +35,9 @@ vi.mock("./TestPanel", () => ({
     onThumbsUp?: (weight: number) => void;
     versions?: { runId: string; runNumber: number }[];
     onShip?: (runId: string | null) => Promise<void>;
-    onSummary?: (summary: { notes: number; thumbsDown: number; unrated: number }) => void;
+    onSummary?: (summary: { notes: number; thumbsDown: number; unrated: number; total: number }) => void;
   }) => {
-    useEffect(() => onSummary?.({ ...panel.notes, unrated: panel.unrated }), [onSummary]);
+    useEffect(() => onSummary?.({ ...panel.notes, unrated: panel.unrated, total: panel.total }), [onSummary]);
     return (
     <>
       <p>test panel</p>
@@ -86,6 +86,7 @@ beforeEach(() => {
   state.runs = [];
   panel.notes = { notes: 0, thumbsDown: 0 };
   panel.unrated = 0;
+  panel.total = 0;
   vi.mocked(updateWorkflow).mockImplementation(async (id, patch) => ({ id, ...patch }) as unknown as Workflow);
 });
 
@@ -178,7 +179,10 @@ describe("ReviewStage", () => {
     const user = userEvent.setup();
     state.runs = [run("succeeded")];
     panel.unrated = 1;
+    panel.total = 4;
     renderStage();
+    // The verdict says how far the rating has got.
+    expect(screen.getByText("3 of 4 renders rated.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Continue to publish" }));
     let dialog = await screen.findByRole("alertdialog", { name: "Continue without rating every render?" });
     await user.click(within(dialog).getByRole("button", { name: "Rate them first" }));

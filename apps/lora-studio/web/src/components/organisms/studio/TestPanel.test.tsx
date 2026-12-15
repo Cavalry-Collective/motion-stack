@@ -200,6 +200,8 @@ describe("TestPanel", () => {
     await screen.findByText("on a beach at dusk");
     const row = screen.getByRole("group", { name: /^Renders from / });
 
+    // The row says whether it is the trainer's test or the creator's own render.
+    expect(within(row).getByText(/^Your render · /)).toBeTruthy();
     // The row shows the creator's words; the model's prompt is one tap away.
     expect(within(row).queryByText("ava_lora, 1person, beach at dusk")).toBe(null);
     await user.click(within(row).getByRole("button", { name: "See prompt" }));
@@ -234,7 +236,7 @@ describe("TestPanel", () => {
     const onShip = vi.fn(async () => {});
     previews.state.batches = [
       ...previews.state.batches,
-      { id: "batch-old", targetId: "target-1", status: "succeeded", jobId: null, listed: [], ratings: [], createdAt: new Date().toISOString(), request: { run_id: "run-1", description: "first try", renders: [{ prompt: "ava_lora, first", lora_weight: 0.8 }] }, results: { renders: [{ pathname: "o.png", url: "/o.png", seed: 1, lora_weight: 0.8 }] } },
+      { id: "batch-old", targetId: "target-1", status: "succeeded", jobId: null, listed: [], ratings: [], createdAt: new Date().toISOString(), request: { run_id: "run-1", source: "training", description: "first try", renders: [{ prompt: "ava_lora, first", lora_weight: 0.8 }] }, results: { renders: [{ pathname: "o.png", url: "/o.png", seed: 1, lora_weight: 0.8 }] } },
     ];
     const versions = [{ runId: "run-3", runNumber: 3, createdAt: "" }, { runId: "run-1", runNumber: 1, createdAt: "" }];
     rerender(<ConfirmProvider><TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} decision={decision} versions={versions} onShip={onShip} /></ConfirmProvider>);
@@ -243,6 +245,7 @@ describe("TestPanel", () => {
     expect(within(latest).queryByText("first try")).toBe(null);
     await user.click(await screen.findByRole("button", { name: "Version 1" }));
     expect(screen.getByText("first try")).toBeTruthy();
+    expect(screen.getByText(/^Training test · /)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Ship this version" }));
     expect(onShip).toHaveBeenCalledWith("run-1");
   });
