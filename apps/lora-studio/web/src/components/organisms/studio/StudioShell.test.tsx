@@ -32,7 +32,7 @@ function lora(currentStep: string): WorkflowDetail {
     clothingDescription: null,
     recommendedWeight: null,
     effort: null,
-    testPrompt: null,
+    testPrompts: null,
     createdAt: "2026-10-20T09:00:00.000Z",
     updatedAt: "2026-10-24T09:00:00.000Z",
     references: [],
@@ -40,8 +40,7 @@ function lora(currentStep: string): WorkflowDetail {
     itemSummary: { total: 0, captioned: 0, byStatus: {} },
     trained: false,
     targets: [],
-    testPromptDefault: null,
-    testPromptNewSetting: null,
+    testPromptsDefault: [],
     publishedOn: [],
   } as WorkflowDetail;
 }

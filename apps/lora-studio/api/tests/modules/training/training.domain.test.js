@@ -15,7 +15,7 @@ import {
   MAX_DATASET_IMAGES,
   selectTrainableItems,
 } from "../../../src/modules/training/domain/dataset-zip.js";
-import { buildTestSweep, defaultTestPrompt, finalFile, newSettingPrompt, ratedPromptsToReplay, testSeedOf, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
+import { buildTestSweep, defaultTestPrompt, defaultTestPrompts, finalFile, newSettingPrompt, ratedPromptsToReplay, testSeedOf, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
 import {
   buildOutputName,
   FAMILIES,
@@ -276,25 +276,31 @@ test("the post-training test renders one prompt at three weights on one seed, si
   // A first run renders the caption and one unseen setting, each at three weights on one seed.
   const newSetting = newSettingPrompt({ type: "character", triggerWord: "me1char" });
   assert.equal(newSetting, "me1char, walking through a busy night market, neon signs, candid photo");
-  const sweep = buildTestSweep({ testPrompt: null, defaultPrompt: "me1char, portrait", newSetting, effort: "standard", seed: 7 });
+  const items3 = [{ status: "generated", currentVersionId: "v1", caption: "portrait" }];
+  const defaults = defaultTestPrompts({ testPrompt: null, items: items3, type: "character", triggerWord: "me1char" });
+  assert.deepEqual(defaults, ["me1char, portrait", newSetting]);
+  // A LoRA whose creator set the older single prompt keeps it in place of the caption.
+  assert.deepEqual(defaultTestPrompts({ testPrompt: " me1char on a boat ", items: items3, type: "character", triggerWord: "me1char" }), ["me1char on a boat", newSetting]);
+  assert.deepEqual(defaultTestPrompts({ testPrompt: null, items: [], type: "unknown", triggerWord: null }), []);
+  const sweep = buildTestSweep({ prompts: defaults, effort: "standard", seed: 7 });
   assert.deepEqual(
     sweep,
     ["me1char, portrait", newSetting].flatMap((prompt) =>
       [0.6, 0.8, 1.0].map((lora_weight) => ({ prompt, lora_weight, seed: 7, width: 1024, height: 1024 })),
     ),
   );
-  // The creator's own prompt wins; Low renders smaller; a LoRA from before effort renders at Standard's size.
-  const low = buildTestSweep({ testPrompt: "me1char on a beach", defaultPrompt: "me1char, portrait", newSetting, effort: "low", seed: 7 });
-  assert.equal(low[0].prompt, "me1char on a beach");
+  // The creator's list renders as listed; Low renders smaller; a LoRA from before effort renders at Standard's size.
+  const low = buildTestSweep({ prompts: ["me1char on a beach"], effort: "low", seed: 7 });
+  assert.deepEqual([...new Set(low.map((render) => render.prompt))], ["me1char on a beach"]);
   assert.ok(low.every((render) => render.width === 768 && render.height === 768));
-  assert.equal(buildTestSweep({ testPrompt: "  ", defaultPrompt: "x", newSetting: null, effort: null, seed: 1 })[0].width, 1024);
-  assert.equal(buildTestSweep({ testPrompt: null, defaultPrompt: null, newSetting: null, effort: "max", seed: 1 }), null);
-  // A retrain keeps both prompts, so versions compare like for like, and adds what was
-  // rated; a rated prompt that is already one of the two renders once.
-  assert.deepEqual(
-    [...new Set(buildTestSweep({ testPrompt: null, defaultPrompt: "x", newSetting, replay: ["me1char, red dress", "x"], effort: "max", seed: 7 }).map((render) => render.prompt))],
-    ["x", newSetting, "me1char, red dress"],
-  );
+  assert.equal(buildTestSweep({ prompts: ["x", "  "], effort: null, seed: 1 }).length, 3);
+  assert.equal(buildTestSweep({ prompts: [], effort: "max", seed: 1 }), null);
+  // A retrain keeps the list, so versions compare like for like, and adds what was rated
+  // in the places left free; a rated prompt already listed renders once.
+  const promptsOf = (renders) => [...new Set(renders.map((render) => render.prompt))];
+  assert.deepEqual(promptsOf(buildTestSweep({ prompts: ["x", newSetting], replay: ["me1char, red dress", "x"], effort: "max", seed: 7 })), ["x", newSetting, "me1char, red dress"]);
+  // Four prompts is the trainer's twelve-render limit, so a full list leaves no place for a replay.
+  assert.deepEqual(promptsOf(buildTestSweep({ prompts: ["a", "b", "c", "d"], replay: ["e"], effort: "max", seed: 7 })), ["a", "b", "c", "d"]);
 });
 
 test("a retrain replays the prompts rated on the run before, thumbs-down first, on the target's first test seed", () => {

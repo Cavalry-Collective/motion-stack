@@ -403,6 +403,12 @@ test("a run moves queued → running → succeeded, recording progress then file
     test.request.renders.map(({ prompt, lora_weight }) => ({ prompt, lora_weight, seed: test.request.renders[0].seed })),
   );
   assert.equal(input.seed, finished.progress.seed);
+  // A list the creator edits on Train is what the next version renders, in its order.
+  await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompts: ["me1char in the snow"] } });
+  assert.equal((await authed({ method: "POST", url: `/internal/v1/runs/${again.id}/terminate` })).statusCode, 200);
+  const third = (await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: {} })).json().runs[0];
+  const edited = (await cradle().jobsRepo.findById(third.jobId)).payload.input.final_samples.renders;
+  assert.deepEqual([...new Set(edited.map((render) => render.prompt))], ["me1char in the snow", rated && test.request.renders[3].prompt]);
 });
 
 test("a train job that reports a worker error fails the run with the reason", async () => {

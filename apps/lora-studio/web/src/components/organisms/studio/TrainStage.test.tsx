@@ -112,21 +112,30 @@ describe("TrainStage", () => {
     expect(screen.getByRole("button", { name: "Train for SDXL 1.0 base" })).toBe(primary());
     unmount2();
 
-    // The post-training test renders the first caption unless the creator writes their
-    // own prompt, in the same box as Review's, plus one unseen setting; Reset goes back to the caption.
+    // The post-training test lists its default prompts like any other, each in the same box
+    // as Review's: they can be edited, removed or added to, and Reset goes back to the defaults.
     const user = userEvent.setup();
-    const unmount3 = renderStage({ ...workflow, testPrompt: null, testPromptDefault: "ava_lora, portrait", testPromptNewSetting: "ava_lora, at a night market" } as WorkflowDetail).unmount;
-    expect(screen.getByRole("heading", { name: "Post-training image test · optional" })).toBeTruthy();
-    // The second prompt every version renders is shown beside it, so Review's rows match.
-    expect(screen.getByText("ava_lora, at a night market")).toBeTruthy();
-    const prompt = screen.getByRole("textbox", { name: "Image prompt" });
-    expect(prompt.getAttribute("placeholder")).toBe("ava_lora, portrait");
-    expect(screen.getByRole("button", { name: "Create prompt from image" })).toBeTruthy();
-    await user.type(prompt, "ava_lora on a beach");
-    await waitFor(() => expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { test_prompt: "ava_lora on a beach" }), { timeout: 2000 });
-    await user.click(screen.getByRole("button", { name: "Reset" }));
-    expect((prompt as HTMLTextAreaElement).value).toBe("");
-    await waitFor(() => expect(updateWorkflow).toHaveBeenLastCalledWith("wf-1", { test_prompt: null }), { timeout: 2000 });
+    const unmount3 = renderStage({ ...workflow, testPrompts: null, testPromptsDefault: ["ava_lora, portrait", "ava_lora, at a night market"] } as WorkflowDetail).unmount;
+    expect(screen.getByRole("heading", { name: "Post-training image test" })).toBeTruthy();
+    const values = () => screen.getAllByRole("textbox", { name: /^Prompt \d$/ }).map((box) => (box as HTMLTextAreaElement).value);
+    expect(values()).toEqual(["ava_lora, portrait", "ava_lora, at a night market"]);
+    expect(screen.getAllByRole("button", { name: "Create prompt from image" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Reset to defaults" })).toBe(null);
+    await user.type(screen.getByRole("textbox", { name: "Prompt 1" }), ", smiling");
+    await user.click(screen.getByRole("button", { name: "Remove prompt 2" }));
+    await user.click(screen.getByRole("button", { name: "Add a prompt" }));
+    await user.type(screen.getByRole("textbox", { name: "Prompt 2" }), "ava_lora on a beach");
+    await waitFor(() => expect(updateWorkflow).toHaveBeenLastCalledWith("wf-1", { test_prompts: ["ava_lora, portrait, smiling", "ava_lora on a beach"] }), { timeout: 2000 });
+    // Four is the most one test renders; the last prompt cannot be removed.
+    await user.click(screen.getByRole("button", { name: "Add a prompt" }));
+    await user.click(screen.getByRole("button", { name: "Add a prompt" }));
+    expect(screen.queryByRole("button", { name: "Add a prompt" })).toBe(null);
+    expect(screen.getByText("4 prompts is the most one test renders.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
+    expect(values()).toEqual(["ava_lora, portrait", "ava_lora, at a night market"]);
+    expect(updateWorkflow).toHaveBeenLastCalledWith("wf-1", { test_prompts: null });
+    await user.click(screen.getByRole("button", { name: "Remove prompt 2" }));
+    expect(screen.queryByRole("button", { name: "Remove prompt 1" })).toBe(null);
     unmount3();
 
     // With no RunPod key, training cannot start; the action opens RunPod's connection instead.

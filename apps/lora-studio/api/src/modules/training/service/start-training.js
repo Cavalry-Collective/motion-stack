@@ -3,7 +3,7 @@ import { randomInt } from "node:crypto";
 import { badRequest, conflict, notFound } from "../../../shared/utils/errors.js";
 import { isTerminal } from "../../jobs/domain/job.js";
 import { selectTrainableItems } from "../domain/dataset-zip.js";
-import { buildTestSweep, defaultTestPrompt, newSettingPrompt, ratedPromptsToReplay, testSeedOf } from "../domain/train-job.js";
+import { buildTestSweep, defaultTestPrompts, ratedPromptsToReplay, testSeedOf } from "../domain/train-job.js";
 import { paramsFromSettings } from "../domain/training-params.js";
 
 /**
@@ -85,9 +85,9 @@ export function makeStartTraining({
     const previous = runs.findLast((run) => run.status === "succeeded") ?? null;
     const targetBatches = batches.filter((batch) => batch.targetId === target.id);
     const finalSamples = buildTestSweep({
-      testPrompt: workflow.testPrompt,
-      defaultPrompt: defaultTestPrompt({ items, triggerWord: workflow.triggerWord }),
-      newSetting: newSettingPrompt({ type: workflow.type, triggerWord: workflow.triggerWord }),
+      prompts:
+        workflow.testPrompts ??
+        defaultTestPrompts({ testPrompt: workflow.testPrompt, items, type: workflow.type, triggerWord: workflow.triggerWord }),
       replay: previous ? ratedPromptsToReplay(targetBatches, ratingsByBatch, previous.id) : [],
       effort: workflow.effort,
       seed: testSeedOf(targetBatches) ?? randomInt(2 ** 31),

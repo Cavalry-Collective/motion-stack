@@ -75,7 +75,7 @@ export function makeUpdateWorkflow({ workflowsRepo, datasetItemsRepo, plansRepo,
       clothingDescription: patch.clothing_description ?? null,
       recommendedWeight: patch.recommended_weight ?? null,
       effort: patch.effort ?? null,
-      testPrompt: patch.test_prompt,
+      testPrompts: patch.test_prompts,
     });
     if (!updated) throw notFound("WORKFLOW_NOT_FOUND", "That workflow was not found.");
 

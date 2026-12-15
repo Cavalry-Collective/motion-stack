@@ -221,8 +221,8 @@ const workflowSchema = z.object({
   recommendedWeight: z.number().nullable().default(null),
   /** Low, Standard or Max, chosen on Subject. Null on a LoRA from before the choice: the app default. */
   effort: z.enum(DATASET_SIZES).nullable().default(null),
-  /** The post-training test's image prompt; null means the default caption. */
-  testPrompt: z.string().nullable().default(null),
+  /** The post-training test's prompts as the creator listed them; null means the defaults. */
+  testPrompts: z.array(z.string()).nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -394,9 +394,8 @@ const workflowDetailSchema = workflowSchema.extend({
   // Only what the stage rail names the trained checkpoint by; Train reads the full list
   // from the training module.
   targets: z.array(z.object({ checkpointId: z.string(), checkpointDisplay: z.string().nullable() })).default([]),
-  /** What the post-training test renders when its prompt is empty: the first caption. */
-  testPromptDefault: z.string().nullable().default(null),
-  testPromptNewSetting: z.string().nullable().default(null),
+  /** What the post-training test renders until its list is edited, and what Reset goes back to. */
+  testPromptsDefault: z.array(z.string()).default([]),
   publishedOn: z.array(z.string()).default([]),
 });
 
@@ -446,8 +445,8 @@ export type UpdateWorkflowInput = Partial<{
   clothing_description: string;
   recommended_weight: number;
   effort: DatasetSize;
-  /** Null hands the post-training test back to the default caption. */
-  test_prompt: string | null;
+  /** One to four prompts; null hands the post-training test back to the defaults. */
+  test_prompts: string[] | null;
 }>;
 
 export function updateWorkflow(id: string, patch: UpdateWorkflowInput): Promise<Workflow> {

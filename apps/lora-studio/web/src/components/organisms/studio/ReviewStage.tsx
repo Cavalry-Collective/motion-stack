@@ -12,6 +12,7 @@ import { t, tCount } from "@/i18n";
 import { errorCorrelationId, errorMessage } from "@/lib/error-message";
 import { Link, useRouter } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
+import { useConnections } from "@/lib/use-connections";
 import { cn } from "@/lib/cn";
 import { useConfirm } from "@/components/molecules/ConfirmDialog";
 import { shipRun, startTraining } from "@/services/training";
@@ -21,7 +22,7 @@ import type { Workflow, WorkflowDetail } from "@/services/workflows";
 import { useRuns } from "../wizard/use-runs";
 import { useTargets } from "../wizard/use-targets";
 import { TestPanel } from "./TestPanel";
-import type { LoraVersion } from "./TestPanel";
+import type { LoraVersion, RatingSummary } from "./TestPanel";
 import { trainPhase } from "./train-stage-model";
 
 export type ReviewStageProps = {
@@ -40,8 +41,12 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
   const [continuing, setContinuing] = useState(false);
   const [continueError, setContinueError] = useState<unknown>(null);
   const { confirm } = useConfirm();
+  const connections = useConnections();
   const [retraining, setRetraining] = useState(false);
   const [retrainError, setRetrainError] = useState<unknown>(null);
+  const [summary, setSummary] = useState<RatingSummary>({ notes: 0, thumbsDown: 0, unrated: 0 });
+  const feedback = summary.notes + summary.thumbsDown;
+  const unratedLine = summary.unrated > 0 ? tCount("review_stage.unrated_body", summary.unrated) : null;
 
   // A LoRA from before one-checkpoint-per-LoRA may hold several targets; Train shows the first.
   const [target] = targets;
@@ -57,12 +62,19 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
    * first, then opens Train to follow the run. Its test renders the same prompts as this
    * version, plus the ones rated here.
    */
-  async function trainAgain(notes: number) {
+  async function trainAgain() {
     if (!target) return;
+    // Unrated renders tell the next run nothing, so the confirm says so first.
     const confirmed = await confirm({
       title: t("review_stage.again_confirm", { number: (versions[0]?.runNumber ?? 0) + 1 }),
-      body: notes > 0 ? tCount("review_stage.again_body_notes", notes) : t("train.again_body"),
-      confirmLabel: t("train.train_again"),
+      body: (
+        <>
+          {unratedLine ? <span className="block font-medium">{unratedLine}</span> : null}
+          {t("review_stage.again_body")}
+        </>
+      ),
+      confirmLabel: t(unratedLine ? "review_stage.train_anyway" : "train.train_again"),
+      cancelLabel: unratedLine ? t("review_stage.rate_first") : undefined,
     });
     if (!confirmed) return;
     setRetraining(true);
@@ -77,7 +89,16 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
     }
   }
 
-  async function continueToPublish() {
+  async function continueToPublish(asked = false) {
+    if (!asked && unratedLine) {
+      const confirmed = await confirm({
+        title: t("review_stage.continue_confirm"),
+        body: unratedLine,
+        confirmLabel: t("review_stage.continue_anyway"),
+        cancelLabel: t("review_stage.rate_first"),
+      });
+      if (!confirmed) return;
+    }
     setContinuing(true);
     setContinueError(null);
     try {
@@ -108,6 +129,27 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
       <PageHeader
         title={t("review_stage.title")}
         className="mb-0"
+        actions={
+          ready && trained ? (
+            <div className="grid justify-items-end gap-1">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {connections.runpod ? (
+                  <Button busy={retraining} disabled={continuing} onClick={() => void trainAgain()}>
+                    {t(feedback > 0 ? "review_stage.retrain_with_notes" : "review_stage.train_again")}
+                  </Button>
+                ) : null}
+                <Button variant="primary" busy={continuing} disabled={retraining} onClick={() => void continueToPublish()}>
+                  {continuing ? t("train.continuing") : t("review_stage.continue")}
+                </Button>
+              </div>
+              {continueError ? (
+                <ActionError error={continueError} fallbackKey="review_stage.continue_error" onRetry={() => void continueToPublish(true)} align="end" />
+              ) : retrainError ? (
+                <ActionError error={retrainError} fallbackKey="train.start_error" onRetry={() => void trainAgain()} align="end" />
+              ) : null}
+            </div>
+          ) : null
+        }
       />
       {status === "error" ? (
         <ErrorState
@@ -131,6 +173,7 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
           triggerWord={workflow.triggerWord}
           target={target}
           onThumbsUp={suggestWeight}
+          onSummary={setSummary}
           versions={versions}
           shippedRunId={target.shippedRunId}
           onShip={async (runId) => {
@@ -138,41 +181,13 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
             reload();
           }}
           decision={({ notes, thumbsDown }) => (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Card className="grid content-start gap-3">
-                <h2 className="m-[0px] text-300 font-semibold">{t("review_stage.looks_right", { name: workflow.name })}</h2>
-                <RecommendedWeight workflow={workflow} applyWorkflow={applyWorkflow} />
-                <div className="grid justify-items-start gap-1">
-                  <Button variant="primary" className="max-sm:w-full" busy={continuing} onClick={() => void continueToPublish()}>
-                    {continuing ? t("train.continuing") : t("review_stage.continue")}
-                  </Button>
-                  {continueError ? (
-                    <ActionError
-                      error={continueError}
-                      fallbackKey="review_stage.continue_error"
-                      onRetry={() => void continueToPublish()}
-                    />
-                  ) : null}
-                </div>
-              </Card>
-              <Card className="grid content-start gap-3">
-                <div className="grid gap-1">
-                  <h2 className="m-[0px] text-300 font-semibold">{t("review_stage.looks_wrong")}</h2>
-                  <p className="m-[0px] text-200 text-muted-foreground">{t("review_stage.looks_wrong_hint")}</p>
-                  {notes + thumbsDown > 0 ? (
-                    <p className="m-[0px] text-200">{tCount("review_stage.notes_count", notes, { down: thumbsDown })}</p>
-                  ) : null}
-                </div>
-                <div className="grid justify-items-start gap-1">
-                  <Button className="max-sm:w-full" busy={retraining} onClick={() => void trainAgain(notes + thumbsDown)}>
-                    {t(notes + thumbsDown > 0 ? "review_stage.retrain_with_notes" : "review_stage.train_again")}
-                  </Button>
-                  {retrainError ? (
-                    <ActionError error={retrainError} fallbackKey="train.start_error" onRetry={() => void trainAgain(notes + thumbsDown)} />
-                  ) : null}
-                </div>
-              </Card>
-            </div>
+            <Card className="grid content-start gap-3">
+              <h2 className="m-[0px] text-300 font-semibold">{t("review_stage.looks_right", { name: workflow.name })}</h2>
+              <RecommendedWeight workflow={workflow} applyWorkflow={applyWorkflow} />
+              <p className="m-[0px] text-200 text-muted-foreground">
+                {notes + thumbsDown > 0 ? tCount("review_stage.notes_count", notes, { down: thumbsDown }) : t("review_stage.looks_wrong_hint")}
+              </p>
+            </Card>
           )}
         />
       ) : (

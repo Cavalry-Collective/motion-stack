@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { paginationQuerySchema } from "../../../shared/utils/pagination.js";
+import { MAX_TEST_PROMPTS } from "../../training/domain/train-job.js";
 import { FAMILIES } from "../../training/domain/training-params.js";
 import { ATTRIBUTE_VALUES, DATASET_SIZES } from "../domain/composition.js";
 import { CLOTHING_MODES, SOURCE_MODES, TRIGGER_WORD_PATTERN, WORKFLOW_STEPS, WORKFLOW_TYPES } from "../domain/workflow.js";
@@ -45,14 +46,8 @@ export const updateWorkflowSchema = z
     recommended_weight: z.number().min(0).max(2).multipleOf(0.05).optional(),
     // Low, Standard or Max: the dataset size and the post-training test's render size.
     effort: z.enum(Object.keys(DATASET_SIZES)).optional(),
-    // The post-training test's image prompt. Blank or null hands it back to the default caption.
-    test_prompt: z
-      .string()
-      .trim()
-      .max(2000)
-      .nullable()
-      .optional()
-      .transform((value) => (value === "" ? null : value)),
+    // The post-training test's prompts, one to four. Null hands the test back to the defaults.
+    test_prompts: z.array(z.string().trim().min(1).max(2000)).min(1).max(MAX_TEST_PROMPTS).nullable().optional(),
   })
   .strict();
 

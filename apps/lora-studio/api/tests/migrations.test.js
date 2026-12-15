@@ -179,6 +179,9 @@ test("a job's worker id column comes and goes with its migration", () =>
 test("the version a target ships comes and goes with its migration", () =>
   assertColumnRoundTrip("1797120000000_add_target_shipped_run", "training_targets", "shipped_run_id"));
 
+test("the post-training test's prompt list comes and goes with its migration", () =>
+  assertColumnRoundTrip("1797206400000_add_workflow_test_prompts", "workflows", "test_prompts"));
+
 test("a thumbs-down's reason stores every reason the app offers, and comes and goes with its migration", async () => {
   const url = scratchUrl.toString();
   await migrate(url, "up");

@@ -84,8 +84,11 @@ export function defaultTestPrompt({ items, triggerWord }) {
   return first ? first.slice(0, 1000) : null;
 }
 
-/** How many rated prompts a retrain renders again, on top of the two every test renders. */
+/** How many rated prompts a retrain renders again, in the places the creator's list leaves free. */
 export const REPLAY_PROMPT_COUNT = 2;
+
+/** Four prompts at three weights is the trainer's limit of twelve renders (workers/CONTRACTS.md). */
+export const MAX_TEST_PROMPTS = 4;
 
 /**
  * A prompt that puts the subject somewhere the training photos never did. A caption prompt
@@ -107,6 +110,18 @@ export function newSettingPrompt({ type, triggerWord }) {
   const scene = NEW_SETTING[type];
   if (!scene) return null;
   return triggerWord ? `${triggerWord}, ${scene}` : scene;
+}
+
+/**
+ * The test prompts a LoRA starts with, until the creator edits the list on Train: their
+ * older single prompt or the first caption, then one in a setting the dataset never showed.
+ *
+ * @param {{ testPrompt: string | null, items: Parameters<typeof defaultTestPrompt>[0]["items"], type: string, triggerWord: string | null }} input
+ * @returns {string[]}
+ */
+export function defaultTestPrompts({ testPrompt, items, type, triggerWord }) {
+  const first = testPrompt?.trim() || defaultTestPrompt({ items, triggerWord });
+  return [...new Set([first, newSettingPrompt({ type, triggerWord })].filter(Boolean))];
 }
 
 /**
@@ -150,16 +165,15 @@ export function testSeedOf(targetBatches) {
 
 /**
  * The renders the post-training test sends: each prompt at every sweep weight, all on one
- * seed, so across a row only the LoRA's strength changes. Every version renders the same
- * two prompts, the creator's (or the first caption) and one in a setting the dataset never
- * showed, so versions compare like for like. A retrain adds the prompts rated on the run
- * before.
+ * seed, so across a row only the LoRA's strength changes. Every version renders the
+ * creator's list, so versions compare like for like. A retrain adds the prompts rated on
+ * the run before, in the places the list leaves free.
  *
- * @param {{ testPrompt: string | null, defaultPrompt: string | null, newSetting: string | null, replay: string[], effort: string | null, seed: number }} input
+ * @param {{ prompts: string[], replay?: string[], effort: string | null, seed: number }} input
  * @returns {{ prompt: string, lora_weight: number, seed: number, width: number, height: number }[] | null}
  */
-export function buildTestSweep({ testPrompt, defaultPrompt, newSetting, replay = [], effort, seed }) {
-  const prompts = [...new Set([testPrompt?.trim() || defaultPrompt, newSetting, ...replay].filter(Boolean))];
+export function buildTestSweep({ prompts: listed, replay = [], effort, seed }) {
+  const prompts = [...new Set([...listed, ...replay].map((prompt) => prompt?.trim()).filter(Boolean))].slice(0, MAX_TEST_PROMPTS);
   if (prompts.length === 0) return null;
   const size = TEST_RENDER_SIZE[effort] ?? TEST_RENDER_SIZE.standard;
   return prompts.flatMap((prompt) =>

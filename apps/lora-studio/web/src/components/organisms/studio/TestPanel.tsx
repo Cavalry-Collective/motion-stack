@@ -109,6 +109,7 @@ export function TestPanel({
   versions = [],
   shippedRunId = null,
   onShip,
+  onSummary,
 }: {
   workflowId: string;
   triggerWord: string | null;
@@ -121,12 +122,16 @@ export function TestPanel({
   /** The version Publish ships; null means the newest. */
   shippedRunId?: string | null;
   onShip?: (runId: string | null) => Promise<void>;
+  /** The newest version's rating counts, so Review can ask before moving on with renders unrated. */
+  onSummary?: (summary: RatingSummary) => void;
 }) {
   const connections = useConnections();
   const { status, batches, error: loadError, reload } = usePreviews(workflowId);
   const { items } = useDatasetItems(workflowId);
   const { reload: reloadJobs } = useJobsInFlight();
   const descriptionField = useRef<HTMLTextAreaElement>(null);
+  // Where focus goes when the last deletable batch leaves; the prompt box may be folded away.
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   const tags = target.family === "sdxl";
   const defaults = RENDER_DEFAULTS[target.family];
   const [description, setDescription] = useState("");
@@ -186,6 +191,14 @@ export function TestPanel({
   // The notes for a retrain are the newest version's: an older version's were already acted on.
   const latestBatches = groupByVersion(targetBatches, versions)[0]?.batches ?? [];
   const notes = countNotes(latestBatches.flatMap(ratingsOf));
+  const rated = new Set(latestBatches.flatMap((batch) => ratingsOf(batch).map((rating) => `${batch.id}|${rating.pathname}`)));
+  const unrated = latestBatches
+    .filter((batch) => !isBatchGenerating(batch))
+    .flatMap((batch) => (batch.results?.renders ?? []).map((render) => `${batch.id}|${render.pathname}`))
+    .filter((key) => !rated.has(key)).length;
+  useEffect(() => {
+    onSummary?.({ ...notes, unrated });
+  }, [onSummary, notes.notes, notes.thumbsDown, unrated]); // eslint-disable-line react-hooks/exhaustive-deps -- the counts stand for `notes`.
   const [shipping, setShipping] = useState<string | null>(null);
   const [shipError, setShipError] = useState<{ cause: unknown; retry: () => void } | null>(null);
   async function ship(runId: string | null) {
@@ -216,11 +229,10 @@ export function TestPanel({
     <ResultRows
       workflowId={workflowId}
       batches={sectionBatches}
-      photos={photos}
       ratingsOf={ratingsOf}
       onRate={(batch, pathname, verdict, weight) => void rate(batch, pathname, verdict, weight)}
       onDeleted={reload}
-      fallbackFocus={descriptionField}
+      fallbackFocus={resultsHeading}
     />
   );
   const hasRenders = targetBatches.some((batch) => (batch.results?.renders?.length ?? 0) > 0);
@@ -277,7 +289,10 @@ export function TestPanel({
   return (
     <>
       <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
-        <h2 className="m-[0px] text-300 font-semibold">{t("test.results")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 ref={resultsHeading} tabIndex={-1} className="m-[0px] text-300 font-semibold outline-none">{t("test.results")}</h2>
+          {photos.length > 0 ? <PhotoReference photos={photos} /> : null}
+        </div>
         {ratingError ? (
           <ActionError error={ratingError.cause} fallbackKey="test.rating_error" onRetry={ratingError.retry} />
         ) : null}
@@ -321,7 +336,11 @@ export function TestPanel({
         )}
       </Card>
 
+      {hasRenders && decision ? decision(notes) : null}
+
       <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        {/* Folded: the trainer's test answers most questions; this is for anything else. */}
+        <Disclosure summary={t("test.own_render")} className="border-t-[0px] pt-[0px]">
         <PromptBox
           workflowId={workflowId}
           triggerWord={triggerWord}
@@ -457,10 +476,8 @@ export function TestPanel({
           </Field>
         </div>
       </Disclosure>
-
+        </Disclosure>
       </Card>
-
-      {hasRenders && decision ? decision(notes) : null}
     </>
   );
 }
@@ -471,6 +488,8 @@ export function TestPanel({
  */
 /** What the creator has said about the renders, for the retrain. */
 export type RatingNotes = { notes: number; thumbsDown: number };
+/** The notes, plus how many of the newest version's renders are not rated yet. */
+export type RatingSummary = RatingNotes & { unrated: number };
 
 function countNotes(ratings: RenderRating[]): RatingNotes {
   return {
@@ -496,6 +515,29 @@ function BatchActivity({ batch }: { batch: PreviewBatch }) {
 }
 
 type Photo = { id: string; url: string };
+
+/** One training photo to judge the renders against, shown once for the whole page. */
+function PhotoReference({ photos }: { photos: Photo[] }) {
+  const [index, setIndex] = useState(0);
+  const photo = photos[index % photos.length];
+  return (
+    <div className="flex items-center gap-2">
+      <img src={photo.url} alt={t("test.your_photo_alt")} className="size-[56px] rounded-control bg-muted object-cover" />
+      <span className="grid gap-[2px] text-caption text-muted-foreground">
+        {t("test.your_photo")}
+        {photos.length > 1 ? (
+          <button
+            type="button"
+            className="w-fit cursor-pointer border-0 bg-transparent p-[0px] text-caption text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            onClick={() => setIndex((current) => current + 1)}
+          >
+            {t("test.your_photo_next")}
+          </button>
+        ) : null}
+      </span>
+    </div>
+  );
+}
 
 function rendersByColumn(batch: PreviewBatch) {
   const renders = batch.results?.renders ?? [];
@@ -539,15 +581,13 @@ function rowsOfBatch(batch: PreviewBatch): ResultRow[] {
 }
 
 /**
- * The newest renders first, one row per batch and prompt: when it ran, what the creator asked for,
- * one of their training photos to compare against, then the renders. Tapping a render
- * puts it on the listing or takes it off. A settled batch can be deleted; focus then
+ * The newest renders first, one row per batch and prompt: when it ran, what the creator
+ * asked for, then the renders at each weight, each rated where it sits. A settled batch can be deleted; focus then
  * moves to the next row's Delete, else `fallbackFocus`.
  */
 function ResultRows({
   workflowId,
   batches,
-  photos,
   ratingsOf,
   onRate,
   onDeleted,
@@ -555,11 +595,10 @@ function ResultRows({
 }: {
   workflowId: string;
   batches: PreviewBatch[];
-  photos: Photo[];
   ratingsOf: (batch: PreviewBatch) => RenderRating[];
   onRate: (batch: PreviewBatch, pathname: string, verdict: Pick<RenderRating, "rating" | "feedback">, weight: number | null) => void;
   onDeleted: () => void;
-  fallbackFocus: RefObject<HTMLTextAreaElement | null>;
+  fallbackFocus: RefObject<HTMLElement | null>;
 }) {
   const { confirm } = useConfirm();
   // Hidden as soon as the delete succeeds, so the row does not wait for the reload.
@@ -569,8 +608,6 @@ function ResultRows({
   const [deleting, setDeleting] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ key: string; cause: unknown; retry: () => void } | null>(null);
   const [openPrompts, setOpenPrompts] = useState<ReadonlySet<string>>(new Set());
-  // Which training photo each row shows; rows start on different photos.
-  const [photoChoice, setPhotoChoice] = useState<ReadonlyMap<string, number>>(new Map());
 
   const shownBatches = batches.filter((batch) => !removed.has(batch.id)).slice(0, SHOWN_ROWS);
   const rows = shownBatches.flatMap(rowsOfBatch);
@@ -629,15 +666,13 @@ function ResultRows({
 
   return (
     <div ref={rowsRef} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      {rows.map(({ key, batch, source, first }, rowIndex) => {
+      {rows.map(({ key, batch, source, first }) => {
         const date = dateOf(batch);
         const generating = isBatchGenerating(batch);
         const failed = !generating && batchErrorMessage(batch);
         const modelPrompt = batch.request.renders[0]?.prompt?.trim() ?? "";
         const words = batch.request.description ?? modelPrompt;
         const promptOpen = openPrompts.has(key);
-        const photoIndex = photos.length ? (photoChoice.get(key) ?? rowIndex) % photos.length : 0;
-        const photo = photos[photoIndex];
         return (
           <div
             key={key}
@@ -702,40 +737,18 @@ function ResultRows({
             {first && failure?.key === batch.id ? (
               <ActionError error={failure.cause} fallbackKey="test.delete_batch_error" onRetry={failure.retry} />
             ) : null}
-            <div className="grid grid-cols-4 gap-2 max-sm:grid-cols-2">
-              <div className="grid gap-1">
-                {photo ? (
-                  <img
-                    src={photo.url}
-                    alt={t("test.your_photo_alt")}
-                    className="aspect-square w-full rounded-control bg-muted object-cover"
-                  />
-                ) : (
-                  <div className="aspect-square w-full rounded-control bg-muted" />
-                )}
-                {photos.length > 1 ? (
-                  <button
-                    type="button"
-                    className="w-fit cursor-pointer border-0 bg-transparent p-[0px] text-caption text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                    onClick={() => setPhotoChoice((current) => new Map(current).set(key, photoIndex + 1))}
-                  >
-                    {t("test.your_photo_next")}
-                  </button>
-                ) : (
-                  <span className="text-caption text-muted-foreground">{t("test.your_photo")}</span>
-                )}
-              </div>
+            <div className="grid grid-cols-3 gap-2">
               {generating ? (
                 batch.request.renders.slice(0, SWEEP_WEIGHTS.length).map((render, index) => (
                   <div key={index} className="grid gap-1">
                     <Skeleton className="aspect-square w-full rounded-control" />
-                    <span className="text-caption text-muted-foreground tabular-nums sm:hidden">
+                    <span className="text-caption text-muted-foreground tabular-nums">
                       {t("test.weight_column", { weight: (render.lora_weight ?? 0).toFixed(1) })}
                     </span>
                   </div>
                 ))
               ) : failed ? (
-                <p className="col-span-3 m-[0px] self-center text-200 text-destructive">{t("test.render_failed")}</p>
+                <p className="col-span-3 m-[0px] text-200 text-destructive">{t("test.render_failed")}</p>
               ) : (
                 rendersByColumn(batch).map((render, index) => {
                   const weight = render.lora_weight ?? null;

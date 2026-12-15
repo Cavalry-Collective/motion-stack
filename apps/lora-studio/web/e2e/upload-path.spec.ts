@@ -34,7 +34,13 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Train", level: 1 })).toBeVisible();
   });
 
-  await test.step("Train — choose a checkpoint and train", async () => {
+  await test.step("Train — list a third test prompt, choose a checkpoint and train", async () => {
+    // The two default test prompts are listed like any other; the creator adds one.
+    await expect(page.getByRole("textbox", { name: /^Prompt \d$/ })).toHaveCount(2);
+    await page.getByRole("button", { name: "Add a prompt" }).click();
+    const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().includes(`/workflows/${id}`));
+    await page.getByRole("textbox", { name: "Prompt 3" }).fill("e2eshot in the snow");
+    await saved;
     const sdxl = page.getByRole("radio", { name: "SDXL 1.0 base" });
     await sdxl.click();
     await expect(sdxl).toBeChecked();
@@ -49,9 +55,10 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await page.getByRole("button", { name: "Continue to review" }).click();
     await expect(page).toHaveURL(`/w/${id}/test`);
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
-    // The trainer's test is waiting: two prompts, a row each, at three weights.
-    await expect(page.getByRole("group", { name: /^Renders from / })).toHaveCount(2);
-    await expect(page.getByText(/^Weight /)).toHaveCount(6);
+    // The trainer's test is waiting: the three listed prompts, a row each, at three weights.
+    await expect(page.getByRole("group", { name: /^Renders from / })).toHaveCount(3);
+    await expect(page.getByText(/^Weight /)).toHaveCount(9);
+    await expect(page.getByText("e2eshot in the snow")).toBeVisible();
     // The renders sit under the version that made them, and the only version ships.
     await expect(page.getByRole("region", { name: "Version 1" }).getByText("✓ Ships on Publish")).toBeVisible();
     // The creator says what they want in their own words; Render writes the prompt and
@@ -60,6 +67,8 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     // renders arrive first, and the stage restarts once if the fresh LoRA differs.
     await expect(page.getByRole("group", { name: /^Renders from / }).first()).toBeVisible();
     await page.waitForLoadState("networkidle");
+    // The image prompt is folded under the results until asked for.
+    await page.getByRole("button", { name: "Render your own prompt" }).click();
     await page.getByRole("textbox", { name: "Image prompt" }).fill("standing in a park at dusk");
     await page.getByRole("button", { name: "Render", exact: true }).click();
     await completeOpenJobs(page.request, id, 1);
@@ -71,11 +80,13 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
 
   await test.step("Publish — pick the listing's images from a plain grid", async () => {
     await page.getByRole("button", { name: "Continue to publish" }).click();
+    // Most renders are unrated, so Review asks before moving on.
+    await page.getByRole("alertdialog").getByRole("button", { name: "Continue anyway" }).click();
     await expect(page).toHaveURL(`/w/${id}/publish`);
     await expect(page.getByRole("heading", { name: "Listing", exact: true })).toBeVisible();
     await expect(page.getByText(/^Version 1 · /)).toBeVisible();
-    // The trainer's six test images and the three rendered on Review.
-    await expect(page.getByRole("button", { name: /^Add image \d+ to the listing$/ })).toHaveCount(9);
+    // The trainer's nine test images and the three rendered on Review.
+    await expect(page.getByRole("button", { name: /^Add image \d+ to the listing$/ })).toHaveCount(12);
     const saved = page.waitForResponse((response) => response.url().includes("/listed"));
     await page.getByRole("button", { name: "Add image 2 to the listing" }).click();
     await saved;

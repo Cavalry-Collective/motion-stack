@@ -226,17 +226,18 @@ test("PATCH /workflows/:id renames, advances the step, sets the recommended weig
     assert.equal(refused.statusCode, 400);
   }
 
-  // The post-training test prompt is the creator's own until they reset it; blank resets it too.
-  assert.equal(weighted.json().testPrompt, null);
-  const prompted = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompt: " on a beach " } });
-  assert.equal(prompted.json().testPrompt, "on a beach");
+  // The post-training test's prompts are the defaults until the creator edits the list, one to four of them.
+  assert.equal(weighted.json().testPrompts, null);
+  const prompted = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompts: [" on a beach ", "in the snow"] } });
+  assert.deepEqual(prompted.json().testPrompts, ["on a beach", "in the snow"]);
   const renamedOnly = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { name: "Renamed again" } });
-  assert.equal(renamedOnly.json().testPrompt, "on a beach", "a patch without the prompt leaves it alone");
-  for (const test_prompt of [null, "  "]) {
-    await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompt: "again" } });
-    const reset = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompt } });
-    assert.equal(reset.json().testPrompt, null);
+  assert.deepEqual(renamedOnly.json().testPrompts, ["on a beach", "in the snow"], "a patch without the list leaves it alone");
+  for (const test_prompts of [[], ["a", "b", "c", "d", "e"], ["  "]]) {
+    const refused = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompts } });
+    assert.equal(refused.statusCode, 400);
   }
+  const reset = await authed({ method: "PATCH", url: `/internal/v1/workflows/${workflow.id}`, payload: { test_prompts: null } });
+  assert.equal(reset.json().testPrompts, null);
 
   const badStep = await authed({
     method: "PATCH",

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -34,6 +34,11 @@ vi.mock("../wizard/use-dataset-items", () => ({
 }));
 vi.mock("../wizard/use-previews", () => ({ usePreviews: () => ({ ...previews.state, reload: previews.reload }) }));
 
+/** The image prompt is folded under the results until the creator asks for it. */
+function openOwnPrompt() {
+  fireEvent.click(screen.getByRole("button", { name: "Render your own prompt" }));
+}
+
 const target = (family: TrainingTarget["family"]) =>
   ({ id: "target-1", family, checkpointId: "sdxl-1.0", checkpointDisplay: "SDXL 1.0 base" }) as TrainingTarget;
 
@@ -49,8 +54,11 @@ describe("TestPanel", () => {
     vi.mocked(suggestPrompt).mockReturnValueOnce(new Promise((resolve) => (written = resolve)));
     vi.mocked(createPreview).mockRejectedValueOnce(new Error("offline")).mockResolvedValue({} as PreviewBatch);
     render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
-    // The results come before the prompt box, and Render is not the stage's primary action.
+    // The results come before the prompt box, which is folded until asked for, and Render is
+    // not the stage's primary action.
     const results = screen.getByRole("heading", { name: "Results" });
+    expect(screen.queryByRole("textbox", { name: "Image prompt" })).toBe(null);
+    openOwnPrompt();
     const promptBox = screen.getByRole("textbox", { name: "Image prompt" });
     expect(results.compareDocumentPosition(promptBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Surprise me" })).toBe(null);
@@ -111,7 +119,7 @@ describe("TestPanel", () => {
     );
     expect((words as HTMLTextAreaElement).value).toBe("walking down a rainy street, at night, 1person, sitting, window light");
     expect(screen.getByText("Words from your image were added to the prompt.")).toBeTruthy();
-    expect(screen.queryByRole("img")).toBe(null);
+    expect(screen.getAllByRole("img").map((image) => image.getAttribute("alt"))).toEqual(["One of your training photos"]);
   });
 
   it("starts from the words and prompt the newest render used", async () => {
@@ -120,6 +128,7 @@ describe("TestPanel", () => {
       { id: "b1", targetId: "target-1", status: "succeeded", listed: [], ratings: [], createdAt: "2026-12-01T10:01:00.000Z", request: { renders: [{ prompt: "ava_lora, older" }] }, results: { renders: [] } },
     ];
     render(<TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} />);
+    openOwnPrompt();
     expect((screen.getByRole("textbox", { name: "Image prompt" }) as HTMLTextAreaElement).value).toBe("on a beach in a red dress");
     await userEvent.setup().click(screen.getByRole("button", { name: "See or edit the prompt" }));
     expect((screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement).value).toBe("ava_lora, red dress, beach");
@@ -133,6 +142,7 @@ describe("TestPanel", () => {
     const panel = <ConfirmProvider><TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} /></ConfirmProvider>;
     const { rerender } = render(panel);
     rerender(panel);
+    openOwnPrompt();
     await user.type(screen.getByRole("textbox", { name: "Image prompt" }), "standing in a park at dusk");
 
     previews.state = {
@@ -164,7 +174,9 @@ describe("TestPanel", () => {
     const waiting = screen.getByRole("group", { name: /^Renders from / });
     expect(within(waiting).getByText(/^Waiting for a GPU \(/).parentElement!.textContent).toMatch(/^Rendering… · Waiting for a GPU \(/);
     expect(within(waiting).getByText("in the snow")).toBeTruthy();
-    expect(within(waiting).getByRole("img", { name: "One of your training photos" }).getAttribute("src")).toBe("/item-1-small.webp");
+    // One training photo sits beside the Results heading, not in every row.
+    expect(within(waiting).queryByRole("img", { name: "One of your training photos" })).toBe(null);
+    expect(screen.getByRole("img", { name: "One of your training photos" }).getAttribute("src")).toBe("/item-1-small.webp");
     // Nothing to judge yet, so the verdict waits.
     expect(decision).not.toHaveBeenCalled();
 
@@ -194,8 +206,8 @@ describe("TestPanel", () => {
     expect(within(row).getByText("ava_lora, 1person, beach at dusk")).toBeTruthy();
 
     // The training photo can be swapped for another.
-    await user.click(within(row).getByRole("button", { name: "Your photo ▾" }));
-    expect(within(row).getByRole("img", { name: "One of your training photos" }).getAttribute("src")).toBe("/item-2.png");
+    await user.click(screen.getByRole("button", { name: "Show another" }));
+    expect(screen.getByRole("img", { name: "One of your training photos" }).getAttribute("src")).toBe("/item-2.png");
 
     // Each render shows its weight under it, and nothing on Review picks for the listing.
     expect(within(row).getAllByText(/^Weight /).map((label) => label.textContent)).toEqual(["Weight 0.6", "Weight 0.8", "Weight 1.0"]);
@@ -299,10 +311,10 @@ describe("TestPanel", () => {
     await waitFor(() => expect(document.activeElement).toBe(deleteFailed));
     expect(previews.reload).toHaveBeenCalledTimes(1);
 
-    // With no delete left after it, focus lands on the words box, ready for the next try.
+    // With no delete left after it, focus lands on the Results heading.
     await user.click(deleteFailed);
     await user.click(within(await screen.findByRole("alertdialog", { name: /^Delete the failed batch from / })).getByRole("button", { name: "Delete batch" }));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Image prompt" })));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Results" })));
   });
 
   it("says when there is nothing rendered yet, and offers a retry when the renders cannot load", async () => {

@@ -1,6 +1,6 @@
 import { DEFAULT_CLOTHING_MODE } from "../domain/workflow.js";
 
-const COLUMNS = `id, name, trigger_word, type, family, source_mode, current_step, description, clothing_mode, clothing_description, recommended_weight, effort, test_prompt, created_at, updated_at`;
+const COLUMNS = `id, name, trigger_word, type, family, source_mode, current_step, description, clothing_mode, clothing_description, recommended_weight, effort, test_prompt, test_prompts, created_at, updated_at`;
 
 const toWorkflow = (row) => ({
   id: row.id,
@@ -17,6 +17,8 @@ const toWorkflow = (row) => ({
   recommendedWeight: row.recommended_weight === null ? null : Number(row.recommended_weight),
   effort: row.effort,
   testPrompt: row.test_prompt,
+  // The post-training test's prompts as the creator listed them; null means the defaults.
+  testPrompts: row.test_prompts,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -71,9 +73,8 @@ export function makeWorkflowsRepo({ pool }) {
     },
 
     /**
-     * Any subset; an omitted field leaves its column untouched. `testPrompt` alone can be
-     * cleared: null hands the test back to the default caption, so undefined is the only
-     * "leave it".
+     * Any subset; an omitted field leaves its column untouched. `testPrompts` alone can be
+     * cleared: null hands the test back to the defaults, so undefined is the only "leave it".
      */
     async update(
       id,
@@ -89,7 +90,7 @@ export function makeWorkflowsRepo({ pool }) {
         clothingDescription = null,
         recommendedWeight = null,
         effort = null,
-        testPrompt = undefined,
+        testPrompts = undefined,
       },
       client = pool,
     ) {
@@ -106,10 +107,10 @@ export function makeWorkflowsRepo({ pool }) {
                 clothing_description = COALESCE($10, clothing_description),
                 recommended_weight   = COALESCE($11, recommended_weight),
                 effort               = COALESCE($12, effort),
-                test_prompt          = CASE WHEN $13::boolean THEN $14 ELSE test_prompt END
+                test_prompts         = CASE WHEN $13::boolean THEN $14::text[] ELSE test_prompts END
           WHERE id = $1
         RETURNING ${COLUMNS}`,
-        [id, name, triggerWord, family, sourceMode, currentStep, description, type, clothingMode, clothingDescription, recommendedWeight, effort, testPrompt !== undefined, testPrompt ?? null],
+        [id, name, triggerWord, family, sourceMode, currentStep, description, type, clothingMode, clothingDescription, recommendedWeight, effort, testPrompts !== undefined, testPrompts ?? null],
       );
       return rows[0] ? toWorkflow(rows[0]) : null;
     },
