@@ -65,8 +65,7 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await expect(row.getByText("standing in a park at dusk")).toBeVisible({ timeout: 60_000 });
     // Tapping a render puts it on the listing, and the verdict follows.
     const saved = page.waitForResponse((response) => response.url().includes("/listed"));
-    // On a mouse, hovering shows the thumbs over the middle; the corner badge picks the render.
-    await row.getByRole("button", { name: "Add the render at weight 0.8 to the listing" }).click({ position: { x: 8, y: 8 } });
+    await row.getByRole("button", { name: "Add the render at weight 0.8 to the listing" }).click();
     await saved;
     await expect(page.getByText("1 picked for the listing")).toBeVisible();
     await expect(page.getByText("Couldn't update the listing picks.")).toHaveCount(0);

@@ -707,38 +707,38 @@ function ResultRows({
                     <div key={render.pathname} className="grid content-start gap-1">
                       {/* The image and its rating overlay share a box, so the overlay covers the image only. */}
                       <div className="group/tile relative grid content-start pointer-coarse:gap-1">
-                      <button
-                        type="button"
-                        aria-pressed={on}
-                        aria-label={t(on ? "test.listing_remove" : "test.listing_add", {
-                          weight: weight?.toFixed(1) ?? "—",
-                          index: index + 1,
-                        })}
-                        onClick={() => onToggle(batch, render.pathname)}
-                        className={cn(
-                          // The frame is an inset outline, so a framed render is the same size as the photo beside it.
-                          "group relative block cursor-pointer overflow-hidden rounded-control border-0 bg-muted p-[0px] [outline-offset:-2px]",
-                          on ? "[outline:2px_solid_var(--primary)]" : "hover:[outline:2px_solid_var(--border)]",
-                        )}
-                      >
-                        <img src={render.url} alt="" className="block aspect-square w-full object-contain" />
-                        <span
-                          aria-hidden
+                        {/* The frame is an inset outline, so a framed render is the same size as the photo beside it. */}
+                        <div
                           className={cn(
-                            "absolute top-1 right-1 inline-flex items-center justify-center rounded-full text-caption font-medium",
-                            "h-[28px] min-w-[28px] sm:px-2",
-                            on ? "bg-primary text-primary-foreground" : "bg-card/90 text-foreground",
+                            "overflow-hidden rounded-control bg-muted [outline-offset:-2px]",
+                            on ? "[outline:2px_solid_var(--primary)]" : "group-hover/tile:[outline:2px_solid_var(--border)]",
                           )}
                         >
-                          <span className="sm:hidden">{on ? "✓" : "+"}</span>
-                          <span className="max-sm:hidden">{t(on ? "test.listing_on" : "test.listing_off")}</span>
-                        </span>
-                      </button>
-                      <RenderRatingControls
-                        verdict={verdict}
-                        weight={weight?.toFixed(1) ?? String(index + 1)}
-                        onRate={(next) => onRate(batch, render.pathname, next, weight)}
-                      />
+                          <img src={render.url} alt="" className="block aspect-square w-full object-contain" />
+                        </div>
+                        <RenderRatingControls
+                          verdict={verdict}
+                          weight={weight?.toFixed(1) ?? String(index + 1)}
+                          onRate={(next) => onRate(batch, render.pathname, next, weight)}
+                        />
+                        {/* Its own button, above the rating overlay, so picking and rating never share a click. */}
+                        <button
+                          type="button"
+                          aria-pressed={on}
+                          aria-label={t(on ? "test.listing_remove" : "test.listing_add", {
+                            weight: weight?.toFixed(1) ?? "—",
+                            index: index + 1,
+                          })}
+                          onClick={() => onToggle(batch, render.pathname)}
+                          className={cn(
+                            "absolute top-1 right-1 z-[1] inline-flex cursor-pointer items-center justify-center rounded-full border-0 text-caption font-medium",
+                            "h-[28px] min-w-[28px] sm:px-2",
+                            on ? "bg-primary text-primary-foreground" : "bg-card/90 text-foreground hover:bg-card",
+                          )}
+                        >
+                          <span aria-hidden className="sm:hidden">{on ? "✓" : "+"}</span>
+                          <span aria-hidden className="max-sm:hidden">{t(on ? "test.listing_on" : "test.listing_off")}</span>
+                        </button>
                       </div>
                       <span className="text-caption text-muted-foreground tabular-nums">
                         {/* The column headers name the weight on a wide screen, for a sweep row. */}
