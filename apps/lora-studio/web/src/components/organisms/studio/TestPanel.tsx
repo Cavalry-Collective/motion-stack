@@ -69,6 +69,28 @@ const SIZES = ["1024x1024", "896x1152", "1152x896"] as const;
 /** How many recent rows the panel keeps on screen. */
 const SHOWN_ROWS = 8;
 
+/** A finished training run: one version of the LoRA, with its own renders and ratings. */
+export type LoraVersion = { runId: string; runNumber: number; createdAt: string };
+
+type VersionSection = { version: LoraVersion | null; batches: PreviewBatch[] };
+
+/**
+ * The renders grouped by the version they were made with, newest version first. A
+ * render whose version is not a finished run sits with the newest, where it was made.
+ */
+function groupByVersion(batches: PreviewBatch[], versions: readonly LoraVersion[]): VersionSection[] {
+  if (versions.length === 0) return [{ version: null, batches }];
+  const known = new Set(versions.map((version) => version.runId));
+  return versions
+    .map((version, index) => ({
+      version,
+      batches: batches.filter(
+        (batch) => batch.request.run_id === version.runId || (index === 0 && !known.has(batch.request.run_id ?? "")),
+      ),
+    }))
+    .filter((section, index) => index === 0 || section.batches.length > 0);
+}
+
 /**
  * The Review stage's results and test form. The results come first: training leaves its
  * own renders, and those are what the creator judges first. Under them, the image prompt:
@@ -84,6 +106,9 @@ export function TestPanel({
   target,
   decision,
   onThumbsUp,
+  versions = [],
+  shippedRunId = null,
+  onShip,
 }: {
   workflowId: string;
   triggerWord: string | null;
@@ -91,6 +116,11 @@ export function TestPanel({
   decision?: (notes: RatingNotes) => ReactNode;
   /** A thumbs-up on a render at this weight, so Review can suggest it as the recommended weight. */
   onThumbsUp?: (weight: number) => void;
+  /** The target's finished runs, newest first. Renders group under the version that made them. */
+  versions?: readonly LoraVersion[];
+  /** The version Publish ships; null means the newest. */
+  shippedRunId?: string | null;
+  onShip?: (runId: string | null) => Promise<void>;
 }) {
   const connections = useConnections();
   const { status, batches, error: loadError, reload } = usePreviews(workflowId);
@@ -114,7 +144,6 @@ export function TestPanel({
   // Which control started the work in flight, so only that control spins.
   const [busy, setBusy] = useState<"rendering" | null>(null);
   const [error, setError] = useState<{ cause: unknown; fallback: MessageKey; retry: () => void } | null>(null);
-  // Listing picks the creator changed on this visit, by batch, ahead of the reload.
   // Thumbs and notes changed on this visit, keyed by batch and render, ahead of the reload.
   const [ratingOverrides, setRatingOverrides] = useState<ReadonlyMap<string, RenderRating>>(new Map());
   const [ratingError, setRatingError] = useState<{ cause: unknown; retry: () => void } | null>(null);
@@ -153,7 +182,47 @@ export function TestPanel({
     for (const [key, rating] of ratingOverrides) if (key.startsWith(`${batch.id}|`)) merged.set(rating.pathname, rating);
     return [...merged.values()].filter((rating) => rating.rating !== null || rating.feedback);
   };
-  const notes = countNotes(targetBatches.flatMap(ratingsOf));
+  const sections = groupByVersion(shownBatches, versions);
+  // The notes for a retrain are the newest version's: an older version's were already acted on.
+  const latestBatches = groupByVersion(targetBatches, versions)[0]?.batches ?? [];
+  const notes = countNotes(latestBatches.flatMap(ratingsOf));
+  const [shipping, setShipping] = useState<string | null>(null);
+  const [shipError, setShipError] = useState<{ cause: unknown; retry: () => void } | null>(null);
+  async function ship(runId: string | null) {
+    if (!onShip) return;
+    setShipping(runId ?? "latest");
+    setShipError(null);
+    try {
+      await onShip(runId);
+    } catch (cause) {
+      setShipError({ cause, retry: () => void ship(runId) });
+    } finally {
+      setShipping(null);
+    }
+  }
+  const shipControl = (version: LoraVersion, latest: boolean) => {
+    const ships = shippedRunId ? shippedRunId === version.runId : latest;
+    if (ships) return <span className="text-caption text-muted-foreground">{t("review_stage.version_ships")}</span>;
+    if (!onShip) return null;
+    // Shipping the newest goes back to following the newest, so a later version ships by default again.
+    const runId = latest ? null : version.runId;
+    return (
+      <Button size="sm" busy={shipping === (runId ?? "latest")} disabled={shipping !== null} onClick={() => void ship(runId)}>
+        {t("review_stage.ship_version")}
+      </Button>
+    );
+  };
+  const resultRows = (sectionBatches: PreviewBatch[]) => (
+    <ResultRows
+      workflowId={workflowId}
+      batches={sectionBatches}
+      photos={photos}
+      ratingsOf={ratingsOf}
+      onRate={(batch, pathname, verdict, weight) => void rate(batch, pathname, verdict, weight)}
+      onDeleted={reload}
+      fallbackFocus={descriptionField}
+    />
+  );
   const hasRenders = targetBatches.some((batch) => (batch.results?.renders?.length ?? 0) > 0);
   const photos = items.flatMap((item) => (item.url ? [{ id: item.id, url: item.thumbnailUrl ?? item.url }] : []));
 
@@ -223,15 +292,32 @@ export function TestPanel({
         ) : shownBatches.length === 0 ? (
           <p className="m-[0px] text-200 text-muted-foreground">{t("test.empty")}</p>
         ) : (
-          <ResultRows
-            workflowId={workflowId}
-            batches={shownBatches}
-            photos={photos}
-            ratingsOf={ratingsOf}
-            onRate={(batch, pathname, verdict, weight) => void rate(batch, pathname, verdict, weight)}
-            onDeleted={reload}
-            fallbackFocus={descriptionField}
-          />
+          <>
+            {shipError ? <ActionError error={shipError.cause} fallbackKey="review_stage.ship_error" onRetry={shipError.retry} /> : null}
+            {sections.map(({ version, batches: sectionBatches }, index) =>
+              !version ? (
+                <div key="all">{resultRows(sectionBatches)}</div>
+              ) : index === 0 ? (
+                <section key={version.runId} aria-label={t("review_stage.version", { number: version.runNumber })} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="m-[0px] text-200 font-semibold">
+                      {t("review_stage.version", { number: version.runNumber })}
+                      <span className="text-caption font-normal text-muted-foreground">{` · ${t("review_stage.version_latest")}`}</span>
+                    </h3>
+                    {shipControl(version, true)}
+                  </div>
+                  {sectionBatches.length > 0 ? resultRows(sectionBatches) : <p className="m-[0px] text-200 text-muted-foreground">{t("test.empty")}</p>}
+                </section>
+              ) : (
+                <Disclosure key={version.runId} summary={t("review_stage.version", { number: version.runNumber })}>
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-2">
+                    <div className="flex justify-end">{shipControl(version, false)}</div>
+                    {resultRows(sectionBatches)}
+                  </div>
+                </Disclosure>
+              ),
+            )}
+          </>
         )}
       </Card>
 

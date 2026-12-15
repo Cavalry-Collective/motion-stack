@@ -49,8 +49,6 @@ const state = vi.hoisted(() => ({
   reloadRuns: vi.fn(),
 }));
 vi.mock("../wizard/use-targets", () => ({ useTargets: () => ({ ...state.targets, reload: state.reloadTargets }) }));
-const reviewNotes = vi.hoisted(() => ({ batches: [] as unknown[] }));
-vi.mock("../wizard/use-previews", () => ({ usePreviews: () => ({ status: "ready", batches: reviewNotes.batches, error: null, reload: vi.fn() }) }));
 vi.mock("../wizard/use-runs", () => ({ useRuns: () => ({ status: state.runsStatus, runs: state.runs, error: state.runsError, reload: state.reloadRuns }) }));
 
 const target = (checkpointId: string, display: string): TrainingTarget =>
@@ -217,7 +215,7 @@ describe("TrainStage", () => {
     expect(screen.queryByText(/CUDA/)).toBe(null);
   });
 
-  it("moves on to Review once trained, saying so next to the button when that fails, or trains again with the notes from Review in view", async () => {
+  it("moves on to Review once trained, saying so next to the button when that fails", async () => {
     const user = userEvent.setup();
     state.targets.targets = [target("sdxl-1.0", "SDXL 1.0 base")];
     // A run that finishes while the screen is open re-reads the LoRA, so the stage
@@ -229,23 +227,11 @@ describe("TrainStage", () => {
     expect(shell.refresh).toHaveBeenCalledTimes(1);
     training.unmount();
 
-    // The thumbs-down and notes left on Review sit above Train again; a thumbs-up does not.
-    reviewNotes.batches = [
-      {
-        id: "batch-1",
-        ratings: [
-          { pathname: "r0.png", rating: 1, feedback: null },
-          { pathname: "r2.png", rating: -1, feedback: "face too soft" },
-        ],
-        results: { renders: [0.6, 0.8, 1.0].map((weight, index) => ({ pathname: `r${index}.png`, url: `/r${index}.png`, lora_weight: weight })) },
-      },
-    ];
     vi.mocked(updateWorkflow).mockRejectedValueOnce(new Error("offline"));
     renderStage();
     expect(screen.getAllByText("Trained").length).toBeGreaterThan(0);
-    const notes = screen.getByRole("heading", { name: "Your notes from Review" }).closest("div")!.parentElement!;
-    expect(within(notes).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Weight 1.0 · Thumbs downface too soft"]);
-    // Rendering lives on the Review stage, not here.
+    // Rendering, rating and training again live on the Review stage, not here.
+    expect(screen.queryByRole("button", { name: "Train again" })).toBe(null);
     expect(screen.queryByText("test panel")).toBe(null);
 
     await user.click(screen.getByRole("button", { name: "Continue to review" }));
@@ -257,19 +243,6 @@ describe("TrainStage", () => {
     await user.click(within(failure).getByRole("button", { name: /try again/i }));
     expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "preview" });
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/test"));
-    cleanup();
-
-    // Once trained, the same checkpoint can train again from here, after a confirm, since
-    // it spends GPU credit. Continue to review stays the one primary action.
-    renderStage();
-    const again = screen.getByRole("button", { name: "Train again" });
-    expect(again.className.includes("bg-primary")).toBe(false);
-    expect(primary().textContent).toBe("Continue to review");
-    await user.click(again);
-    const dialog = await screen.findByRole("alertdialog");
-    expect(within(dialog).getByText(/same dataset and checkpoint/)).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Train again" }));
-    await waitFor(() => expect(startTraining).toHaveBeenCalledWith("wf-1", { target_ids: ["target-sdxl-1.0"] }));
   });
 
   it("shows a LoRA from before one checkpoint per LoRA on its first target, naming the others", () => {

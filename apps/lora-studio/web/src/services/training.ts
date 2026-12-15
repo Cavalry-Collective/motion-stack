@@ -160,6 +160,8 @@ const targetSchema = z.object({
   checkpointDisplay: z.string().nullable(),
   params: trainingParamsSchema,
   outputName: z.string().nullable(),
+  // The version Publish ships; null means the newest finished run.
+  shippedRunId: z.string().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -200,6 +202,15 @@ export function updateTarget(targetId: string, patch: UpdateTargetInput): Promis
   return apiRequest(`/targets/${encodeURIComponent(targetId)}`, {
     method: "PATCH",
     body: patch,
+    schema: targetSchema,
+  });
+}
+
+/** Picks the version a target ships; null goes back to the newest. */
+export function shipRun(targetId: string, runId: string | null): Promise<TrainingTarget> {
+  return apiRequest(`/targets/${encodeURIComponent(targetId)}/shipped-run`, {
+    method: "PUT",
+    body: { run_id: runId },
     schema: targetSchema,
   });
 }

@@ -53,7 +53,6 @@ import {
 import { useRuns } from "../wizard/use-runs";
 import { useTargets } from "../wizard/use-targets";
 import type { SaveState } from "../wizard/WizardShell";
-import { RetrainNotes } from "./RetrainNotes";
 import { TestPromptCard } from "./TestPromptCard";
 import { runPercent, secondsLeft, trainPhase } from "./train-stage-model";
 import { workerActivity } from "./worker-activity";
@@ -258,21 +257,6 @@ export function TrainStage({
     );
   }
 
-  /**
-   * A new run on the same dataset and checkpoint, after the creator has seen the results.
-   * It costs GPU time, so it asks first. Another checkpoint means another LoRA: the
-   * trained one's files belong to this checkpoint (manage-targets.js "TARGET_LOCKED").
-   */
-  async function trainAgain() {
-    if (!target) return;
-    const confirmed = await confirm({
-      title: t("train.again_confirm", { name: targetName }),
-      body: t("train.again_body"),
-      confirmLabel: t("train.train_again"),
-    });
-    if (confirmed) await train();
-  }
-
   const continueToReview = () =>
     run(
       "continuing",
@@ -307,15 +291,7 @@ export function TrainStage({
       </>
     ) : phase === "trained" ? (
       <>
-        {connections.runpod ? (
-          <Button
-            busy={busy === "starting"}
-            disabled={busy !== null && busy !== "starting"}
-            onClick={() => void trainAgain()}
-          >
-            {t("train.train_again")}
-          </Button>
-        ) : null}
+        {/* Training again is on Review, beside the results it answers. */}
         <Button
           variant="primary"
           busy={busy === "continuing"}
@@ -366,8 +342,6 @@ export function TrainStage({
           ) : null
         }
       />
-
-      {phase === "trained" ? <RetrainNotes workflowId={workflow.id} /> : null}
 
       <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <SectionHead

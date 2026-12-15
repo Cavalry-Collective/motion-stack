@@ -52,6 +52,8 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     // The trainer's test is waiting: two prompts, a row each, at three weights.
     await expect(page.getByRole("group", { name: /^Renders from / })).toHaveCount(2);
     await expect(page.getByText(/^Weight /)).toHaveCount(6);
+    // The renders sit under the version that made them, and the only version ships.
+    await expect(page.getByRole("region", { name: "Version 1" }).getByText("✓ Ships on Publish")).toBeVisible();
     // The creator says what they want in their own words; Render writes the prompt and
     // renders it at three weights.
     // Wait for the page to settle, as a person reading it would: the trainer's own
@@ -71,6 +73,7 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await page.getByRole("button", { name: "Continue to publish" }).click();
     await expect(page).toHaveURL(`/w/${id}/publish`);
     await expect(page.getByRole("heading", { name: "Listing", exact: true })).toBeVisible();
+    await expect(page.getByText(/^Version 1 · /)).toBeVisible();
     // The trainer's six test images and the three rendered on Review.
     await expect(page.getByRole("button", { name: /^Add image \d+ to the listing$/ })).toHaveCount(9);
     const saved = page.waitForResponse((response) => response.url().includes("/listed"));

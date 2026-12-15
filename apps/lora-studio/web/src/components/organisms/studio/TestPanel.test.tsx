@@ -216,6 +216,23 @@ describe("TestPanel", () => {
     await user.click(down);
     expect(rateRender).toHaveBeenLastCalledWith("wf-1", "batch-1", { pathname: "r2.png", rating: null, feedback: "face too soft" });
     expect(down.getAttribute("aria-pressed")).toBe("false");
+
+    // Each finished run is a version. The newest shows open and ships by default; an
+    // earlier one folds away with its own renders, and can be picked to ship instead.
+    const onShip = vi.fn(async () => {});
+    previews.state.batches = [
+      ...previews.state.batches,
+      { id: "batch-old", targetId: "target-1", status: "succeeded", jobId: null, listed: [], ratings: [], createdAt: new Date().toISOString(), request: { run_id: "run-1", description: "first try", renders: [{ prompt: "ava_lora, first", lora_weight: 0.8 }] }, results: { renders: [{ pathname: "o.png", url: "/o.png", seed: 1, lora_weight: 0.8 }] } },
+    ];
+    const versions = [{ runId: "run-3", runNumber: 3, createdAt: "" }, { runId: "run-1", runNumber: 1, createdAt: "" }];
+    rerender(<ConfirmProvider><TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} decision={decision} versions={versions} onShip={onShip} /></ConfirmProvider>);
+    const latest = screen.getByRole("region", { name: "Version 3" });
+    expect(within(latest).getByText("✓ Ships on Publish")).toBeTruthy();
+    expect(within(latest).queryByText("first try")).toBe(null);
+    await user.click(await screen.findByRole("button", { name: "Version 1" }));
+    expect(screen.getByText("first try")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Ship this version" }));
+    expect(onShip).toHaveBeenCalledWith("run-1");
   });
 
   it("deletes a settled batch behind a confirm, keeping the keyboard's place", async () => {

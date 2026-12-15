@@ -50,6 +50,7 @@ function target(overrides: Partial<TrainingTarget> = {}): TrainingTarget {
   return {
     id: "target-1",
     workflowId: "wf-1",
+    shippedRunId: null,
     family: "sdxl",
     checkpointId: "sdxl-1.0",
     checkpointDisplay: "SDXL 1.0 base",

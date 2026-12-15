@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { shipRun, startTraining } from "@/services/training";
 import type { Run, TrainingTarget } from "@/services/training";
 import { updateWorkflow } from "@/services/workflows";
 import type { Workflow, WorkflowDetail } from "@/services/workflows";
@@ -15,17 +16,30 @@ vi.mock("@/services/workflows", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/workflows")>()),
   updateWorkflow: vi.fn(),
 }));
+vi.mock("@/services/training", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/training")>()),
+  startTraining: vi.fn(),
+  shipRun: vi.fn(),
+}));
 const panel = vi.hoisted(() => ({ notes: { notes: 0, thumbsDown: 0 } }));
 vi.mock("./TestPanel", () => ({
   TestPanel: ({
     decision,
     onThumbsUp,
+    versions,
+    onShip,
   }: {
     decision?: (notes: { notes: number; thumbsDown: number }) => ReactNode;
     onThumbsUp?: (weight: number) => void;
+    versions?: { runId: string; runNumber: number }[];
+    onShip?: (runId: string | null) => Promise<void>;
   }) => (
     <>
       <p>test panel</p>
+      <p>{`versions ${(versions ?? []).map((version) => version.runNumber).join(",")}`}</p>
+      <button type="button" onClick={() => void onShip?.("run-1")}>
+        ship version 1
+      </button>
       <button type="button" onClick={() => onThumbsUp?.(0.6)}>
         thumbs up at 0.6
       </button>
@@ -43,7 +57,7 @@ vi.mock("../wizard/use-runs", () => ({
 }));
 
 const target = { id: "target-1", family: "sdxl", checkpointId: "sdxl-1.0", checkpointDisplay: "SDXL 1.0 base" } as TrainingTarget;
-const run = (status: Run["status"]) => ({ id: `run-${status}`, targetId: "target-1", status }) as Run;
+const run = (status: Run["status"], runNumber = 1) => ({ id: `run-${runNumber}`, targetId: "target-1", status, runNumber, createdAt: "" }) as Run;
 const workflow = { id: "wf-1", name: "Ava", triggerWord: "ava_lora", recommendedWeight: null as number | null } as unknown as WorkflowDetail;
 const applyWorkflow = vi.fn();
 
@@ -93,7 +107,6 @@ describe("ReviewStage", () => {
     // The verdict sits under the results: the weight, and the two ways on. Listing images are picked on Publish.
     expect(screen.getByRole("heading", { name: "Looks like Ava" })).toBeTruthy();
     expect(screen.queryByText(/go on the listing/)).toBe(null);
-    expect(screen.getByRole("link", { name: "Train again" }).getAttribute("href")).toBe("/w/wf-1/train");
     const weights = screen.getByRole("radiogroup", { name: "Recommended weight" });
     expect(within(weights).getAllByRole("radio").map((radio) => radio.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);
     vi.mocked(updateWorkflow).mockResolvedValueOnce({ ...workflow, recommendedWeight: 0.8 } as unknown as Workflow);
@@ -119,11 +132,32 @@ describe("ReviewStage", () => {
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/publish"));
   });
 
-  it("takes the creator's notes and thumbs-down to Train for the retrain", () => {
-    state.runs = [run("succeeded")];
+  it("keeps each finished run as a version, ships the one picked, and trains the next version from here with the notes", async () => {
+    const user = userEvent.setup();
+    state.runs = [run("succeeded", 1), run("failed", 2), run("succeeded", 3)];
     panel.notes = { notes: 1, thumbsDown: 2 };
     renderStage();
+    // Only finished runs are versions, newest first.
+    expect(screen.getByText("versions 3,1")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "ship version 1" }));
+    expect(shipRun).toHaveBeenCalledWith("target-1", "run-1");
+
     expect(screen.getByText("Your 1 note and 2 thumbs-down go with the retrain.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Retrain with my notes" }).getAttribute("href")).toBe("/w/wf-1/train");
+    // Training again spends GPU credit, so it asks first; a failed start says so beside the button.
+    vi.mocked(startTraining).mockRejectedValueOnce(new Error("offline"));
+    await user.click(screen.getByRole("button", { name: "Retrain with my notes" }));
+    let dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Train version 4?")).toBeTruthy();
+    expect(within(dialog).getByText(/plus the 3 renders you rated/)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Train again" }));
+    const failure = await screen.findByRole("alert");
+    expect(failure.textContent).toContain("Try again");
+    expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/test");
+
+    await user.click(screen.getByRole("button", { name: "Retrain with my notes" }));
+    dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Train again" }));
+    expect(startTraining).toHaveBeenLastCalledWith("wf-1", { target_ids: ["target-1"] });
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/train"));
   });
 });

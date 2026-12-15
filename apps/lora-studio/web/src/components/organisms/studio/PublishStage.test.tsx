@@ -142,6 +142,8 @@ describe("PublishStage", () => {
     deliverables.state = { ...deliverables.state, batches: [batch("b-1", "run-1", ["r0.png", "r1.png"]), batch("b-0", "run-0", ["old.png"])] };
     renderStage();
     expect(screen.getByText("ava_sdxl.safetensors")).toBeTruthy();
+    // The file says which version ships, as picked on Review.
+    expect(screen.getByText("Version 1 · SDXL 1.0 base · dim 16 · 10 epochs")).toBeTruthy();
     for (const download of screen.getAllByRole("link", { name: "Download" })) expect(download.getAttribute("href")).toBe("/files/ava_sdxl.safetensors");
 
     // Listing images are a plain grid: no prompts, no thumbs, one toggle per image.

@@ -281,6 +281,7 @@ export function PublishStage({
                   <span className="font-medium break-all">{target.final.pathname.split("/").pop()}</span>
                   <span className="text-caption text-muted-foreground">
                     {t("publish.file_meta", {
+                      version: String(target.runNumber),
                       checkpoint: target.checkpointDisplay ?? target.checkpointId,
                       dim: String(target.params.network_dim ?? "—"),
                       epochs: String(target.params.epochs ?? "—"),

@@ -13,12 +13,15 @@ import { errorCorrelationId, errorMessage } from "@/lib/error-message";
 import { Link, useRouter } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/cn";
+import { useConfirm } from "@/components/molecules/ConfirmDialog";
+import { shipRun, startTraining } from "@/services/training";
 import { updateWorkflow } from "@/services/workflows";
 import type { Workflow, WorkflowDetail } from "@/services/workflows";
 
 import { useRuns } from "../wizard/use-runs";
 import { useTargets } from "../wizard/use-targets";
 import { TestPanel } from "./TestPanel";
+import type { LoraVersion } from "./TestPanel";
 import { trainPhase } from "./train-stage-model";
 
 export type ReviewStageProps = {
@@ -36,10 +39,43 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
   const { status: runsStatus, runs, error: runsError, reload: reloadRuns } = useRuns(workflow.id);
   const [continuing, setContinuing] = useState(false);
   const [continueError, setContinueError] = useState<unknown>(null);
+  const { confirm } = useConfirm();
+  const [retraining, setRetraining] = useState(false);
+  const [retrainError, setRetrainError] = useState<unknown>(null);
 
   // A LoRA from before one-checkpoint-per-LoRA may hold several targets; Train shows the first.
   const [target] = targets;
   const trained = target ? trainPhase(runs.filter((run) => run.targetId === target.id)) === "trained" : false;
+  // Every finished run is a version, newest first.
+  const versions: LoraVersion[] = runs
+    .filter((run) => run.targetId === target?.id && run.status === "succeeded")
+    .sort((a, b) => b.runNumber - a.runNumber)
+    .map((run) => ({ runId: run.id, runNumber: run.runNumber, createdAt: run.createdAt }));
+
+  /**
+   * A new version on the same dataset and checkpoint. It costs GPU time, so it asks
+   * first, then opens Train to follow the run. Its test renders the same prompts as this
+   * version, plus the ones rated here.
+   */
+  async function trainAgain(notes: number) {
+    if (!target) return;
+    const confirmed = await confirm({
+      title: t("review_stage.again_confirm", { number: (versions[0]?.runNumber ?? 0) + 1 }),
+      body: notes > 0 ? tCount("review_stage.again_body_notes", notes) : t("train.again_body"),
+      confirmLabel: t("train.train_again"),
+    });
+    if (!confirmed) return;
+    setRetraining(true);
+    setRetrainError(null);
+    try {
+      await startTraining(workflow.id, { target_ids: [target.id] });
+      router.push(routes.studioStage(workflow.id, "train"), { viewTransition: true });
+    } catch (cause) {
+      setRetrainError(cause);
+    } finally {
+      setRetraining(false);
+    }
+  }
 
   async function continueToPublish() {
     setContinuing(true);
@@ -95,6 +131,12 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
           triggerWord={workflow.triggerWord}
           target={target}
           onThumbsUp={suggestWeight}
+          versions={versions}
+          shippedRunId={target.shippedRunId}
+          onShip={async (runId) => {
+            await shipRun(target.id, runId);
+            reload();
+          }}
           decision={({ notes, thumbsDown }) => (
             <div className="grid gap-4 sm:grid-cols-2">
               <Card className="grid content-start gap-3">
@@ -121,11 +163,14 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
                     <p className="m-[0px] text-200">{tCount("review_stage.notes_count", notes, { down: thumbsDown })}</p>
                   ) : null}
                 </div>
-                <Button asChild className="w-fit max-sm:w-full">
-                  <Link href={routes.studioStage(workflow.id, "train")}>
+                <div className="grid justify-items-start gap-1">
+                  <Button className="max-sm:w-full" busy={retraining} onClick={() => void trainAgain(notes + thumbsDown)}>
                     {t(notes + thumbsDown > 0 ? "review_stage.retrain_with_notes" : "review_stage.train_again")}
-                  </Link>
-                </Button>
+                  </Button>
+                  {retrainError ? (
+                    <ActionError error={retrainError} fallbackKey="train.start_error" onRetry={() => void trainAgain(notes + thumbsDown)} />
+                  ) : null}
+                </div>
               </Card>
             </div>
           )}
