@@ -51,7 +51,7 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
     // The trainer's test is waiting: two prompts, a row each, at three weights.
     await expect(page.getByRole("group", { name: /^Renders from / })).toHaveCount(2);
-    await expect(page.getByRole("button", { name: /to the listing$/ })).toHaveCount(6);
+    await expect(page.getByText(/^Weight /)).toHaveCount(6);
     // The creator says what they want in their own words; Render writes the prompt and
     // renders it at three weights.
     // Wait for the page to settle, as a person reading it would: the trainer's own
@@ -63,23 +63,23 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await completeOpenJobs(page.request, id, 1);
     const row = page.getByRole("group", { name: /^Renders from / }).first();
     await expect(row.getByText("standing in a park at dusk")).toBeVisible({ timeout: 60_000 });
-    // Tapping a render puts it on the listing, and the verdict follows.
-    const saved = page.waitForResponse((response) => response.url().includes("/listed"));
-    await row.getByRole("button", { name: "Add the render at weight 0.8 to the listing" }).click();
-    await saved;
-    await expect(page.getByText("1 picked for the listing")).toBeVisible();
-    await expect(page.getByText("Couldn't update the listing picks.")).toHaveCount(0);
-    // The pick is saved, not only shown: it survives a reload.
-    await page.reload();
-    await expect(page.getByText("1 picked for the listing")).toBeVisible();
-    await expect(page.getByText("1 image goes on the listing.")).toBeVisible();
     await page.getByRole("radiogroup", { name: "Recommended weight" }).getByRole("radio", { name: "0.8" }).click();
     await expect(page.getByRole("radio", { name: "0.8" })).toHaveAttribute("aria-checked", "true");
   });
 
-  await test.step("Publish — continue to the listing", async () => {
+  await test.step("Publish — pick the listing's images from a plain grid", async () => {
     await page.getByRole("button", { name: "Continue to publish" }).click();
     await expect(page).toHaveURL(`/w/${id}/publish`);
-    await expect(page.getByRole("heading", { name: "Listing" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Listing", exact: true })).toBeVisible();
+    // The trainer's six test images and the three rendered on Review.
+    await expect(page.getByRole("button", { name: /^Add image \d+ to the listing$/ })).toHaveCount(9);
+    const saved = page.waitForResponse((response) => response.url().includes("/listed"));
+    await page.getByRole("button", { name: "Add image 2 to the listing" }).click();
+    await saved;
+    await expect(page.getByText("1 image picked for the listing")).toBeVisible();
+    // The pick is saved, not only shown: it survives a reload.
+    await page.reload();
+    await expect(page.getByText("1 image picked for the listing")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Take image 2 off the listing" })).toHaveAttribute("aria-pressed", "true");
   });
 });

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ConfirmProvider } from "@/components/molecules/ConfirmDialog";
 import { formatDateTime } from "@/lib/format-date";
-import { createPreview, deletePreviewBatch, rateRender, setListedRenders, suggestPrompt } from "@/services/preview";
+import { createPreview, deletePreviewBatch, rateRender, suggestPrompt } from "@/services/preview";
 import type { PreviewBatch } from "@/services/preview";
 import type { TrainingTarget } from "@/services/training";
 import { renderRouted as render } from "@/test-utils";
@@ -20,7 +20,6 @@ vi.mock("@/services/preview", async (importOriginal) => ({
   createPreview: vi.fn(),
   deletePreviewBatch: vi.fn(),
   rateRender: vi.fn(),
-  setListedRenders: vi.fn(),
   suggestPrompt: vi.fn(),
 }));
 
@@ -150,10 +149,9 @@ describe("TestPanel", () => {
     expect(vi.mocked(createPreview).mock.calls[0][1].description).toBe("standing in a park at dusk");
   });
 
-  it("shows each result beside a training photo, picks renders for the listing, and rates them for the retrain", async () => {
+  it("shows each result beside a training photo with its weight, and rates them for the retrain", async () => {
     const user = userEvent.setup();
-    vi.mocked(setListedRenders).mockRejectedValueOnce(new Error("offline")).mockResolvedValue(["r1.png", "r0.png"]);
-    const decision = vi.fn((picked: number) => <p>{`decision ${picked}`}</p>);
+    const decision = vi.fn((notes: { notes: number; thumbsDown: number }) => <p>{`decision ${notes.thumbsDown}`}</p>);
     const sweep = [0.6, 0.8, 1.0].map((weight, index) => ({ pathname: `r${index}.png`, url: `/r${index}.png`, seed: 41, lora_weight: weight }));
     previews.state.batches = [
       { id: "batch-0", targetId: "target-1", status: "queued", jobId: "job-0", listed: [], ratings: [], createdAt: new Date().toISOString(), request: { description: "in the snow", renders: [0.6, 0.8, 1.0].map((weight) => ({ prompt: "ava_lora, snow", lora_weight: weight })) }, results: null },
@@ -199,22 +197,10 @@ describe("TestPanel", () => {
     await user.click(within(row).getByRole("button", { name: "Your photo ▾" }));
     expect(within(row).getByRole("img", { name: "One of your training photos" }).getAttribute("src")).toBe("/item-2.png");
 
-    // Each render is a toggle; the count and the verdict follow the picks.
-    expect(screen.getByText("1 picked for the listing")).toBeTruthy();
-    expect(decision).toHaveBeenLastCalledWith(1, { notes: 0, thumbsDown: 0 });
-    const first = within(row).getByRole("button", { name: "Add the render at weight 0.6 to the listing" });
-    expect(first.getAttribute("aria-pressed")).toBe("false");
-    expect(within(row).getByRole("button", { name: "Take the render at weight 0.8 off the listing" }).getAttribute("aria-pressed")).toBe("true");
-    await user.click(first);
-    // A failed save puts the pick back and says so.
-    const failure = await screen.findByRole("alert");
-    expect(failure.textContent).toContain("Couldn't update the listing picks.");
-    expect(first.getAttribute("aria-pressed")).toBe("false");
-    await user.click(within(failure).getByRole("button", { name: /try again/i }));
-    expect(setListedRenders).toHaveBeenLastCalledWith("wf-1", "batch-1", ["r1.png", "r0.png"]);
-    await waitFor(() => expect(screen.getByText("2 picked for the listing")).toBeTruthy());
-    expect(decision).toHaveBeenLastCalledWith(2, { notes: 0, thumbsDown: 0 });
-    expect(screen.getByText("decision 2")).toBeTruthy();
+    // Each render shows its weight under it, and nothing on Review picks for the listing.
+    expect(within(row).getAllByText(/^Weight /).map((label) => label.textContent)).toEqual(["Weight 0.6", "Weight 0.8", "Weight 1.0"]);
+    expect(within(row).queryByRole("button", { name: /listing/ })).toBe(null);
+    expect(decision).toHaveBeenLastCalledWith({ notes: 0, thumbsDown: 0 });
 
     // A thumb rates one render and a second press takes it back; a note is saved when
     // the field is left. The verdict counts what goes with a retrain.
@@ -222,10 +208,10 @@ describe("TestPanel", () => {
     await user.click(down);
     expect(rateRender).toHaveBeenLastCalledWith("wf-1", "batch-1", { pathname: "r2.png", rating: -1, feedback: null });
     expect(down.getAttribute("aria-pressed")).toBe("true");
-    expect(decision).toHaveBeenLastCalledWith(2, { notes: 0, thumbsDown: 1 });
+    expect(decision).toHaveBeenLastCalledWith({ notes: 0, thumbsDown: 1 });
     await user.type(within(row).getByRole("textbox", { name: "Feedback for weight 1.0" }), "face too soft{Enter}");
     expect(rateRender).toHaveBeenLastCalledWith("wf-1", "batch-1", { pathname: "r2.png", rating: -1, feedback: "face too soft" });
-    expect(decision).toHaveBeenLastCalledWith(2, { notes: 1, thumbsDown: 1 });
+    expect(decision).toHaveBeenLastCalledWith({ notes: 1, thumbsDown: 1 });
     expect(within(row).getByRole("button", { name: "face too soft" })).toBeTruthy();
     await user.click(down);
     expect(rateRender).toHaveBeenLastCalledWith("wf-1", "batch-1", { pathname: "r2.png", rating: null, feedback: "face too soft" });
@@ -272,7 +258,7 @@ describe("TestPanel", () => {
     // A batch of several prompts shows a row per prompt, with one Delete for the batch.
     const promptRows = screen.getAllByRole("group", { name: `Renders from ${finishedDate}` });
     expect(promptRows.map((row) => within(row).queryByText(/^ava_lora, /)?.textContent)).toEqual(["ava_lora, portrait", "ava_lora, night market"]);
-    expect(promptRows.map((row) => within(row).getAllByRole("button", { name: /to the listing$/ }).length)).toEqual([3, 3]);
+    expect(promptRows.map((row) => within(row).getAllByText(/^Weight /).length)).toEqual([3, 3]);
 
     // Cancelling puts focus back on the control that asked.
     const deleteFinished = screen.getByRole("button", { name: `Delete batch from ${finishedDate}` });

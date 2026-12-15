@@ -4,6 +4,7 @@ import {
   listRunsQuerySchema,
   startTrainingSchema,
   updateCheckpointSchema,
+  shipRunSchema,
   updateTargetSchema,
 } from "../dtos/training.dtos.js";
 
@@ -47,6 +48,10 @@ export function trainingRoutes({ manageTargets, manageCheckpoints, startTraining
 
     app.patch("/targets/:id", async (request) =>
       manageTargets.updateTarget(request.params.id, updateTargetSchema.parse(request.body)),
+    );
+
+    app.put("/targets/:id/shipped-run", async (request) =>
+      manageTargets.shipRun(request.params.id, shipRunSchema.parse(request.body).run_id),
     );
 
     app.delete("/targets/:id", async (request, reply) => {

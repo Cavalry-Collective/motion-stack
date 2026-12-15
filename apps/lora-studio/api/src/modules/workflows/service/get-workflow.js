@@ -1,6 +1,6 @@
 import { notFound } from "../../../shared/utils/errors.js";
 import { promptForFamily } from "../../settings/domain/prompt-for-family.js";
-import { defaultTestPrompt } from "../../training/domain/train-job.js";
+import { defaultTestPrompt, newSettingPrompt } from "../../training/domain/train-job.js";
 import { withRecommendedDefaults } from "../../settings/domain/recommended-defaults.js";
 import { DEFAULT_PLANNER_PROMPT } from "../domain/planner.js";
 
@@ -58,6 +58,8 @@ export function makeGetWorkflow({
       itemSummary,
       // What the post-training test renders when the creator leaves its prompt empty.
       testPromptDefault: defaultTestPrompt({ items, triggerWord: workflow.triggerWord }),
+      // The second prompt every test renders, in a setting the dataset never showed.
+      testPromptNewSetting: newSettingPrompt({ type: workflow.type, triggerWord: workflow.triggerWord }),
       // The studio's stage rail marks Train and Publish done from these. A LoRA counts as
       // published once any site has its link.
       trained: runs.some((run) => run.status === "succeeded"),

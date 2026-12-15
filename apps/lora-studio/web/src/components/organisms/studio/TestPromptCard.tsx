@@ -14,9 +14,10 @@ import { PromptBox } from "./PromptBox";
 const SAVE_DELAY_MS = 800;
 
 /**
- * The prompt the post-training test renders at three weights once training finishes.
- * Empty means the dataset's first caption, shown as the placeholder; Reset goes back to it.
- * It is the same box as Review's, so a prompt reads the same before and after training.
+ * The prompts the post-training test renders at three weights once training finishes. The
+ * first is the creator's; empty means the dataset's first caption, shown as the
+ * placeholder, and Reset goes back to it. The second is fixed: a setting the dataset never
+ * showed. It is the same box as Review's, so a prompt reads the same before and after training.
  */
 export function TestPromptCard({
   workflow,
@@ -64,6 +65,13 @@ export function TestPromptCard({
           ) : null
         }
       />
+      {workflow.testPromptNewSetting ? (
+        <div className="grid gap-1">
+          <span className="text-caption text-muted-foreground">{t("train.test_second_label")}</span>
+          <p className="m-[0px] font-mono text-caption [overflow-wrap:anywhere]">{workflow.testPromptNewSetting}</p>
+        </div>
+      ) : null}
+      <p className="m-[0px] text-caption text-muted-foreground">{t("train.test_explain")}</p>
     </Card>
   );
 }

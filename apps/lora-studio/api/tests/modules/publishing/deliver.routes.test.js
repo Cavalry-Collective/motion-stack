@@ -136,6 +136,26 @@ test("deliverables list the shipped file, its intermediates, the prompt snippet 
     (await authed({ method: "GET", url: `/internal/v1/workflows/${randomUUID()}/deliverables` })).statusCode,
     404,
   );
+
+  // Training again makes version 2, which ships by default; the creator can ship version 1
+  // instead, and go back to the newest.
+  const { runs: [again] } = (
+    await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: { target_ids: [sdxl.targetId] } })
+  ).json();
+  const job = await cradle().jobsRepo.findById(again.jobId);
+  const body = await cradle().runpodPort.completeAsWorker(job.runpodRequestId);
+  await authed({ method: "POST", url: `/internal/v1/webhooks/runpod?job=${job.id}&secret=${encodeURIComponent(job.webhookSecret)}`, payload: body });
+  const shippedVersion = async () =>
+    (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/deliverables` })).json().targets.find((target) => target.family === "sdxl").runNumber;
+  assert.equal(await shippedVersion(), 2);
+  const ship = (runId) => authed({ method: "PUT", url: `/internal/v1/targets/${sdxl.targetId}/shipped-run`, payload: { run_id: runId } });
+  assert.equal((await ship(sdxl.runId)).statusCode, 200);
+  assert.equal(await shippedVersion(), 1);
+  // Only this target's finished runs can ship.
+  assert.equal((await ship(krea.runId)).statusCode, 404);
+  assert.equal((await ship(randomUUID())).statusCode, 404);
+  assert.equal((await ship(null)).statusCode, 200);
+  assert.equal(await shippedVersion(), 2);
 });
 
 test("GPU spend reports null rather than $0.00 when nothing was measurable", () => {

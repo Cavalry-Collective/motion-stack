@@ -41,6 +41,7 @@ function lora(currentStep: string): WorkflowDetail {
     trained: false,
     targets: [],
     testPromptDefault: null,
+    testPromptNewSetting: null,
     publishedOn: [],
   } as WorkflowDetail;
 }

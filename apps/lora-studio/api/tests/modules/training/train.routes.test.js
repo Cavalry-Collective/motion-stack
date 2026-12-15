@@ -391,15 +391,16 @@ test("a run moves queued → running → succeeded, recording progress then file
   assert.match(test.request.renders[3].prompt, /^me1char, walking through a busy night market/);
   assert.equal(test.results.renders.length, 6);
 
-  // Training again replays what the creator rated, on the same test seed and training seed,
-  // so the two runs differ only by what training changed.
+  // Training again renders the same prompts on the same test seed and training seed, so the
+  // two runs differ only by what training changed. A rated prompt already among them is not repeated.
   const rated = test.results.renders[3].pathname;
   await authed({ method: "PUT", url: `${previewsUrl}/${test.id}/ratings`, payload: { pathname: rated, rating: -1, feedback: null } });
   const again = (await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: {} })).json().runs[0];
   const input = (await cradle().jobsRepo.findById(again.jobId)).payload.input;
+  // Both test prompts again, on the first test's seed; the rated one was among them.
   assert.deepEqual(
     input.final_samples.renders.map(({ prompt, lora_weight, seed }) => ({ prompt, lora_weight, seed })),
-    [0.6, 0.8, 1.0].map((lora_weight) => ({ prompt: test.request.renders[3].prompt, lora_weight, seed: test.request.renders[0].seed })),
+    test.request.renders.map(({ prompt, lora_weight }) => ({ prompt, lora_weight, seed: test.request.renders[0].seed })),
   );
   assert.equal(input.seed, finished.progress.seed);
 });

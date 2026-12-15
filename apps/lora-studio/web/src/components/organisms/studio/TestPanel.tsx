@@ -26,7 +26,6 @@ import {
   createPreview,
   deletePreviewBatch,
   rateRender,
-  setListedRenders,
   suggestPrompt,
 } from "@/services/preview";
 import type { PreviewBatch, RenderRating } from "@/services/preview";
@@ -75,8 +74,8 @@ const SHOWN_ROWS = 8;
  * own renders, and those are what the creator judges first. Under them, the image prompt:
  * the creator says in their own words, or from an image, what the picture should show;
  * Render writes the model's prompt from that and renders it at three weights on one seed.
- * Each result sits beside one of their training photos, and they pick which renders go on
- * the listing. The sampler settings sit behind Advanced. `decision` draws the stage's
+ * Each result sits beside one of their training photos, where it is rated for the next
+ * version. The sampler settings sit behind Advanced. `decision` draws the stage's
  * verdict once there is something to judge.
  */
 export function TestPanel({
@@ -89,7 +88,7 @@ export function TestPanel({
   workflowId: string;
   triggerWord: string | null;
   target: TestTarget;
-  decision?: (picked: number, notes: RatingNotes) => ReactNode;
+  decision?: (notes: RatingNotes) => ReactNode;
   /** A thumbs-up on a render at this weight, so Review can suggest it as the recommended weight. */
   onThumbsUp?: (weight: number) => void;
 }) {
@@ -116,8 +115,6 @@ export function TestPanel({
   const [busy, setBusy] = useState<"rendering" | null>(null);
   const [error, setError] = useState<{ cause: unknown; fallback: MessageKey; retry: () => void } | null>(null);
   // Listing picks the creator changed on this visit, by batch, ahead of the reload.
-  const [listedOverrides, setListedOverrides] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
-  const [listedError, setListedError] = useState<{ cause: unknown; retry: () => void } | null>(null);
   // Thumbs and notes changed on this visit, keyed by batch and render, ahead of the reload.
   const [ratingOverrides, setRatingOverrides] = useState<ReadonlyMap<string, RenderRating>>(new Map());
   const [ratingError, setRatingError] = useState<{ cause: unknown; retry: () => void } | null>(null);
@@ -151,14 +148,12 @@ export function TestPanel({
     else if (lastPrompt) setPromptSource("own");
   }
 
-  const listedOf = (batch: PreviewBatch) => listedOverrides.get(batch.id) ?? batch.listed;
   const ratingsOf = (batch: PreviewBatch): RenderRating[] => {
     const merged = new Map(batch.ratings.map((rating) => [rating.pathname, rating]));
     for (const [key, rating] of ratingOverrides) if (key.startsWith(`${batch.id}|`)) merged.set(rating.pathname, rating);
     return [...merged.values()].filter((rating) => rating.rating !== null || rating.feedback);
   };
   const notes = countNotes(targetBatches.flatMap(ratingsOf));
-  const picked = targetBatches.reduce((total, batch) => total + listedOf(batch).length, 0);
   const hasRenders = targetBatches.some((batch) => (batch.results?.renders?.length ?? 0) > 0);
   const photos = items.flatMap((item) => (item.url ? [{ id: item.id, url: item.thumbnailUrl ?? item.url }] : []));
 
@@ -210,33 +205,10 @@ export function TestPanel({
     }
   }
 
-  async function toggleListed(batch: PreviewBatch, pathname: string) {
-    const before = listedOf(batch);
-    const next = before.includes(pathname) ? before.filter((listed) => listed !== pathname) : [...before, pathname];
-    setListedError(null);
-    setListedOverrides((current) => new Map(current).set(batch.id, next));
-    try {
-      await setListedRenders(workflowId, batch.id, next);
-    } catch (cause) {
-      setListedOverrides((current) => new Map(current).set(batch.id, before));
-      setListedError({ cause, retry: () => void toggleListed(batch, pathname) });
-    }
-  }
-
   return (
     <>
       <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="m-[0px] text-300 font-semibold">{t("test.results")}</h2>
-          {hasRenders ? (
-            <span aria-live="polite" className="text-caption text-muted-foreground tabular-nums">
-              {tCount("test.picked_count", picked)}
-            </span>
-          ) : null}
-        </div>
-        {listedError ? (
-          <ActionError error={listedError.cause} fallbackKey="test.listing_error" onRetry={listedError.retry} />
-        ) : null}
+        <h2 className="m-[0px] text-300 font-semibold">{t("test.results")}</h2>
         {ratingError ? (
           <ActionError error={ratingError.cause} fallbackKey="test.rating_error" onRetry={ratingError.retry} />
         ) : null}
@@ -255,8 +227,6 @@ export function TestPanel({
             workflowId={workflowId}
             batches={shownBatches}
             photos={photos}
-            listedOf={listedOf}
-            onToggle={(batch, pathname) => void toggleListed(batch, pathname)}
             ratingsOf={ratingsOf}
             onRate={(batch, pathname, verdict, weight) => void rate(batch, pathname, verdict, weight)}
             onDeleted={reload}
@@ -404,7 +374,7 @@ export function TestPanel({
 
       </Card>
 
-      {hasRenders && decision ? decision(picked, notes) : null}
+      {hasRenders && decision ? decision(notes) : null}
     </>
   );
 }
@@ -440,11 +410,6 @@ function BatchActivity({ batch }: { batch: PreviewBatch }) {
 }
 
 type Photo = { id: string; url: string };
-
-/** The columns a row's renders fill: one per sweep weight. An older batch fills them in order. */
-function isSweep(batch: PreviewBatch, columns: readonly unknown[]) {
-  return columns.length === SWEEP_WEIGHTS.length && (batch.results?.renders?.length ?? 0) === SWEEP_WEIGHTS.length;
-}
 
 function rendersByColumn(batch: PreviewBatch) {
   const renders = batch.results?.renders ?? [];
@@ -497,8 +462,6 @@ function ResultRows({
   workflowId,
   batches,
   photos,
-  listedOf,
-  onToggle,
   ratingsOf,
   onRate,
   onDeleted,
@@ -507,8 +470,6 @@ function ResultRows({
   workflowId: string;
   batches: PreviewBatch[];
   photos: Photo[];
-  listedOf: (batch: PreviewBatch) => readonly string[];
-  onToggle: (batch: PreviewBatch, pathname: string) => void;
   ratingsOf: (batch: PreviewBatch) => RenderRating[];
   onRate: (batch: PreviewBatch, pathname: string, verdict: Pick<RenderRating, "rating" | "feedback">, weight: number | null) => void;
   onDeleted: () => void;
@@ -582,14 +543,6 @@ function ResultRows({
 
   return (
     <div ref={rowsRef} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div aria-hidden className="grid grid-cols-4 gap-2 text-caption text-muted-foreground max-sm:hidden">
-        <span>{t("test.your_photo")}</span>
-        {SWEEP_WEIGHTS.map((weight, index) => (
-          <span key={weight} className="tabular-nums">
-            {index === 0 ? t("test.weight_column", { weight: weight.toFixed(1) }) : weight.toFixed(1)}
-          </span>
-        ))}
-      </div>
       {rows.map(({ key, batch, source, first }, rowIndex) => {
         const date = dateOf(batch);
         const generating = isBatchGenerating(batch);
@@ -599,7 +552,6 @@ function ResultRows({
         const promptOpen = openPrompts.has(key);
         const photoIndex = photos.length ? (photoChoice.get(key) ?? rowIndex) % photos.length : 0;
         const photo = photos[photoIndex];
-        const listed = listedOf(batch);
         return (
           <div
             key={key}
@@ -699,21 +651,14 @@ function ResultRows({
               ) : failed ? (
                 <p className="col-span-3 m-[0px] self-center text-200 text-destructive">{t("test.render_failed")}</p>
               ) : (
-                rendersByColumn(batch).map((render, index, columns) => {
-                  const on = listed.includes(render.pathname);
+                rendersByColumn(batch).map((render, index) => {
                   const weight = render.lora_weight ?? null;
                   const verdict = ratingsOf(batch).find((rating) => rating.pathname === render.pathname) ?? null;
                   return (
                     <div key={render.pathname} className="grid content-start gap-1">
                       {/* The image and its rating overlay share a box, so the overlay covers the image only. */}
                       <div className="group/tile relative grid content-start pointer-coarse:gap-1">
-                        {/* The frame is an inset outline, so a framed render is the same size as the photo beside it. */}
-                        <div
-                          className={cn(
-                            "overflow-hidden rounded-control bg-muted [outline-offset:-2px]",
-                            on ? "[outline:2px_solid_var(--primary)]" : "group-hover/tile:[outline:2px_solid_var(--border)]",
-                          )}
-                        >
+                        <div className="overflow-hidden rounded-control bg-muted">
                           <img src={render.url} alt="" className="block aspect-square w-full object-contain" />
                         </div>
                         <RenderRatingControls
@@ -721,32 +666,9 @@ function ResultRows({
                           weight={weight?.toFixed(1) ?? String(index + 1)}
                           onRate={(next) => onRate(batch, render.pathname, next, weight)}
                         />
-                        {/* Its own button, above the rating overlay, so picking and rating never share a click. */}
-                        <button
-                          type="button"
-                          aria-pressed={on}
-                          aria-label={t(on ? "test.listing_remove" : "test.listing_add", {
-                            weight: weight?.toFixed(1) ?? "—",
-                            index: index + 1,
-                          })}
-                          onClick={() => onToggle(batch, render.pathname)}
-                          className={cn(
-                            "absolute top-1 right-1 z-[1] inline-flex cursor-pointer items-center justify-center rounded-full border-0 text-caption font-medium",
-                            "h-[28px] min-w-[28px] sm:px-2",
-                            on ? "bg-primary text-primary-foreground" : "bg-card/90 text-foreground hover:bg-card",
-                          )}
-                        >
-                          <span aria-hidden className="sm:hidden">{on ? "✓" : "+"}</span>
-                          <span aria-hidden className="max-sm:hidden">{t(on ? "test.listing_on" : "test.listing_off")}</span>
-                        </button>
                       </div>
                       <span className="text-caption text-muted-foreground tabular-nums">
-                        {/* The column headers name the weight on a wide screen, for a sweep row. */}
-                        {weight === null ? null : (
-                          <span className={cn(isSweep(batch, columns) && "sm:hidden")}>
-                            {t("test.weight_column", { weight: weight.toFixed(1) })}
-                          </span>
-                        )}
+                        {weight === null ? null : t("test.weight_column", { weight: weight.toFixed(1) })}
                       </span>
                     </div>
                   );

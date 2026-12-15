@@ -14,7 +14,7 @@ import { EmptyState } from "@/components/molecules/EmptyState";
 import { ErrorState } from "@/components/molecules/ErrorState";
 import { Field } from "@/components/molecules/Field";
 import { SectionHead } from "@/components/molecules/SectionHead";
-import { SkeletonGroup } from "@/components/molecules/SkeletonGroup";
+import { SkeletonGroup, SkeletonTiles } from "@/components/molecules/SkeletonGroup";
 import { Tile, TileGrid, tileTone } from "@/components/molecules/Tile";
 import { PageHeader } from "@/components/templates/Page";
 import { StackMark, STACK_PIECE_COUNT } from "@/components/organisms/chrome/StackMark";
@@ -36,7 +36,7 @@ import { useUrlState } from "../wizard/use-url-state";
 import type { SaveState } from "../wizard/WizardShell";
 import { DESTINATION_SITES, DestinationHandoff } from "./DestinationHandoff";
 import type { ClearOutcome, RecordOutcome } from "./DestinationHandoff";
-import { TestPanel } from "./TestPanel";
+import { ListingImages } from "./ListingImages";
 
 type StageError = { cause: unknown; fallback: MessageKey };
 /** Where a failed action's message sits: under the header's Duplicate, or beside the Draft listing pressed. */
@@ -84,7 +84,7 @@ export function PublishStage({
   const connections = useConnections();
   const router = useRouter();
   const { confirm } = useConfirm();
-  const { status, deliverables, examples, error: loadError, reload } = useDeliverables(workflow.id);
+  const { status, deliverables, examples, batches, error: loadError, reload } = useDeliverables(workflow.id);
   const [destinationParam, setDestinationParam] = useUrlState("destination");
   const [listing, setListing] = useState<Listing | null>(() => readStoredListing(workflow.id));
   const [busy, setBusy] = useState<"drafting" | "duplicating" | null>(null);
@@ -299,16 +299,6 @@ export function PublishStage({
             )}
           </Card>
 
-          {target?.final ? (
-            <div className="grid grid-cols-[minmax(0,1fr)] max-lg:order-4">
-              <TestPanel
-                workflowId={workflow.id}
-                triggerWord={workflow.triggerWord}
-                target={{ id: target.targetId, family: target.family, checkpointId: target.checkpointId, checkpointDisplay: target.checkpointDisplay }}
-              />
-            </div>
-          ) : null}
-
           <Card data-publish-card className="grid gap-3 [--publish-card-name:publish-listing] max-lg:order-3">
             <SectionHead
               as="h2"
@@ -335,6 +325,20 @@ export function PublishStage({
                   </Button>
                 }
               />
+            )}
+          </Card>
+
+          <Card data-publish-card className="grid gap-3 [--publish-card-name:publish-images] max-lg:order-4">
+            <SectionHead as="h2" title={t("publish.images")} />
+            {status === "ready" ? (
+              <ListingImages
+                workflowId={workflow.id}
+                batches={target ? batches.filter((batch) => batch.targetId === target.targetId) : batches}
+                runId={target?.runId ?? null}
+                onChanged={reload}
+              />
+            ) : (
+              <SkeletonTiles count={4} />
             )}
           </Card>
         </div>

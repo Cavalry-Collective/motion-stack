@@ -68,6 +68,7 @@ function lora(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
     trained: false,
     targets: [],
     testPromptDefault: null,
+    testPromptNewSetting: null,
     publishedOn: [],
     ...overrides,
   };

@@ -270,6 +270,7 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
         trained: false,
         targets: [],
         testPromptDefault: null,
+        testPromptNewSetting: null,
         publishedOn: [],
       },
       focus,

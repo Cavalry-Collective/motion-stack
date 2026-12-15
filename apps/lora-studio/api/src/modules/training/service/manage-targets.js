@@ -146,6 +146,22 @@ export function makeManageTargets({
       return trainingTargetsRepo.update(targetId, { params: merged, outputName: outputName ?? null });
     },
 
+    /**
+     * Picks the version a target ships. Only a finished run of this target with a trained
+     * file can ship; null goes back to the newest.
+     */
+    async shipRun(targetId, runId) {
+      await requireTarget(targetId);
+      if (runId) {
+        const run = await runsRepo.findById(runId);
+        if (!run || run.targetId !== targetId) throw notFound("RUN_NOT_FOUND", "That version is not one of this target's runs.");
+        if (run.status !== "succeeded" || !Array.isArray(run.files) || run.files.length === 0) {
+          throw conflict("RUN_NOT_SHIPPABLE", "Only a version that finished training can ship.");
+        }
+      }
+      return trainingTargetsRepo.setShippedRun(targetId, runId);
+    },
+
     async deleteTarget(targetId) {
       await requireTarget(targetId);
 

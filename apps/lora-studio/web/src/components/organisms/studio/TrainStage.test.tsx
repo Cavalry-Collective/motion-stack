@@ -115,10 +115,12 @@ describe("TrainStage", () => {
     unmount2();
 
     // The post-training test renders the first caption unless the creator writes their
-    // own prompt, in the same box as Review's; Reset goes back to the caption.
+    // own prompt, in the same box as Review's, plus one unseen setting; Reset goes back to the caption.
     const user = userEvent.setup();
-    const unmount3 = renderStage({ ...workflow, testPrompt: null, testPromptDefault: "ava_lora, portrait" } as WorkflowDetail).unmount;
+    const unmount3 = renderStage({ ...workflow, testPrompt: null, testPromptDefault: "ava_lora, portrait", testPromptNewSetting: "ava_lora, at a night market" } as WorkflowDetail).unmount;
     expect(screen.getByRole("heading", { name: "Post-training image test · optional" })).toBeTruthy();
+    // The second prompt every version renders is shown beside it, so Review's rows match.
+    expect(screen.getByText("ava_lora, at a night market")).toBeTruthy();
     const prompt = screen.getByRole("textbox", { name: "Image prompt" });
     expect(prompt.getAttribute("placeholder")).toBe("ava_lora, portrait");
     expect(screen.getByRole("button", { name: "Create prompt from image" })).toBeTruthy();

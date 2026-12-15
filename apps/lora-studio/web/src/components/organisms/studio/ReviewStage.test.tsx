@@ -21,7 +21,7 @@ vi.mock("./TestPanel", () => ({
     decision,
     onThumbsUp,
   }: {
-    decision?: (picked: number, notes: { notes: number; thumbsDown: number }) => ReactNode;
+    decision?: (notes: { notes: number; thumbsDown: number }) => ReactNode;
     onThumbsUp?: (weight: number) => void;
   }) => (
     <>
@@ -29,7 +29,7 @@ vi.mock("./TestPanel", () => ({
       <button type="button" onClick={() => onThumbsUp?.(0.6)}>
         thumbs up at 0.6
       </button>
-      {decision?.(2, panel.notes)}
+      {decision?.(panel.notes)}
     </>
   ),
 }));
@@ -90,9 +90,9 @@ describe("ReviewStage", () => {
     expect(screen.getByRole("heading", { name: "Review", level: 1 })).toBeTruthy();
     expect(screen.getByText("test panel")).toBeTruthy();
 
-    // The verdict sits under the results: the listing count, the weight, and the two ways on.
+    // The verdict sits under the results: the weight, and the two ways on. Listing images are picked on Publish.
     expect(screen.getByRole("heading", { name: "Looks like Ava" })).toBeTruthy();
-    expect(screen.getByText("2 images go on the listing.")).toBeTruthy();
+    expect(screen.queryByText(/go on the listing/)).toBe(null);
     expect(screen.getByRole("link", { name: "Train again" }).getAttribute("href")).toBe("/w/wf-1/train");
     const weights = screen.getByRole("radiogroup", { name: "Recommended weight" });
     expect(within(weights).getAllByRole("radio").map((radio) => radio.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);

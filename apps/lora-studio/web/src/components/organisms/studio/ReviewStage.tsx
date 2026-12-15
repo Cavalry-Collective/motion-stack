@@ -95,13 +95,10 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
           triggerWord={workflow.triggerWord}
           target={target}
           onThumbsUp={suggestWeight}
-          decision={(picked, { notes, thumbsDown }) => (
+          decision={({ notes, thumbsDown }) => (
             <div className="grid gap-4 sm:grid-cols-2">
               <Card className="grid content-start gap-3">
-                <div className="grid gap-1">
-                  <h2 className="m-[0px] text-300 font-semibold">{t("review_stage.looks_right", { name: workflow.name })}</h2>
-                  <p className="m-[0px] text-200 text-muted-foreground">{tCount("review_stage.listing_count", picked)}</p>
-                </div>
+                <h2 className="m-[0px] text-300 font-semibold">{t("review_stage.looks_right", { name: workflow.name })}</h2>
                 <RecommendedWeight workflow={workflow} applyWorkflow={applyWorkflow} />
                 <div className="grid justify-items-start gap-1">
                   <Button variant="primary" className="max-sm:w-full" busy={continuing} onClick={() => void continueToPublish()}>

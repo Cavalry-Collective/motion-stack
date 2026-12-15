@@ -4,6 +4,7 @@ import { Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/services/api-error";
+import { setListedRenders } from "@/services/preview";
 import { clearPublish, draftListing, recordPublish } from "@/services/publishing";
 import type { Publish } from "@/services/publishing";
 import { duplicateWorkflow } from "@/services/workflows";
@@ -32,13 +33,16 @@ vi.mock("@/services/workflows", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/workflows")>()),
   duplicateWorkflow: vi.fn(),
 }));
-vi.mock("./TestPanel", () => ({ TestPanel: () => <p>test section</p> }));
+vi.mock("@/services/preview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/preview")>()),
+  setListedRenders: vi.fn(),
+}));
 
-type DeliverablesState = { status: "loading" | "error" | "ready"; deliverables: unknown; examples: unknown[]; error: unknown };
+type DeliverablesState = { status: "loading" | "error" | "ready"; deliverables: unknown; examples: unknown[]; batches?: unknown[]; error: unknown };
 const deliverables = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return {
-    state: { status: "ready", deliverables: null, examples: [], error: null } as DeliverablesState,
+    state: { status: "ready", deliverables: null, examples: [], batches: [], error: null } as DeliverablesState,
     reload: vi.fn(),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -54,7 +58,10 @@ const deliverables = vi.hoisted(() => {
 vi.mock("../wizard/use-deliverables", async () => {
   const { useSyncExternalStore } = await import("react");
   return {
-    useDeliverables: () => ({ ...useSyncExternalStore(deliverables.subscribe, () => deliverables.state), reload: deliverables.reload }),
+    useDeliverables: () => {
+      const state = useSyncExternalStore(deliverables.subscribe, () => deliverables.state);
+      return { ...state, batches: state.batches ?? [], reload: deliverables.reload };
+    },
   };
 });
 
@@ -118,11 +125,41 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("PublishStage", () => {
-  it("puts the file, the Test section, the listing and the destinations on one screen", async () => {
+  it("puts the file, the listing images, the listing and the destinations on one screen", async () => {
+    const user = userEvent.setup();
+    vi.mocked(setListedRenders).mockRejectedValueOnce(SERVER_ERROR()).mockResolvedValue(["r1.png"]);
+    const batch = (id: string, runId: string, pathnames: string[]) => ({
+      id,
+      targetId: "target-1",
+      status: "succeeded",
+      listed: [],
+      ratings: [],
+      createdAt: "2026-12-01T10:00:00.000Z",
+      request: { run_id: runId, renders: pathnames.map(() => ({ prompt: "ava_lora, portrait", lora_weight: 0.8 })) },
+      results: { renders: pathnames.map((pathname) => ({ pathname, url: `/${pathname}`, seed: 1, lora_weight: 0.8 })) },
+    });
+    // Only the version that ships offers its images.
+    deliverables.state = { ...deliverables.state, batches: [batch("b-1", "run-1", ["r0.png", "r1.png"]), batch("b-0", "run-0", ["old.png"])] };
     renderStage();
     expect(screen.getByText("ava_sdxl.safetensors")).toBeTruthy();
     for (const download of screen.getAllByRole("link", { name: "Download" })) expect(download.getAttribute("href")).toBe("/files/ava_sdxl.safetensors");
-    expect(screen.getByText("test section")).toBeTruthy();
+
+    // Listing images are a plain grid: no prompts, no thumbs, one toggle per image.
+    const images = screen.getByRole("heading", { name: "Listing images" }).closest("[data-publish-card]") as HTMLElement;
+    expect(within(images).getAllByRole("button").length).toBe(2);
+    expect(within(images).queryByText("ava_lora, portrait")).toBe(null);
+    expect(within(images).getByText("Pick the images the listing shows. With none picked, it shows them all.")).toBeTruthy();
+    const second = within(images).getByRole("button", { name: "Add image 2 to the listing" });
+    await user.click(second);
+    // A failed save puts the pick back and offers a retry.
+    expect(await within(images).findByText("Couldn't update the listing images.")).toBeTruthy();
+    expect(second.getAttribute("aria-pressed")).toBe("false");
+    await user.click(within(images).getByRole("button", { name: /try again/i }));
+    expect(setListedRenders).toHaveBeenLastCalledWith("wf-1", "b-1", ["r1.png"]);
+    expect(within(images).getByRole("button", { name: "Take image 2 off the listing" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(images).getByText("1 image picked for the listing")).toBeTruthy();
+    expect(deliverables.reload).toHaveBeenCalled();
+
     expect(screen.getByRole("heading", { name: "Listing" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Destinations" })).toBeTruthy();
     expect(screen.getByText("<lora:ava_sdxl:0.8> ava_lora")).toBeTruthy();

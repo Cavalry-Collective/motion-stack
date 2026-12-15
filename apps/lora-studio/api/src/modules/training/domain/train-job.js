@@ -84,8 +84,8 @@ export function defaultTestPrompt({ items, triggerWord }) {
   return first ? first.slice(0, 1000) : null;
 }
 
-/** How many prompts the post-training test renders: three weights each, so six images. */
-export const TEST_PROMPT_COUNT = 2;
+/** How many rated prompts a retrain renders again, on top of the two every test renders. */
+export const REPLAY_PROMPT_COUNT = 2;
 
 /**
  * A prompt that puts the subject somewhere the training photos never did. A caption prompt
@@ -112,7 +112,7 @@ export function newSettingPrompt({ type, triggerWord }) {
 /**
  * The prompts the creator rated on a run, to render again after the next run so the two
  * can be compared: those with a thumbs-down first, since a retrain has to fix them, then
- * those with a thumbs-up. Each prompt once, at most TEST_PROMPT_COUNT.
+ * those with a thumbs-up. Each prompt once, at most REPLAY_PROMPT_COUNT.
  *
  * @param {{ id: string, request: { run_id?: string, renders?: { prompt?: string }[] }, results: { renders?: { pathname: string }[] } | null }[]} batches
  * @param {Map<string, { pathname: string, rating: number | null }[]>} ratingsByBatch
@@ -130,7 +130,7 @@ export function ratedPromptsToReplay(batches, ratingsByBatch, runId) {
       (rating.rating === -1 ? down : up).push(prompt);
     }
   }
-  return [...new Set([...down, ...up])].slice(0, TEST_PROMPT_COUNT);
+  return [...new Set([...down, ...up])].slice(0, REPLAY_PROMPT_COUNT);
 }
 
 /**
@@ -150,17 +150,16 @@ export function testSeedOf(targetBatches) {
 
 /**
  * The renders the post-training test sends: each prompt at every sweep weight, all on one
- * seed, so across a row only the LoRA's strength changes. A retrain replays the prompts
- * rated on the run before; a first run renders the creator's prompt (or the first caption)
- * and one prompt in a setting the dataset never showed.
+ * seed, so across a row only the LoRA's strength changes. Every version renders the same
+ * two prompts, the creator's (or the first caption) and one in a setting the dataset never
+ * showed, so versions compare like for like. A retrain adds the prompts rated on the run
+ * before.
  *
  * @param {{ testPrompt: string | null, defaultPrompt: string | null, newSetting: string | null, replay: string[], effort: string | null, seed: number }} input
  * @returns {{ prompt: string, lora_weight: number, seed: number, width: number, height: number }[] | null}
  */
 export function buildTestSweep({ testPrompt, defaultPrompt, newSetting, replay = [], effort, seed }) {
-  const prompts = replay.length
-    ? replay
-    : [testPrompt?.trim() || defaultPrompt, newSetting].filter(Boolean).slice(0, TEST_PROMPT_COUNT);
+  const prompts = [...new Set([testPrompt?.trim() || defaultPrompt, newSetting, ...replay].filter(Boolean))];
   if (prompts.length === 0) return null;
   const size = TEST_RENDER_SIZE[effort] ?? TEST_RENDER_SIZE.standard;
   return prompts.flatMap((prompt) =>

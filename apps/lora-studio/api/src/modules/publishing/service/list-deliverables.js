@@ -33,11 +33,11 @@ export function makeListDeliverables({
 
     const targetViews = targets.map((target) => {
       const targetRuns = runs.filter((run) => run.targetId === target.id);
-      // The newest run that actually produced files is the one that ships; earlier runs
-      // stay visible in the Runs list but are not deliverables.
-      const shipped = [...targetRuns]
-        .reverse()
-        .find((run) => run.status === "succeeded" && Array.isArray(run.files) && run.files.length > 0);
+      // The version the creator picked on Review ships; otherwise the newest run that
+      // produced files. Other versions stay on Review but are not deliverables.
+      const shippable = (run) => run.status === "succeeded" && Array.isArray(run.files) && run.files.length > 0;
+      const picked = targetRuns.find((run) => run.id === target.shippedRunId && shippable(run));
+      const shipped = picked ?? [...targetRuns].reverse().find(shippable);
 
       const files = shipped?.files ?? [];
       const final = finalFile(files);

@@ -396,6 +396,7 @@ const workflowDetailSchema = workflowSchema.extend({
   targets: z.array(z.object({ checkpointId: z.string(), checkpointDisplay: z.string().nullable() })).default([]),
   /** What the post-training test renders when its prompt is empty: the first caption. */
   testPromptDefault: z.string().nullable().default(null),
+  testPromptNewSetting: z.string().nullable().default(null),
   publishedOn: z.array(z.string()).default([]),
 });
 

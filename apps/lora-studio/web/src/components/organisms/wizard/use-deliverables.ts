@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { useResource } from "@/lib/use-resource";
 import { listPreviews } from "@/services/preview";
 import { getDeliverables } from "@/services/publishing";
+import type { PreviewBatch } from "@/services/preview";
 import type { Deliverables } from "@/services/publishing";
 
 import { listingExamples } from "./preview-model";
@@ -14,6 +15,8 @@ export type DeliverablesState = {
   status: "loading" | "error" | "ready";
   deliverables: Deliverables | null;
   examples: ExampleImage[];
+  /** Every render batch, for picking the listing's images. */
+  batches: PreviewBatch[];
   error: unknown;
   reload: () => void;
 };
@@ -32,7 +35,7 @@ export function useDeliverables(workflowId: string): DeliverablesState {
         listPreviews(workflowId, { signal }),
       ]);
       const examples = listingExamples(batches);
-      return { deliverables, examples };
+      return { deliverables, examples, batches };
     },
     [workflowId],
   );
@@ -43,6 +46,7 @@ export function useDeliverables(workflowId: string): DeliverablesState {
     status,
     deliverables: data?.deliverables ?? null,
     examples: data?.examples ?? [],
+    batches: data?.batches ?? [],
     error,
     reload,
   };

@@ -289,10 +289,11 @@ test("the post-training test renders one prompt at three weights on one seed, si
   assert.ok(low.every((render) => render.width === 768 && render.height === 768));
   assert.equal(buildTestSweep({ testPrompt: "  ", defaultPrompt: "x", newSetting: null, effort: null, seed: 1 })[0].width, 1024);
   assert.equal(buildTestSweep({ testPrompt: null, defaultPrompt: null, newSetting: null, effort: "max", seed: 1 }), null);
-  // A retrain replays what was rated instead.
+  // A retrain keeps both prompts, so versions compare like for like, and adds what was
+  // rated; a rated prompt that is already one of the two renders once.
   assert.deepEqual(
-    [...new Set(buildTestSweep({ testPrompt: null, defaultPrompt: "x", newSetting, replay: ["me1char, red dress"], effort: "max", seed: 7 }).map((render) => render.prompt))],
-    ["me1char, red dress"],
+    [...new Set(buildTestSweep({ testPrompt: null, defaultPrompt: "x", newSetting, replay: ["me1char, red dress", "x"], effort: "max", seed: 7 }).map((render) => render.prompt))],
+    ["x", newSetting, "me1char, red dress"],
   );
 });
 

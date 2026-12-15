@@ -84,6 +84,9 @@ export const updateTargetSchema = z
     message: "Provide params and/or output_name.",
   });
 
+/** PUT /targets/:id/shipped-run — the version Publish offers; null means the newest. */
+export const shipRunSchema = z.object({ run_id: z.uuid().nullable() }).strict();
+
 export const startTrainingSchema = z
   .object({
     // Absent means "every target on the workflow" — the Targets screen's "Queue N

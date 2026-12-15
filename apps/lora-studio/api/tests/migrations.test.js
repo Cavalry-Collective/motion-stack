@@ -176,6 +176,9 @@ test("a LoRA's planner instructions column comes and goes with its migration", (
 test("a job's worker id column comes and goes with its migration", () =>
   assertColumnRoundTrip("1792972800000_add_job_worker_id", "jobs", "worker_id"));
 
+test("the version a target ships comes and goes with its migration", () =>
+  assertColumnRoundTrip("1797120000000_add_target_shipped_run", "training_targets", "shipped_run_id"));
+
 test("a thumbs-down's reason stores every reason the app offers, and comes and goes with its migration", async () => {
   const url = scratchUrl.toString();
   await migrate(url, "up");
