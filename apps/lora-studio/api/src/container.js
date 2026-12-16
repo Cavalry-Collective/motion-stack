@@ -52,6 +52,7 @@ import { makePreviewBatchesRepo } from "./modules/preview/repo/preview-batches.r
 import { makeCreatePreview } from "./modules/preview/service/create-preview.js";
 import { makeDeletePreviewBatch, makeDeletePreviewRender, makeRateRender, makeSetListedRenders } from "./modules/preview/service/delete-previews.js";
 import { makeListPreviews } from "./modules/preview/service/list-previews.js";
+import { makeScoreTrainingTest } from "./modules/preview/service/score-training-test.js";
 import { makeSuggestPrompt } from "./modules/preview/service/suggest-prompt.js";
 import { makeCivitaiPublisher } from "./modules/publishing/repo/civitai.publisher.js";
 import { makePublishesRepo } from "./modules/publishing/repo/publishes.repo.js";
@@ -339,6 +340,7 @@ export function buildContainer({ env, overrides = {} } = {}) {
     setListedRenders: asFunction(makeSetListedRenders).singleton(),
     rateRender: asFunction(makeRateRender).singleton(),
     suggestPrompt: asFunction(makeSuggestPrompt).singleton(),
+    scoreTrainingTest: asFunction(makeScoreTrainingTest).singleton(),
 
     // Use cases — deliver: listing draft, deliverables, publish
     listDeliverables: asFunction(makeListDeliverables).singleton(),

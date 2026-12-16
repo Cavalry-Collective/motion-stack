@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PreviewBatch } from "@/services/preview";
 
-import { autoPick, freeFix, matrixRows, ratedDownPrompts, unratedCount } from "./train-results-model";
+import { autoPick, checkpointLikeness, freeFix, matrixRows, ratedDownPrompts, unratedCount } from "./train-results-model";
 import type { Choice } from "./train-results-model";
 
 const EPOCHS = [2, 4, 6, 8, 10];
@@ -28,17 +28,69 @@ function trainingTest(ratings: PreviewBatch["ratings"] = []): PreviewBatch {
   };
 }
 
+/** A training test at every checkpoint, two prompts each, with a likeness score for every render. */
+function scoredTest(score: (epoch: number, weight: number, prompt: number) => number | undefined): PreviewBatch {
+  const renders = EPOCHS.flatMap((epoch) =>
+    [0, 1].flatMap((prompt) => [0.6, 0.8, 1.0].map((weight) => ({ prompt: `ava, ${prompt}`, lora_weight: weight, epoch }))),
+  );
+  const likeness: Record<string, number> = {};
+  renders.forEach((render, index) => {
+    const value = score(render.epoch, render.lora_weight, Number(render.prompt.slice(-1)));
+    if (value !== undefined) likeness[`r${index}.png`] = value;
+  });
+  return {
+    ...trainingTest(),
+    request: { renders, run_id: "run-1", source: "training" },
+    results: { renders: renders.map((render, index) => ({ pathname: `r${index}.png`, lora_weight: render.lora_weight, url: "" })), likeness },
+  };
+}
+
+/** Likeness that levels off at epoch 6 and is a little lower at lower weights. */
+const plateau = (epoch: number, weight: number) => Math.round((Math.min(0.9, 0.6 + 0.05 * epoch) - (1 - weight) * 0.1) * 100) / 100;
+
 describe("the auto-pick", () => {
-  it("is the latest checkpoint at weight 0.8 until the creator picks", () => {
-    expect(autoPick({ epochs: EPOCHS, chosenEpoch: null, chosenWeight: null })).toEqual({ epoch: 10, weight: 0.8, byCreator: false });
+  it("is the latest checkpoint at weight 0.8 while the checkpoints have no likeness scores", () => {
+    expect(autoPick({ epochs: EPOCHS, chosenEpoch: null, chosenWeight: null })).toEqual({ epoch: 10, weight: 0.8, byCreator: false, byLikeness: false });
   });
 
-  it("keeps the creator's checkpoint and weight", () => {
-    expect(autoPick({ epochs: EPOCHS, chosenEpoch: 6, chosenWeight: 1.0 })).toEqual({ epoch: 6, weight: 1.0, byCreator: true });
+  it("is the earliest checkpoint within 0.03 of the best likeness, at the lowest weight that keeps it", () => {
+    const likeness = checkpointLikeness(scoredTest(plateau));
+    expect(likeness.map(({ epoch, best }) => [epoch, best])).toEqual([
+      [2, 0.7],
+      [4, 0.8],
+      [6, 0.9],
+      [8, 0.9],
+      [10, 0.9],
+    ]);
+    // Epoch 6 reaches 0.90; at 0.6 it scores 0.86, under the 0.87 floor, so 0.8 is the lowest that keeps it.
+    expect(autoPick({ epochs: EPOCHS, likeness, chosenEpoch: null, chosenWeight: null })).toEqual({ epoch: 6, weight: 0.8, byCreator: false, byLikeness: true });
+    // An earlier checkpoint just inside the margin wins over a later, slightly better one.
+    const close = checkpointLikeness(scoredTest((epoch) => (epoch === 4 ? 0.85 : epoch === 10 ? 0.87 : 0.5)));
+    expect(autoPick({ epochs: EPOCHS, likeness: close, chosenEpoch: null, chosenWeight: null })).toMatchObject({ epoch: 4, weight: 0.6 });
+  });
+
+  it("averages a checkpoint over its prompts, and leaves out a render with no score", () => {
+    const likeness = checkpointLikeness(scoredTest((epoch, weight, prompt) => (prompt === 1 && epoch === 2 ? undefined : prompt === 0 ? 0.8 : 0.6)));
+    expect(likeness[0].byWeight.get(1.0)).toBe(0.8);
+    expect(likeness[1].byWeight.get(1.0)).toBeCloseTo(0.7);
+  });
+
+  it("falls back to the latest checkpoint at 0.8 when any checkpoint has no score", () => {
+    const likeness = checkpointLikeness(scoredTest((epoch, weight) => (epoch === 8 ? undefined : plateau(epoch, weight))));
+    expect(likeness.map(({ epoch }) => epoch)).toEqual([2, 4, 6, 10]);
+    expect(autoPick({ epochs: EPOCHS, likeness, chosenEpoch: null, chosenWeight: null })).toMatchObject({ epoch: 10, weight: 0.8, byLikeness: false });
+    expect(checkpointLikeness(trainingTest())).toEqual([]);
+  });
+
+  it("keeps the creator's checkpoint and weight, and reads the rule's own pick as the rule", () => {
+    const likeness = checkpointLikeness(scoredTest(plateau));
+    expect(autoPick({ epochs: EPOCHS, likeness, chosenEpoch: 10, chosenWeight: 1.0 })).toMatchObject({ epoch: 10, weight: 1.0, byCreator: true });
+    expect(autoPick({ epochs: EPOCHS, likeness, chosenEpoch: 6, chosenWeight: 0.8 })).toMatchObject({ epoch: 6, weight: 0.8, byCreator: false });
+    expect(autoPick({ epochs: EPOCHS, chosenEpoch: 6, chosenWeight: 1.0 })).toMatchObject({ epoch: 6, weight: 1.0, byCreator: true });
   });
 
   it("ignores a checkpoint or weight the version never saved", () => {
-    expect(autoPick({ epochs: EPOCHS, chosenEpoch: 7, chosenWeight: 0.7 })).toEqual({ epoch: 10, weight: 0.8, byCreator: false });
+    expect(autoPick({ epochs: EPOCHS, chosenEpoch: 7, chosenWeight: 0.7 })).toEqual({ epoch: 10, weight: 0.8, byCreator: false, byLikeness: false });
   });
 });
 

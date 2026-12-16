@@ -37,27 +37,78 @@ export function checkpointEpochs(batch: PreviewBatch | null): number[] {
 
 export type Choice = { epoch: number; weight: number };
 
+/** How close to the best likeness score a checkpoint may be and still be picked. */
+export const LIKENESS_MARGIN = 0.03;
+
+/** One checkpoint's likeness to the creator's photo: the mean over its prompts, per weight. */
+export type CheckpointLikeness = { epoch: number; byWeight: Map<number, number>; best: number };
+
+/**
+ * Each checkpoint's likeness, oldest first, from the scores kept on the training test.
+ * A render with no score (no face in it, or the judge did not answer) is left out of its
+ * mean; a checkpoint with no scores at all is left out.
+ */
+export function checkpointLikeness(batch: PreviewBatch | null): CheckpointLikeness[] {
+  const scores = batch?.results?.likeness;
+  if (!batch || !scores) return [];
+  const results = batch.results?.renders ?? [];
+  const sums = new Map<number, Map<number, { total: number; count: number }>>();
+  batch.request.renders.forEach((render, index) => {
+    const score = scores[results[index]?.pathname ?? ""];
+    if (!render.epoch || render.lora_weight === undefined || score === undefined) return;
+    const byWeight = sums.get(render.epoch) ?? new Map();
+    const sum = byWeight.get(render.lora_weight) ?? { total: 0, count: 0 };
+    byWeight.set(render.lora_weight, { total: sum.total + score, count: sum.count + 1 });
+    sums.set(render.epoch, byWeight);
+  });
+  return [...sums.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([epoch, byWeight]) => {
+      const means = new Map([...byWeight].map(([weight, { total, count }]) => [weight, total / count]));
+      return { epoch, byWeight: means, best: Math.max(...means.values()) };
+    });
+}
+
+/**
+ * The checkpoint and weight likeness picks: the earliest checkpoint within
+ * `LIKENESS_MARGIN` of the best score, at the lowest weight that stays within it. An
+ * earlier checkpoint copies the training images less, and a lower weight leaves more room
+ * for the prompt. Null when any saved checkpoint has no score, since an unscored one might
+ * be the best.
+ */
+export function likenessPick(epochs: readonly number[], likeness: readonly CheckpointLikeness[]): Choice | null {
+  const byEpoch = new Map(likeness.map((checkpoint) => [checkpoint.epoch, checkpoint]));
+  if (epochs.length === 0 || epochs.some((epoch) => !byEpoch.has(epoch))) return null;
+  // Rounded to the scores' own two decimals, so 0.90 - 0.03 is 0.87 and not 0.8699….
+  const floor = Math.round((Math.max(...likeness.map((checkpoint) => checkpoint.best)) - LIKENESS_MARGIN) * 100) / 100;
+  const keeps = (score: number) => Math.round(score * 100) / 100 >= floor;
+  const checkpoint = epochs.map((epoch) => byEpoch.get(epoch)!).find((each) => keeps(each.best))!;
+  const weight = [...SWEEP_WEIGHTS].sort((a, b) => a - b).find((each) => keeps(checkpoint.byWeight.get(each) ?? -1))!;
+  return { epoch: checkpoint.epoch, weight };
+}
+
 /**
  * The checkpoint and weight Publish ships. The creator's own choice wins. Otherwise the
- * rule is the latest checkpoint at weight 0.8.
- *
- * This is the seam for likeness scoring: a scored pick replaces the fallback below, and
- * the creator's choice still wins over it.
+ * pick is by likeness (`likenessPick`), and while any checkpoint has no likeness score it
+ * is the latest checkpoint at weight 0.8.
  */
 export function autoPick({
   epochs,
+  likeness = [],
   chosenEpoch,
   chosenWeight,
 }: {
   epochs: readonly number[];
+  likeness?: readonly CheckpointLikeness[];
   chosenEpoch: number | null;
   chosenWeight: number | null;
-}): Choice & { byCreator: boolean } {
-  const last = epochs.at(-1) ?? 0;
-  const epoch = chosenEpoch !== null && epochs.includes(chosenEpoch) ? chosenEpoch : last;
-  const weight = chosenWeight !== null && (SWEEP_WEIGHTS as readonly number[]).includes(chosenWeight) ? chosenWeight : DEFAULT_WEIGHT;
+}): Choice & { byCreator: boolean; byLikeness: boolean } {
+  const scored = likenessPick(epochs, likeness);
+  const rule = scored ?? { epoch: epochs.at(-1) ?? 0, weight: DEFAULT_WEIGHT };
+  const epoch = chosenEpoch !== null && epochs.includes(chosenEpoch) ? chosenEpoch : rule.epoch;
+  const weight = chosenWeight !== null && (SWEEP_WEIGHTS as readonly number[]).includes(chosenWeight) ? chosenWeight : rule.weight;
   // Judged by the result, so a creator who picks what the rule would have picked reads as the rule.
-  return { epoch, weight, byCreator: epoch !== last || weight !== DEFAULT_WEIGHT };
+  return { epoch, weight, byCreator: epoch !== rule.epoch || weight !== rule.weight, byLikeness: scored !== null };
 }
 
 export type MatrixCell = { weight: number; render: PreviewResultRender | null };

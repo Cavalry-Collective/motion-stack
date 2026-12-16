@@ -6,8 +6,8 @@ import type { Run, TrainingTarget } from "@/services/training";
 import type { WorkflowDetail } from "@/services/workflows";
 
 import { usePreviews } from "../wizard/use-previews";
-import { autoPick, checkpointEpochs, matrixRows, trainingTestOf, unratedCount, versionsOf } from "./train-results-model";
-import type { Choice, LoraVersion, MatrixRow } from "./train-results-model";
+import { autoPick, checkpointEpochs, checkpointLikeness, matrixRows, trainingTestOf, unratedCount, versionsOf } from "./train-results-model";
+import type { CheckpointLikeness, Choice, LoraVersion, MatrixRow } from "./train-results-model";
 
 export type Verdict = Pick<RenderRating, "rating" | "reason" | "feedback">;
 
@@ -23,7 +23,9 @@ export type TrainResults = {
   /** That version's training test, rendered at every saved checkpoint. */
   test: PreviewBatch | null;
   epochs: number[];
-  picked: Choice & { byCreator: boolean };
+  /** Each saved checkpoint's likeness to the creator's photo, where the test was scored. */
+  likeness: CheckpointLikeness[];
+  picked: Choice & { byCreator: boolean; byLikeness: boolean };
   /** The picked checkpoint's prompts by weights. */
   rows: MatrixRow[];
   unrated: number;
@@ -66,8 +68,10 @@ export function useTrainResults({
   const current = versions.find((version) => version.runId === target?.shippedRunId) ?? versions[0] ?? null;
   const test = current ? trainingTestOf(batches, current.runId) : null;
   const epochs = checkpointEpochs(test);
+  const likeness = checkpointLikeness(test);
   const picked = autoPick({
     epochs,
+    likeness,
     chosenEpoch: current && target?.shippedRunId === current.runId ? target.shippedEpoch : null,
     chosenWeight: workflow.recommendedWeight,
   });
@@ -95,5 +99,5 @@ export function useTrainResults({
   }
 
   const { unrated, total } = unratedCount(rows, test ? ratingsOf(test) : []);
-  return { status, error, reload, batches, versions, current, test, epochs, picked, rows, unrated, total, ratingsOf, verdictOf, rate, ratingError };
+  return { status, error, reload, batches, versions, current, test, epochs, likeness, picked, rows, unrated, total, ratingsOf, verdictOf, rate, ratingError };
 }

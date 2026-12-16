@@ -23,6 +23,7 @@ export function makeHandleRunpodWebhook({
   previewBatchesRepo,
   checkItemFidelity,
   generateItemThumbnail,
+  scoreTrainingTest,
 }) {
   /** Appends the generated image as a new version and points the item at it. */
   async function applyDatasetItemSuccess(job, output, client) {
@@ -71,7 +72,7 @@ export function makeHandleRunpodWebhook({
    * (../../publishing/service/list-deliverables.js).
    */
   async function applyRunSuccess(job, output, client) {
-    await recordFinalSamplesAsTestBatch(job, output.test_renders, client);
+    const testBatch = await recordFinalSamplesAsTestBatch(job, output.test_renders, client);
     await runsRepo.update(
       job.subjectId,
       {
@@ -86,6 +87,7 @@ export function makeHandleRunpodWebhook({
       },
       client,
     );
+    return testBatch;
   }
 
   /**
@@ -96,9 +98,9 @@ export function makeHandleRunpodWebhook({
    * a delete leaves the files (../../preview/domain/preview-batch.js ownedRenderFiles).
    */
   async function recordFinalSamplesAsTestBatch(job, testRenders, client) {
-    if (!Array.isArray(testRenders) || testRenders.length === 0) return;
+    if (!Array.isArray(testRenders) || testRenders.length === 0) return null;
     const run = await runsRepo.findById(job.subjectId, client);
-    if (!run) return;
+    if (!run) return null;
     // The creator's plain words each prompt was written from, so Train can caption the row.
     const descriptionOf = new Map(
       (job.payload?.training?.testPrompts ?? []).flatMap(({ prompt, description }) => (description ? [[prompt, description]] : [])),
@@ -133,6 +135,7 @@ export function makeHandleRunpodWebhook({
       },
       client,
     );
+    return batch;
   }
 
   /**
@@ -184,6 +187,8 @@ export function makeHandleRunpodWebhook({
     // webhook's transaction. A batch writes one version per image it returned.
     let generatedVersion = null;
     let batchVersions = [];
+    // The training test a finished run brought, scored for likeness once it is committed.
+    let trainingTest = null;
 
     const outcome = await withTransaction(async (client) => {
       const claimed = await jobsRepo.transitionIfPending(
@@ -213,7 +218,7 @@ export function makeHandleRunpodWebhook({
           batchVersions = await applyDatasetBatch(claimed, output, reason, client);
         } else if (claimed.type === "train") {
           if (reason) await runsRepo.update(claimed.subjectId, { status: "failed", error: reason }, client);
-          else await applyRunSuccess(claimed, output, client);
+          else trainingTest = await applyRunSuccess(claimed, output, client);
         } else if (claimed.type === "preview") {
           if (reason) await applyPreviewFailure(claimed, reason, client);
           else {
@@ -244,6 +249,7 @@ export function makeHandleRunpodWebhook({
     await Promise.all(
       batchVersions.map(({ itemId, version }) => checkItemFidelity({ itemId, versionId: version.id }).catch(() => null)),
     );
+    if (trainingTest) await scoreTrainingTest({ batchId: trainingTest.id }).catch(() => null);
 
     return outcome;
   };

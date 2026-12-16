@@ -65,6 +65,9 @@ const resultsSchema = z
     renders: z.array(resultRenderSchema).optional(),
     timings: z.record(z.string(), z.number()).optional(),
     error: z.string().optional(),
+    // A training test's likeness to the creator's photo, 0 to 1, by render pathname
+    // (api preview/service/score-training-test.js). A render with no score is absent.
+    likeness: z.record(z.string(), z.number()).optional().catch(undefined),
   })
   .passthrough()
   .nullable();

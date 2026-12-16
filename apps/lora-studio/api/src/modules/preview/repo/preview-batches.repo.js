@@ -63,6 +63,21 @@ export function makePreviewBatchesRepo({ pool }) {
       return rows[0] ? toBatch(rows[0]) : null;
     },
 
+    /**
+     * Merges the likeness scores into `results.likeness` in one statement, so a render
+     * deleted while the judge ran is not written back.
+     */
+    async setLikeness(id, likeness, client = pool) {
+      const { rows } = await client.query(
+        `UPDATE preview_batches
+            SET results = COALESCE(results, '{}'::jsonb) || jsonb_build_object('likeness', $2::jsonb)
+          WHERE id = $1
+        RETURNING ${COLUMNS}`,
+        [id, JSON.stringify(likeness)],
+      );
+      return rows[0] ? toBatch(rows[0]) : null;
+    },
+
     async update(id, { status = null, results = null, jobId = null }, client = pool) {
       const { rows } = await client.query(
         `UPDATE preview_batches

@@ -88,6 +88,23 @@ function fixtureTriggerWord(prompt) {
   return { trigger_word: `${base}_${suffix}` };
 }
 
+const CHECKPOINT_RENDER_LINE = /^- (C\d+): epoch (\d+), weight ([\d.]+)$/gm;
+
+/**
+ * Likeness that rises with training and levels off by epoch 6, and drops a little at lower
+ * weights, so test mode's pick is an earlier checkpoint than the last, at a weight below
+ * 1.0: epochs 2, 4, 6, 8 and 10 pick epoch 6 at weight 0.8.
+ */
+function fixtureCheckpointLikeness(prompt) {
+  return {
+    scores: [...prompt.matchAll(CHECKPOINT_RENDER_LINE)].map(([, key, epoch, weight]) => ({
+      key,
+      face_visible: true,
+      identity: Math.round((Math.min(0.9, 0.6 + 0.05 * Number(epoch)) - (1 - Number(weight)) * 0.1) * 100) / 100,
+    })),
+  };
+}
+
 export function makeFixtureGemini() {
   return {
     // Synchronous under the hood; the GeminiPort contract only requires the return
@@ -108,6 +125,8 @@ export function makeFixtureGemini() {
           // Deterministically passing, so test-mode expand flows never trigger the
           // gate's auto-retry; failing paths are exercised with bespoke fakes.
           return { identity: 0.95, skin_texture: 0.92, physique: 0.93, style: 0.94, reasons: [] };
+        case "CheckpointLikeness":
+          return fixtureCheckpointLikeness(prompt);
         case "FaceBox":
           // A face in the upper middle, as in a typical portrait, so test mode cuts a real
           // crop; the no-face fallback is exercised with bespoke fakes.

@@ -77,16 +77,22 @@ const run = (status: Run["status"], overrides: Partial<Run> = {}) =>
 
 const WORDS = ["A portrait in soft daylight", "Walking through a busy night market"];
 /** The trainer's test of a run: each prompt at epochs 2 and 4, at weights 0.6, 0.8 and 1.0. */
-function trainingTest(runId: string, ratings: PreviewBatch["ratings"] = []): PreviewBatch {
+function trainingTest(runId: string, ratings: PreviewBatch["ratings"] = [], likeness?: (epoch: number, weight: number) => number): PreviewBatch {
   const renders = [2, 4].flatMap((epoch) =>
     WORDS.flatMap((words, index) => [0.6, 0.8, 1.0].map((weight) => ({ prompt: `ava_lora, prompt ${index}`, description: words, lora_weight: weight, epoch }))),
   );
+  const scores = likeness
+    ? Object.fromEntries(renders.map((render, index) => [`${runId}/${index}.png`, likeness(render.epoch, render.lora_weight)]))
+    : undefined;
   return {
     id: `batch-${runId}`,
     workflowId: "wf-1",
     targetId: "target-sdxl-1.0",
     request: { renders, run_id: runId, source: "training" },
-    results: { renders: renders.map((render, index) => ({ pathname: `${runId}/${index}.png`, lora_weight: render.lora_weight, epoch: render.epoch, url: `/files/${runId}/${index}.png` })) },
+    results: {
+      renders: renders.map((render, index) => ({ pathname: `${runId}/${index}.png`, lora_weight: render.lora_weight, epoch: render.epoch, url: `/files/${runId}/${index}.png` })),
+      ...(scores ? { likeness: scores } : {}),
+    },
     status: "succeeded",
     jobId: null,
     listed: [],
@@ -301,6 +307,22 @@ describe("TrainStage", () => {
     expect(within(matrix).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(WORDS);
     expect(within(matrix).getAllByRole("img")).toHaveLength(6);
     expect((await screen.findByRole("link", { name: "Download E4 (.safetensors)" })).getAttribute("href")).toBe("/files/ava.safetensors");
+    cleanup();
+
+    // Once the test is scored against the creator's photo, each pill shows its checkpoint's
+    // likeness and the pick follows it: epoch 2 is within 0.03 of epoch 4's best, and keeps
+    // it at the lowest weight.
+    state.batches = [trainingTest("run-succeeded", [], (epoch, weight) => (epoch === 2 ? 0.88 : 0.8 + weight * 0.1))];
+    renderStage();
+    expect(screen.getByText("Version 1 · picked: epoch 2 at weight 0.6")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "E2 ✓ picked · 0.88" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "E4 · 0.90" })).toBeTruthy();
+    expect(
+      screen.getByText("Picked automatically: the earliest checkpoint within 0.03 of the best likeness score, at the lowest weight that keeps it."),
+    ).toBeTruthy();
+    cleanup();
+    state.batches = [trainingTest("run-succeeded")];
+    renderStage();
 
     // A thumbs-down saves at once and opens What's wrong right under its row, on the first reason.
     await user.click(screen.getByRole("button", { name: `Thumbs down: ${WORDS[0]}, weight 0.8` }));

@@ -489,6 +489,17 @@ test("Expand path: create, plan, expand, caption, train, preview, deliver", asyn
     assert.ok(finished.every((run) => run.status === "succeeded"));
     assert.ok(finished.every((run) => run.files.length > 0));
     assert.ok(finished.every((run) => run.files.at(-1).final === true));
+
+    // Each run's training test is scored against the reference photo, render by render,
+    // so Train can pick the checkpoint by likeness.
+    const batches = (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/previews` })).json().data;
+    const tests = batches.filter((batch) => batch.request.source === "training");
+    assert.equal(tests.length, 2);
+    for (const batch of tests) {
+      const renders = batch.results.renders;
+      assert.ok(renders.length > 0);
+      for (const render of renders) assert.equal(typeof batch.results.likeness[render.pathname], "number", render.pathname);
+    }
   });
 
   await t.test("Preview — rendering a weight sweep for the SDXL target", async () => {

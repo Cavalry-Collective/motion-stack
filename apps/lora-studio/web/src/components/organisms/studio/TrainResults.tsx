@@ -29,6 +29,7 @@ import type { WorkflowDetail } from "@/services/workflows";
 
 import { SWEEP_WEIGHTS } from "../wizard/preview-model";
 import { estimateTraining, formatMinutes, formatUsd } from "../wizard/training-model";
+import { formatScore } from "./dataset-stage-model";
 import { freeFix, matrixRows, renderAt } from "./train-results-model";
 import type { Choice, MatrixRow } from "./train-results-model";
 import type { TrainResults as Results, Verdict } from "./use-train-results";
@@ -73,7 +74,8 @@ export function TrainResults({
   onPick: (choice: Choice) => Promise<void>;
   onTrainStarted: () => void;
 }) {
-  const { status, error, reload, current, test, epochs, picked, ratingError } = results;
+  const { status, error, reload, current, test, epochs, likeness, picked, ratingError } = results;
+  const likenessOf = new Map(likeness.map((checkpoint) => [checkpoint.epoch, checkpoint.best]));
   const [viewed, setViewed] = useState<number | null>(null);
   const viewedEpoch = viewed !== null && epochs.includes(viewed) ? viewed : picked.epoch;
   const rows = matrixRows(test, viewedEpoch);
@@ -183,6 +185,11 @@ export function TrainResults({
                   onClick={() => setViewed(epoch)}
                 >
                   {epoch === picked.epoch ? t("results.epoch_picked", { epoch }) : t("results.epoch", { epoch })}
+                  {likenessOf.has(epoch) ? (
+                    <span className="tabular-nums" title={t("results.likeness_hint")}>
+                      {t("results.epoch_likeness", { score: formatScore(likenessOf.get(epoch)!) })}
+                    </span>
+                  ) : null}
                 </Chip>
               ))}
             </div>
@@ -252,7 +259,7 @@ export function TrainResults({
           </div>
 
           <p className="m-[0px] text-caption text-muted-foreground">
-            {t(picked.byCreator ? "results.rule_creator" : "results.rule_auto")}
+            {t(picked.byCreator ? "results.rule_creator" : picked.byLikeness ? "results.rule_likeness" : "results.rule_auto")}
           </p>
 
           {complaint && complaint.rowKey === null ? whatsWrong : null}
