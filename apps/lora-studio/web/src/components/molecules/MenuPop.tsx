@@ -22,6 +22,8 @@ export type MenuPopProps = {
   children: ReactNode;
   align?: "start" | "end";
   className?: string;
+  /** Radix returns focus to the trigger on close; an item that moves focus elsewhere prevents it here. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 type ConfirmRequest = {
@@ -61,7 +63,7 @@ const MenuConfirmContext = createContext<((request: ConfirmRequest, origin: HTML
 const menuItemsIn = (content: HTMLElement | null) =>
   Array.from(content?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
 
-export function MenuPop({ trigger, children, align = "end", className }: MenuPopProps) {
+export function MenuPop({ trigger, children, align = "end", className, onCloseAutoFocus }: MenuPopProps) {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const returnFocusIndex = useRef<number | null>(null);
@@ -96,6 +98,7 @@ export function MenuPop({ trigger, children, align = "end", className }: MenuPop
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           ref={contentRef}
+          onCloseAutoFocus={onCloseAutoFocus}
           side={pending?.side ?? "bottom"}
           align={align}
           sideOffset={4}

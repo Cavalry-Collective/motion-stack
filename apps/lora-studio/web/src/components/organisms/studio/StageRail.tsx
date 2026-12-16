@@ -18,7 +18,6 @@ const STAGE_LABEL_KEY: Record<StudioStage, MessageKey> = {
   subject: "studio.stage_subject",
   dataset: "studio.stage_dataset",
   train: "studio.stage_train",
-  test: "studio.stage_test",
   publish: "studio.stage_publish",
 };
 

@@ -115,7 +115,7 @@ export function batchErrorMessage(batch: PreviewBatch): string | null {
 export type ExampleImage = { key: string; url: string; prompt: string; targetId: string };
 
 /**
- * The renders the listing offers as examples. Once the creator has picked any on Review,
+ * The renders the listing offers as examples. Once the creator has picked any,
  * only the picked ones; before that, every finished render.
  */
 export function listingExamples(batches: PreviewBatch[]): ExampleImage[] {

@@ -76,7 +76,7 @@ export const router = createBrowserRouter([
       // redirects once more into the stage.
       { path: screenPath("wizard"), element: <WizardRedirect /> },
       { path: screenPath("new-lora"), element: <NewLoraPage /> },
-      // The five studio stages. Each reads its stage off `handle`.
+      // The four studio stages. Each reads its stage off `handle`.
       {
         path: screenPath("studio-subject"),
         handle: { stage: "subject" },
@@ -93,14 +93,15 @@ export const router = createBrowserRouter([
         element: <StudioStagePage />,
       },
       {
-        path: screenPath("studio-test"),
-        handle: { stage: "test" },
-        element: <StudioStagePage />,
-      },
-      {
         path: screenPath("studio-publish"),
         handle: { stage: "publish" },
         element: <StudioStagePage />,
+      },
+      // Review merged into Train; its old address lands on Train's results.
+      {
+        path: screenPath("studio-test"),
+        handle: { segment: "preview" },
+        element: <LegacyStepRedirect />,
       },
       // Step addresses from before the studio: each redirects into its stage with the
       // step in `?step=`, so old links and every board's Next still land.

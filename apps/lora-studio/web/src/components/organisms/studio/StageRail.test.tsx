@@ -36,7 +36,7 @@ describe("StageRail", () => {
     // Done and not-reached are said aloud, not left to the dot's colour.
     expect(screen.getByRole("link", { name: /^Subject\s*, done/ })).toBeTruthy();
     const unreached = screen.getAllByText(", not reached yet").map((note) => note.closest("li")?.textContent ?? "");
-    expect(unreached.map((text) => text.replace(/^\d/, "").split(",")[0])).toEqual(["Train", "Review", "Publish"]);
+    expect(unreached.map((text) => text.replace(/^\d/, "").split(",")[0])).toEqual(["Train", "Publish"]);
   });
 
   it("marks finished stages done in words, with no progress dots or count", () => {

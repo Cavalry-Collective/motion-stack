@@ -4,7 +4,8 @@ import { completeJob, completeOpenJobs, pngFiles, primary, signIn, startLora, wa
 
 /**
  * Flow: upload path (specs/test-flows.md, flow 2), in the browser: ten images captioned on
- * request, one checkpoint trained, four renders, on to Publish. Runs on desktop and at
+ * request, one checkpoint trained and reviewed on Train, a free fix for a thumbs-down, an
+ * own render, on to Publish. Runs on desktop and at
  * phone width (playwright.config.ts projects).
  *
  * Needs the isolated test-mode stack in apps/lora-studio/RUNNING.md § 5: the real buttons submit RunPod
@@ -51,50 +52,44 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await expect(page.getByText("Trained").filter({ visible: true }).first()).toBeVisible({ timeout: 60_000 });
   });
 
-  await test.step("Review — its own stage, where one render or several show their prompt, seed and weight", async () => {
-    await page.getByRole("button", { name: "Continue to review" }).click();
-    await expect(page).toHaveURL(`/w/${id}/test`);
-    await expect(page.getByRole("heading", { name: "Review", level: 1 })).toBeVisible();
-    // The trainer's test is waiting: the three listed prompts, a row each, at three weights.
-    await expect(page.getByRole("group", { name: /^Renders from / })).toHaveCount(3);
-    await expect(page.getByText(/^Weight /)).toHaveCount(9);
-    await expect(page.getByText("e2eshot in the snow")).toBeVisible();
-    // The renders sit under the version that made them, and the only version ships.
-    await expect(page.getByRole("region", { name: "Version 1" }).getByText("✓ Ships on Publish")).toBeVisible();
-    // Training rendered its test at every checkpoint it saved; an earlier one can ship instead.
-    const checkpoints = page.getByRole("radiogroup", { name: "Checkpoints" });
-    await expect(checkpoints.getByRole("radio")).toHaveCount(5);
-    await checkpoints.getByRole("radio", { name: /^Epoch 4/ }).click();
-    await expect(page.getByText(/^Training test · Epoch 4 · /).first()).toBeVisible();
-    await page.getByRole("button", { name: "Ship epoch 4" }).click();
-    await expect(page.getByText("✓ Epoch 4 ships on Publish")).toBeVisible();
+  await test.step("Train — rate the results, take the free fix for a thumbs-down, render an own prompt", async () => {
+    // The trainer's test is waiting under Train: the three listed prompts, a row each, at three weights.
+    await expect(page.getByRole("heading", { name: "How does it look?" })).toBeVisible();
+    await expect(page.getByText("Version 1 · picked: epoch 10 at weight 0.8")).toBeVisible({ timeout: 60_000 });
+    const matrix = page.getByRole("table", { name: "Test renders at epoch 10" });
+    await expect(matrix.getByRole("rowheader")).toHaveCount(3);
+    await expect(matrix.getByRole("rowheader", { name: "e2eshot in the snow" })).toBeVisible();
+    await expect(matrix.getByRole("img")).toHaveCount(9);
+    // Training rendered its test at every checkpoint it saved.
+    await expect(page.getByRole("button", { name: /^E\d+/ })).toHaveCount(5);
+    await expect(page.getByRole("link", { name: "Download E10 (.safetensors)" })).toBeVisible();
+    // A thumbs-down asks what is wrong, and an earlier checkpoint is the free fix for overfitting.
+    await matrix.getByRole("button", { name: "Thumbs down: e2eshot in the snow, weight 0.8" }).click();
+    const wrong = page.getByRole("region", { name: "What's wrong?" });
+    await expect(wrong.getByRole("button", { name: "Weak likeness (underfit)" })).toBeFocused();
+    await wrong.getByRole("button", { name: "Rigid, ignores the prompt (overfit)" }).click();
+    await wrong.getByRole("button", { name: "Find a fix" }).click();
+    await page.getByRole("button", { name: "Use epoch 8 at 0.8" }).click();
+    await expect(page.getByText("Version 1 · picked: epoch 8 at weight 0.8")).toBeVisible();
+    await expect(page.getByRole("table", { name: "Test renders at epoch 8" })).toBeVisible();
     // The creator says what they want in their own words; Render writes the prompt and
-    // renders it at three weights.
-    // Wait for the page to settle, as a person reading it would: the trainer's own
-    // renders arrive first, and the stage restarts once if the fresh LoRA differs.
-    await expect(page.getByRole("group", { name: /^Renders from / }).first()).toBeVisible();
+    // renders it at three weights with the picked checkpoint.
     await page.waitForLoadState("networkidle");
-    // The image prompt is folded under the results until asked for.
-    await page.getByRole("button", { name: "Render your own prompt" }).click();
-    await page.getByRole("textbox", { name: "Image prompt" }).fill("standing in a park at dusk");
+    await page.getByRole("textbox", { name: "Your scene" }).fill("standing in a park at dusk");
     await page.getByRole("button", { name: "Render", exact: true }).click();
     await completeOpenJobs(page.request, id, 1);
-    const row = page.getByRole("group", { name: /^Renders from / }).first();
-    await expect(row.getByText("standing in a park at dusk")).toBeVisible({ timeout: 60_000 });
-    // A new render uses the checkpoint that ships.
-    await expect(row.getByText(/^Your render · Epoch 4 · /)).toBeVisible();
-    await page.getByRole("radiogroup", { name: "Recommended weight" }).getByRole("radio", { name: "0.8" }).click();
-    await expect(page.getByRole("radio", { name: "0.8" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByText("standing in a park at dusk", { exact: true }).last()).toBeVisible({ timeout: 60_000 });
   });
 
   await test.step("Publish — pick the listing's images from a plain grid", async () => {
     await page.getByRole("button", { name: "Continue to publish" }).click();
-    // Most renders are unrated, so Review asks before moving on.
-    await page.getByRole("alertdialog").getByRole("button", { name: "Continue anyway" }).click();
+    // Most of the picked checkpoint's renders are unrated, so Continue asks before moving on.
+    await expect(page.getByText(/^9 of 9 renders are unrated\. Publish E8 at weight 0\.8 anyway\?$/)).toBeVisible();
+    await page.getByRole("menuitem", { name: "Publish anyway" }).click();
     await expect(page).toHaveURL(`/w/${id}/publish`);
     await expect(page.getByRole("heading", { name: "Listing", exact: true })).toBeVisible();
-    await expect(page.getByText(/^Version 1, epoch 4 · /)).toBeVisible();
-    // The shipped checkpoint's nine test images and the three rendered on Review.
+    await expect(page.getByText(/^Version 1, epoch 8 · /)).toBeVisible();
+    // The shipped checkpoint's nine test images and the three rendered on Train.
     await expect(page.getByRole("button", { name: /^Add image \d+ to the listing$/ })).toHaveCount(12);
     const saved = page.waitForResponse((response) => response.url().includes("/listed"));
     await page.getByRole("button", { name: "Add image 2 to the listing" }).click();

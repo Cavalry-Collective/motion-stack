@@ -40,6 +40,7 @@ function run(status: Run["status"], overrides: Partial<Run> = {}): Run {
     files: null,
     error: null,
     jobId: null,
+    trainedWith: null,
     createdAt: "2026-07-01T00:00:00.000Z",
     updatedAt: "2026-07-01T00:00:00.000Z",
     ...overrides,

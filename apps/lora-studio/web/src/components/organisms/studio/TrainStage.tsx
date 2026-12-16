@@ -32,7 +32,8 @@ import {
 import { Link, useRouter } from "@/lib/navigation";
 import { useNow } from "@/lib/use-now";
 import { routes } from "@/lib/routes";
-import { createTarget, startTraining, terminateRun } from "@/services/training";
+import { MenuControl, MenuPop } from "@/components/molecules/MenuPop";
+import { createTarget, shipRun, startTraining, terminateRun } from "@/services/training";
 import type {
   Checkpoint,
   Run,
@@ -47,13 +48,20 @@ import { useConnections } from "@/lib/use-connections";
 import {
   estimateTraining,
   formatMinutes,
+  formatUsd,
   latestRunForTarget,
   resolveTotalSteps,
 } from "../wizard/training-model";
 import { useRuns } from "../wizard/use-runs";
 import { useTargets } from "../wizard/use-targets";
 import type { SaveState } from "../wizard/WizardShell";
+import { OwnPromptPanel } from "./OwnPromptPanel";
+import { StageMainAction } from "./StageMainAction";
 import { TestPromptCard } from "./TestPromptCard";
+import { TrainResults } from "./TrainResults";
+import type { Choice, LoraVersion } from "./train-results-model";
+import { useTrainResults } from "./use-train-results";
+import { VersionCompare } from "./VersionCompare";
 import { runPercent, secondsLeft, trainPhase } from "./train-stage-model";
 import { workerActivity } from "./worker-activity";
 import { WorkerActivityLine } from "./WorkerActivityLine";
@@ -89,9 +97,9 @@ export type TrainStageProps = {
 };
 
 /**
- * The Train stage: one
- * checkpoint per LoRA chosen from its family, its time estimate, live progress and Stop,
- * and once trained, the Test section.
+ * The Train stage: one checkpoint per LoRA chosen from its family, its time estimate,
+ * live progress and Stop, and once a version is trained, its results: the renders to
+ * rate, the fix for a thumbs-down, the creator's own prompts, and Continue to publish.
  */
 export function TrainStage({
   workflow,
@@ -153,6 +161,8 @@ export function TrainStage({
     (checkpoint) => !family || checkpoint.family === family,
   );
   const imageCount = workflow.itemSummary.total;
+  const results = useTrainResults({ workflow, target: target ?? null, runs });
+  const trained = results.versions.length > 0;
 
   function paramsFor(checkpoint: Checkpoint): TrainingParams | null {
     if (target?.checkpointId === checkpoint.id) return target.params;
@@ -257,18 +267,44 @@ export function TrainStage({
     );
   }
 
-  const continueToReview = () =>
+  /**
+   * Ships a checkpoint and weight. Publish lists the shipped run's file and the
+   * workflow's weight, so a pick writes whichever of the two changed.
+   */
+  async function pick(choice: Choice, version: LoraVersion | null = results.current) {
+    if (!target || !version) return;
+    if (target.shippedRunId !== version.runId || target.shippedEpoch !== choice.epoch) {
+      await shipRun(target.id, version.runId, choice.epoch);
+      reload();
+    }
+    if (workflow.recommendedWeight !== choice.weight) {
+      applyWorkflow(await updateWorkflow(workflow.id, { recommended_weight: choice.weight }));
+    }
+  }
+
+  const continueToPublish = () =>
     run(
       "continuing",
       "train.continue_error",
-      () => void continueToReview(),
+      () => void continueToPublish(),
       async () => {
-        applyWorkflow(
-          await updateWorkflow(workflow.id, { current_step: "preview" }),
-        );
-        router.push(routes.studioStage(workflow.id, "test"), { viewTransition: true });
+        await pick(results.picked);
+        await goToPublish();
       },
     );
+
+  async function goToPublish() {
+    applyWorkflow(await updateWorkflow(workflow.id, { current_step: "deliver" }));
+    router.push(routes.studioStage(workflow.id, "publish"), { viewTransition: true });
+  }
+
+  /** Rate first: the first render of the picked checkpoint without a thumb, scrolled to and focused. */
+  function rateFirst() {
+    const unrated = document.querySelector<HTMLElement>("[data-unrated]");
+    unrated?.scrollIntoView?.({ block: "center" });
+    unrated?.querySelector("button")?.focus({ preventScroll: true });
+  }
+  const rateFirstPressed = useRef(false);
 
   const targetName = target?.checkpointDisplay ?? target?.checkpointId ?? "";
   // Until the runs are known, Train cannot say whether this LoRA is untrained, training
@@ -281,6 +317,53 @@ export function TrainStage({
     latest?.status === "failed" || latest?.status === "terminated";
   const paramsHref = routes.settings("training", { family: family ?? undefined });
   const connections = useConnections();
+  const continueLabel = busy === "continuing" ? t("train.continuing") : t("train.continue");
+  const continueButton =
+    results.unrated > 0 && busy === null ? (
+      <MenuPop
+        onCloseAutoFocus={(event) => {
+          if (!rateFirstPressed.current) return;
+          rateFirstPressed.current = false;
+          event.preventDefault();
+          rateFirst();
+        }}
+        trigger={<Button variant="primary">{continueLabel}</Button>}
+      >
+        <div className="grid max-w-(--panel-width) gap-2 p-2">
+          <p className="m-[0px] text-200 leading-tight">
+            {t("train.unrated_confirm", {
+              unrated: results.unrated,
+              total: results.total,
+              epoch: results.picked.epoch,
+              weight: results.picked.weight.toFixed(1),
+            })}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <MenuControl
+              onSelect={() => {
+                rateFirstPressed.current = true;
+              }}
+            >
+              <Button size="sm">{t("train.rate_first")}</Button>
+            </MenuControl>
+            <MenuControl onSelect={() => void continueToPublish()}>
+              <Button variant="primary" size="sm">
+                {t("train.publish_anyway")}
+              </Button>
+            </MenuControl>
+          </div>
+        </div>
+      </MenuPop>
+    ) : (
+      <Button
+        variant="primary"
+        busy={busy === "continuing"}
+        disabled={busy !== null && busy !== "continuing"}
+        onClick={() => void continueToPublish()}
+      >
+        {continueLabel}
+      </Button>
+    );
   const primary =
     phase === "training" ? (
       <>
@@ -288,19 +371,14 @@ export function TrainStage({
         <Button busy={busy === "stopping"} onClick={() => void stop()}>
           {t("train.stop")}
         </Button>
+        {trained ? (
+          <Button variant="primary" disabled aria-describedby="continue-blocked">
+            {t("train.continue")}
+          </Button>
+        ) : null}
       </>
-    ) : phase === "trained" ? (
-      <>
-        {/* Training again is on Review, beside the results it answers. */}
-        <Button
-          variant="primary"
-          busy={busy === "continuing"}
-          disabled={busy !== null && busy !== "continuing"}
-          onClick={() => void continueToReview()}
-        >
-          {busy === "continuing" ? t("train.continuing") : t("train.continue")}
-        </Button>
-      </>
+    ) : trained ? (
+      continueButton
     ) : !connections.runpod ? (
       <ConnectAction service="runpod" />
     ) : (
@@ -320,28 +398,90 @@ export function TrainStage({
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <PageHeader
-        title={t("train.title")}
-        className="mb-0"
-        actions={
-          status === "ready" && runsKnown ? (
-            <div className="grid justify-items-end gap-1">
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                {primary}
+      {/* The header stays in view while the creator rates down the page, so Continue to
+          publish is always one press away. Below `lg` the action is pinned at the bottom. */}
+      <div className="lg:sticky lg:top-[0px] lg:z-chrome lg:bg-background lg:py-2">
+        <PageHeader
+          title={t("train.title")}
+          className="mb-0"
+          actions={
+            status === "ready" && runsKnown ? (
+              <div className="grid justify-items-end gap-1">
+                <StageMainAction>
+                  <div className="flex flex-wrap items-center justify-end gap-2 max-lg:*:flex-1">
+                    {primary}
+                  </div>
+                </StageMainAction>
+                {phase === "training" && trained ? (
+                  <p id="continue-blocked" className="m-[0px] text-caption text-muted-foreground">
+                    {t("train.continue_blocked")}
+                  </p>
+                ) : null}
+                {error?.at === "header" ? (
+                  <ActionError
+                    error={error.cause}
+                    fallbackKey={error.fallback}
+                    onRetry={error.retry}
+                    align="end"
+                    className="max-w-(--measure)"
+                  />
+                ) : null}
               </div>
-              {error?.at === "header" ? (
-                <ActionError
-                  error={error.cause}
-                  fallbackKey={error.fallback}
-                  onRetry={error.retry}
-                  align="end"
-                  className="max-w-(--measure)"
-                />
-              ) : null}
-            </div>
-          ) : null
-        }
-      />
+            ) : null
+          }
+        />
+      </div>
+
+      {phase === "training" && latest && target ? (
+        <TrainingProgress
+          run={latest}
+          target={target}
+          imageCount={imageCount}
+          paramsHref={paramsHref}
+          version={latest.runNumber}
+        />
+      ) : null}
+
+      {trained && target && results.versions.length > 1 ? (
+        <VersionCompare
+          versions={results.versions}
+          batches={results.batches}
+          target={target}
+          weight={results.picked.weight}
+          ratingsOf={results.ratingsOf}
+          onPublishNew={async (version, epoch) => {
+            await pick({ epoch, weight: results.picked.weight }, version);
+            await goToPublish();
+          }}
+          onKeepOld={(version, epoch) => pick({ epoch, weight: results.picked.weight }, version)}
+        />
+      ) : null}
+
+      {trained && target ? (
+        <TrainResults
+          workflow={workflow}
+          target={target}
+          runs={runs}
+          results={results}
+          onPick={(choice) => pick(choice)}
+          onTrainStarted={() => {
+            reloadRuns();
+            reloadJobs();
+            // The new version's progress card opens at the top of the stage.
+            document.querySelector("h1")?.scrollIntoView?.({ block: "start" });
+          }}
+        />
+      ) : null}
+
+      {trained && target && connections.runpod ? (
+        <OwnPromptPanel
+          workflowId={workflow.id}
+          triggerWord={workflow.triggerWord}
+          target={target}
+          batches={results.batches}
+          onRendered={results.reload}
+        />
+      ) : null}
 
       <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <SectionHead
@@ -627,5 +767,69 @@ function RunActivity({ run }: { run: Run }) {
         <ProgressBar intent="info" value={pct} label={`${pct}%`} active />
       ) : null}
     </span>
+  );
+}
+
+/**
+ * A version on its way: how far it has got, what it learns from and with which
+ * settings, by their technical names, and what it costs.
+ */
+function TrainingProgress({
+  run,
+  target,
+  imageCount,
+  paramsHref,
+  version,
+}: {
+  run: Run;
+  target: TrainingTarget;
+  imageCount: number;
+  paramsHref: string;
+  version: number;
+}) {
+  const params = (run.trainedWith?.params as TrainingParams | undefined) ?? target.params;
+  const photoRepeats = run.trainedWith?.photoRepeats ?? 0;
+  const totalSteps = run.progress?.totalSteps ?? resolveTotalSteps(imageCount, params);
+  const estimate = estimateTraining(target.family, totalSteps);
+  const epoch = run.progress?.epoch ?? 0;
+  const pct = roundedPercent(run);
+  const step = run.progress?.step ?? null;
+  const count = (value: number) => new Intl.NumberFormat("en-US").format(value);
+  return (
+    <Card className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-live="polite">
+      <SectionHead
+        as="h2"
+        title={t("train.progress_title", { version })}
+        trail={<Link href={paramsHref}>{t("train.params_link")}</Link>}
+      />
+      <p className="m-[0px] text-300 font-semibold tabular-nums">
+        {step !== null && run.progress?.total
+          ? t("train.progress_steps", {
+              epoch,
+              total: run.progress.total,
+              step: count(step),
+              steps: count(totalSteps),
+            })
+          : t("train.progress_starting")}
+      </p>
+      {pct !== null ? <ProgressBar intent="info" value={pct} label={`${pct}%`} active /> : null}
+      <dl className="m-[0px] grid grid-cols-2 gap-x-4 gap-y-2 text-200 sm:grid-cols-4">
+        {[
+          [t("train.summary_dataset"), photoRepeats > 0 ? t("train.summary_images_photo", { count: imageCount, repeats: photoRepeats }) : t("train.summary_images", { count: imageCount })],
+          [t("train.summary_base"), target.checkpointDisplay ?? target.checkpointId],
+          ["rank", String(params.network_dim)],
+          ["LR", String(params.lr)],
+          ["batch", String(params.batch_size)],
+          [t("train.summary_save_every"), t("train.summary_epochs", { count: params.save_every })],
+          [t("train.summary_steps"), count(totalSteps)],
+          [t("train.summary_cost"), t("train.summary_cost_value", { time: formatMinutes(estimate.seconds), usd: formatUsd(estimate.usd) })],
+        ].map(([term, value]) => (
+          <div key={term} className="grid min-w-[0px] gap-1">
+            <dt className="text-caption text-muted-foreground">{term}</dt>
+            <dd className="m-[0px] [overflow-wrap:anywhere] tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
   );
 }

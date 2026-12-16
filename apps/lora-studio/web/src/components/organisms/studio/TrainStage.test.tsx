@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createTarget, startTraining, terminateRun } from "@/services/training";
+import { rateRender } from "@/services/preview";
+import type { PreviewBatch } from "@/services/preview";
+import { createTarget, getRetrainProposal, shipRun, startTraining, terminateRun } from "@/services/training";
 import type { Checkpoint, Run, TrainingTarget } from "@/services/training";
 import { updateWorkflow } from "@/services/workflows";
 import type { Workflow, WorkflowDetail } from "@/services/workflows";
@@ -26,12 +28,27 @@ vi.mock("@/services/training", async (importOriginal) => ({
   createTarget: vi.fn(),
   startTraining: vi.fn(),
   terminateRun: vi.fn(),
+  shipRun: vi.fn(),
+  getRetrainProposal: vi.fn(),
+}));
+vi.mock("@/services/preview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/preview")>()),
+  rateRender: vi.fn(async () => undefined),
+}));
+vi.mock("@/services/publishing", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/publishing")>()),
+  getDeliverables: vi.fn(async () => ({
+    workflowId: "wf-1",
+    triggerWord: "ava_lora",
+    targets: [{ targetId: "target-sdxl-1.0", final: { pathname: "ava.safetensors", epoch: 4, url: "/files/ava.safetensors" } }],
+    gpuSpend: {},
+    publishes: [],
+  })),
 }));
 vi.mock("@/services/workflows", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/workflows")>()),
   updateWorkflow: vi.fn(),
 }));
-vi.mock("./TestPanel", () => ({ TestPanel: () => <p>test panel</p> }));
 
 const PARAMS = { epochs: 10, repeats: 10, network_dim: 16, alpha: 16, lr: 1e-4, resolution: 1024, batch_size: 1, scheduler: "constant", optimizer: "adamw8bit", precision: "bf16", save_every: 2 };
 const CHECKPOINTS = [
@@ -47,16 +64,39 @@ const state = vi.hoisted(() => ({
   runsError: null as unknown,
   reloadTargets: vi.fn(),
   reloadRuns: vi.fn(),
+  batches: [] as unknown[],
 }));
+vi.mock("../wizard/use-previews", () => ({ usePreviews: () => ({ status: "ready", batches: state.batches, error: null, reload: vi.fn() }) }));
 vi.mock("../wizard/use-targets", () => ({ useTargets: () => ({ ...state.targets, reload: state.reloadTargets }) }));
 vi.mock("../wizard/use-runs", () => ({ useRuns: () => ({ status: state.runsStatus, runs: state.runs, error: state.runsError, reload: state.reloadRuns }) }));
 
 const target = (checkpointId: string, display: string): TrainingTarget =>
   ({ id: `target-${checkpointId}`, family: "sdxl", checkpointId, checkpointDisplay: display, params: PARAMS, outputName: `ava_${checkpointId}` }) as unknown as TrainingTarget;
 const run = (status: Run["status"], overrides: Partial<Run> = {}) =>
-  ({ id: `run-${status}`, targetId: "target-sdxl-1.0", runNumber: 1, status, progress: null, files: null, error: null, jobId: null, createdAt: "2026-10-25T10:00:00.000Z", updatedAt: "2026-10-25T10:10:00.000Z", ...overrides }) as Run;
+  ({ id: `run-${status}`, targetId: "target-sdxl-1.0", runNumber: 1, status, progress: null, files: null, error: null, jobId: null, trainedWith: null, createdAt: "2026-10-25T10:00:00.000Z", updatedAt: "2026-10-25T10:10:00.000Z", ...overrides }) as Run;
 
-const workflow = { id: "wf-1", name: "Ava", family: "sdxl", triggerWord: "ava_lora", itemSummary: { total: 20, captioned: 20, byStatus: {} } } as unknown as WorkflowDetail;
+const WORDS = ["A portrait in soft daylight", "Walking through a busy night market"];
+/** The trainer's test of a run: each prompt at epochs 2 and 4, at weights 0.6, 0.8 and 1.0. */
+function trainingTest(runId: string, ratings: PreviewBatch["ratings"] = []): PreviewBatch {
+  const renders = [2, 4].flatMap((epoch) =>
+    WORDS.flatMap((words, index) => [0.6, 0.8, 1.0].map((weight) => ({ prompt: `ava_lora, prompt ${index}`, description: words, lora_weight: weight, epoch }))),
+  );
+  return {
+    id: `batch-${runId}`,
+    workflowId: "wf-1",
+    targetId: "target-sdxl-1.0",
+    request: { renders, run_id: runId, source: "training" },
+    results: { renders: renders.map((render, index) => ({ pathname: `${runId}/${index}.png`, lora_weight: render.lora_weight, epoch: render.epoch, url: `/files/${runId}/${index}.png` })) },
+    status: "succeeded",
+    jobId: null,
+    listed: [],
+    ratings,
+    createdAt: "2026-10-25T10:30:00.000Z",
+    updatedAt: "2026-10-25T10:30:00.000Z",
+  };
+}
+
+const workflow = { id: "wf-1", name: "Ava", family: "sdxl", triggerWord: "ava_lora", recommendedWeight: null, itemSummary: { total: 20, captioned: 20, byStatus: {} } } as unknown as WorkflowDetail;
 const shell = { applyWorkflow: vi.fn(), setSaveState: vi.fn(), refresh: vi.fn(async () => undefined) };
 
 function Address() {
@@ -78,6 +118,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.targets = { status: "ready", targets: [], catalog: { data: CHECKPOINTS, defaults: { sdxl: PARAMS, flux: PARAMS, krea: PARAMS } }, error: null };
   state.runs = [];
+  state.batches = [];
   state.runsStatus = "ready";
   state.runsError = null;
   vi.mocked(updateWorkflow).mockImplementation(async (id, patch) => ({ id, ...patch }) as unknown as Workflow);
@@ -168,7 +209,7 @@ describe("TrainStage", () => {
     state.runs = [run("running", { progress: { pct: 25 } })];
     const { unmount } = renderStage();
     // The checkpoint's own line carries the progress on a phone, where the Status column is hidden.
-    const chosenCell = screen.getByText("SDXL 1.0 base").closest("td")!;
+    const chosenCell = screen.getByText("SDXL 1.0 base", { selector: "label" }).closest("td")!;
     expect(within(chosenCell).getByText("25% · ~30 min left")).toBeTruthy();
     expect(within(chosenCell).getByRole("progressbar")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Example SDXL fine-tune" }).matches(":disabled")).toBe(true);
@@ -177,6 +218,17 @@ describe("TrainStage", () => {
     expect(within(headerActions).getByText("25% · ~30 min left")).toBeTruthy();
     expect(within(headerActions).getAllByRole("button")).toHaveLength(1);
     unmount();
+
+    // The progress card counts epochs and steps, and lists what the run learns from by technical name.
+    state.runs = [run("running", { progress: { phase: "train", pct: 30, epoch: 3, total: 10, step: 480, totalSteps: 1600 } })];
+    const progress = renderStage();
+    const card = screen.getByRole("heading", { name: "Training Version 1" }).closest("[aria-live]")!;
+    expect(within(card as HTMLElement).getByText("Epoch 3 of 10 · step 480 / 1,600")).toBeTruthy();
+    for (const [term, value] of [["Dataset", "20 images"], ["Base model", "SDXL 1.0 base"], ["rank", "16"], ["LR", "0.0001"], ["batch", "1"], ["Checkpoint every", "2 epochs"]]) {
+      expect(within(card as HTMLElement).getByText(term).nextElementSibling!.textContent).toBe(value);
+    }
+    expect(within(card as HTMLElement).getByRole("link", { name: "Training parameters" })).toBeTruthy();
+    progress.unmount();
 
     // Before any training step, the run says where the GPU worker is, in the header and the table alike.
     for (const [runState, overrides, line] of [
@@ -189,7 +241,7 @@ describe("TrainStage", () => {
     ] as const) {
       state.runs = [run(runState, overrides as Partial<Run>)];
       const stage = renderStage();
-      expect(within(screen.getByText("SDXL 1.0 base").closest("td")!).getByText(line)).toBeTruthy();
+      expect(within(screen.getByText("SDXL 1.0 base", { selector: "label" }).closest("td")!).getByText(line)).toBeTruthy();
       expect(within(screen.getByRole("button", { name: "Stop training" }).parentElement!).getByText(line)).toBeTruthy();
       stage.unmount();
     }
@@ -224,7 +276,7 @@ describe("TrainStage", () => {
     expect(screen.queryByText(/CUDA/)).toBe(null);
   });
 
-  it("moves on to Review once trained, saying so next to the button when that fails", async () => {
+  it("reviews a trained version: rate its renders, find a fix for a thumbs-down, and continue to publish", async () => {
     const user = userEvent.setup();
     state.targets.targets = [target("sdxl-1.0", "SDXL 1.0 base")];
     // A run that finishes while the screen is open re-reads the LoRA, so the stage
@@ -236,22 +288,106 @@ describe("TrainStage", () => {
     expect(shell.refresh).toHaveBeenCalledTimes(1);
     training.unmount();
 
-    vi.mocked(updateWorkflow).mockRejectedValueOnce(new Error("offline"));
+    state.batches = [trainingTest("run-succeeded")];
     renderStage();
-    expect(screen.getAllByText("Trained").length).toBeGreaterThan(0);
-    // Rendering, rating and training again live on the Review stage, not here.
-    expect(screen.queryByRole("button", { name: "Train again" })).toBe(null);
-    expect(screen.queryByText("test panel")).toBe(null);
+    // Picked automatically: the latest checkpoint at weight 0.8, with a pill per saved checkpoint.
+    expect(screen.getByRole("heading", { name: "How does it look?" })).toBeTruthy();
+    expect(screen.getByText("Version 1 · picked: epoch 4 at weight 0.8")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "E2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "E4 ✓ picked" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Picked automatically: the latest checkpoint at weight 0.8. Choose another checkpoint or weight to change it.")).toBeTruthy();
+    // Each test prompt is captioned in the creator's own words, with a render per weight.
+    const matrix = screen.getByRole("table", { name: "Test renders at epoch 4" });
+    expect(within(matrix).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(WORDS);
+    expect(within(matrix).getAllByRole("img")).toHaveLength(6);
+    expect((await screen.findByRole("link", { name: "Download E4 (.safetensors)" })).getAttribute("href")).toBe("/files/ava.safetensors");
 
-    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    // A thumbs-down saves at once and opens What's wrong right under its row, on the first reason.
+    await user.click(screen.getByRole("button", { name: `Thumbs down: ${WORDS[0]}, weight 0.8` }));
+    expect(rateRender).toHaveBeenLastCalledWith("wf-1", "batch-run-succeeded", { pathname: "run-succeeded/7.png", rating: -1, reason: null, feedback: null });
+    const panel = screen.getByRole("region", { name: "What's wrong?" });
+    expect(document.activeElement).toBe(within(panel).getByRole("button", { name: "Weak likeness (underfit)" }));
+    // Esc closes it.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "What's wrong?" })).toBe(null);
+
+    // The reason and note go with the rating, then a checkpoint or weight already saved is offered first.
+    await user.click(screen.getByRole("button", { name: `Thumbs down: ${WORDS[1]}, weight 0.8` }));
+    await user.click(screen.getByRole("button", { name: "Weak likeness (underfit)" }));
+    await user.type(screen.getByRole("textbox", { name: "Note · optional" }), "jaw is off");
+    await user.click(screen.getByRole("button", { name: "Find a fix" }));
+    expect(rateRender).toHaveBeenLastCalledWith("wf-1", "batch-run-succeeded", { pathname: "run-succeeded/10.png", rating: -1, reason: "likeness", feedback: "jaw is off" });
+    expect(screen.getByText(/^Try epoch 4 at 1.0:/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use epoch 4 at 1.0" })).toBeTruthy();
+
+    // Declined, it proposes Version 2 with the one change the reason maps to.
+    vi.mocked(getRetrainProposal).mockResolvedValue({
+      reason: "likeness", kind: "retrain", family: "sdxl", version: 2, photoRepeats: 3,
+      steps: { from: 1600, to: 1920 }, lr: { from: 1e-4, to: 1e-4 }, capped: false, suggestsDatasetFix: false,
+    });
+    await user.click(screen.getByRole("button", { name: "Not better, train again" }));
+    expect(await screen.findByText("Train Version 2: 20% more steps (1,600 → 1,920), your photo repeated 3×")).toBeTruthy();
+    expect(screen.getByText(/Version 1 stays, so you can keep it\./)).toBeTruthy();
+    vi.mocked(startTraining).mockResolvedValue(undefined as never);
+    await user.click(screen.getByRole("button", { name: "Train Version 2" }));
+    expect(startTraining).toHaveBeenCalledWith("wf-1", { target_ids: ["target-sdxl-1.0"], reason: "likeness" });
+    cleanup();
+
+    // A dataset gap has no retrain: it sends the creator to Dataset.
+    vi.mocked(getRetrainProposal).mockResolvedValue({
+      reason: "angle", kind: "dataset", family: "sdxl", version: 2, photoRepeats: 0,
+      steps: { from: 1600, to: 1600 }, lr: { from: 1e-4, to: 1e-4 }, capped: false, suggestsDatasetFix: false,
+    });
+    renderStage();
+    await user.click(screen.getByRole("button", { name: "Train again…" }));
+    await user.click(screen.getByRole("button", { name: "Fails at this angle (dataset gap)" }));
+    await user.click(screen.getByRole("button", { name: "Find a fix" }));
+    expect(await screen.findByRole("link", { name: "Go to Dataset" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Train Version/ })).toBe(null);
+    cleanup();
+
+    // Continue to publish asks first while renders of the pick are unrated; Rate first stays.
+    renderStage();
+    await user.click(screen.getByRole("button", { name: "Continue to publish" }));
+    expect(screen.getByText("6 of 6 renders are unrated. Publish E4 at weight 0.8 anyway?")).toBeTruthy();
+    await user.click(screen.getByRole("menuitem", { name: "Rate first" }));
+    expect(screen.queryByText(/renders are unrated/)).toBe(null);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: `Thumbs up: ${WORDS[0]}, weight 0.6` }));
+
+    // Publish anyway ships the pick; a failure says so next to the button, and Try again moves on.
+    vi.mocked(updateWorkflow).mockRejectedValueOnce(new Error("offline"));
+    await user.click(screen.getByRole("button", { name: "Continue to publish" }));
+    await user.click(screen.getByRole("menuitem", { name: "Publish anyway" }));
+    expect(shipRun).toHaveBeenCalledWith("target-sdxl-1.0", "run-succeeded", 4);
     const failure = await screen.findByRole("alert");
-    expect(failure.textContent).toContain("Couldn't move on to review.Try again");
-    expect(failure.parentElement!.contains(screen.getByRole("button", { name: "Continue to review" }))).toBe(true);
-    expect(shell.setSaveState).not.toHaveBeenCalled();
-
+    expect(failure.textContent).toContain("Couldn't move on to publishing.");
     await user.click(within(failure).getByRole("button", { name: /try again/i }));
-    expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "preview" });
-    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/test"));
+    expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "deliver" });
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/publish"));
+    cleanup();
+
+    // Two versions: Version 2 beside Version 1 on the prompt rated down there.
+    state.runs = [run("succeeded"), run("succeeded", { id: "run-2", runNumber: 2 })];
+    state.batches = [
+      trainingTest("run-2"),
+      trainingTest("run-succeeded", [{ pathname: "run-succeeded/10.png", rating: -1, reason: "likeness", feedback: null }]),
+    ];
+    renderStage();
+    const compare = screen.getByRole("table", { name: "Is Version 2 better?" });
+    expect(within(compare).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual([WORDS[1]]);
+    await user.click(screen.getByRole("button", { name: "Publish Version 2" }));
+    expect(shipRun).toHaveBeenLastCalledWith("target-sdxl-1.0", "run-2", 4);
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/publish"));
+    cleanup();
+
+    // Try your own prompt: Render with nothing described says what it needs and focuses the box.
+    state.runs = [run("succeeded")];
+    state.batches = [trainingTest("run-succeeded")];
+    renderStage();
+    expect(screen.getByText("Your renders appear here, at weights 0.6, 0.8 and 1.0.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Render" }));
+    expect(screen.getByText("Describe what you want, or start from a picture.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Your scene" }));
   });
 
   it("shows a LoRA from before one checkpoint per LoRA on its first target, naming the others", () => {

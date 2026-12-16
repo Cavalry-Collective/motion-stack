@@ -215,7 +215,8 @@ The specs in `apps/lora-studio/web/e2e/` follow the flows in `specs/test-flows.m
 on a Pixel 7 (`expand-path`, `upload-path`, `manage-loras`):
 
 - upload path — ten images to Subject, captioned on arrival in Dataset, on to Train, then one
-  checkpoint, a completed run, four renders labelled with seed and weight, on to Publish;
+  checkpoint, a completed run, its results rated with a free fix for a thumbs-down, an own
+  render, on to Publish;
 - expand path — a reference, compose, write instructions, generate, every job completed,
   one image opened in the drawer and closed with Escape;
 - Home — rename with Enter, duplicate, delete the copy behind its named confirm, search

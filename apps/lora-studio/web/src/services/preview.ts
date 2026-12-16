@@ -43,6 +43,8 @@ const requestRenderSchema = z
     height: z.number().optional(),
     // The checkpoint a training-test render was made with, by epoch.
     epoch: z.number().int().optional(),
+    // The creator's plain words a training-test prompt was written from.
+    description: z.string().optional(),
   })
   .passthrough();
 
@@ -71,9 +73,16 @@ export const PREVIEW_BATCH_STATUSES = ["queued", "running", "succeeded", "failed
 
 export type PreviewBatchStatus = (typeof PREVIEW_BATCH_STATUSES)[number];
 
+/** Why a render got a thumbs-down (api preview/domain/rating-reasons.js); Train offers these four. */
+export const RATING_REASONS = ["likeness", "rigid", "quality", "angle"] as const;
+
+export type RatingReason = (typeof RATING_REASONS)[number];
+
 const renderRatingSchema = z.object({
   pathname: z.string(),
   rating: z.union([z.literal(1), z.literal(-1)]).nullable(),
+  // Older reasons the API still stores read as none, since Train offers only these four.
+  reason: z.enum(RATING_REASONS).nullable().catch(null).default(null),
   feedback: z.string().nullable(),
 });
 
@@ -86,11 +95,11 @@ const previewBatchSchema = z.object({
   request: z.object({
     renders: z.array(requestRenderSchema),
     run_id: z.string().optional(),
-    // "training" for the trainer's own test; absent for a render made on Review.
+    // "training" for the trainer's own test; absent for an own render made on Train.
     source: z.string().optional(),
     // What the creator asked for in their own words.
     description: z.string().optional(),
-    // An earlier checkpoint a render on Review used; absent means the run's last.
+    // An earlier checkpoint an own render on Train used; absent means the run's last.
     epoch: z.number().int().optional(),
   }),
   results: resultsSchema,
@@ -201,8 +210,9 @@ export function suggestPrompt(
 }
 
 /**
- * PUT /workflows/:id/previews/:batchId/ratings — a thumb (1 or -1) and an optional note on
- * one finished render. Null clears either; both null clears the rating.
+ * PUT /workflows/:id/previews/:batchId/ratings — a thumb (1 or -1), why it is wrong and an
+ * optional note on one finished render. The three replace what was there; all null clears
+ * the rating.
  */
 export function rateRender(workflowId: string, batchId: string, rating: RenderRating): Promise<RenderRating> {
   return apiRequest(

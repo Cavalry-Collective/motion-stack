@@ -832,19 +832,6 @@
 ::view-transition-new(stage-body) {
   animation: stage-body-in var(--duration-base) var(--ease-decelerate) both;
 }
-/* Test render batches (TestPanel). A new batch lands on top while the older ones slide
-   down; a deleted one fades and the rows below close the gap. Named only inside a
-   screen's own transition, so a move between stages keeps them in the stage body. */
-:root[data-view-transition="in-screen"] [data-render-batch] {
-  view-transition-name: var(--render-batch-name);
-  view-transition-class: render-batch;
-}
-::view-transition-group(*.render-batch) {
-  animation-duration: var(--duration-base);
-}
-::view-transition-new(*.render-batch):only-child {
-  animation: render-batch-land var(--duration-base) var(--ease-decelerate) both;
-}
 /* Home's rows after a delete: the deleted rows slide out and the rest close the gap.
    Named only inside the list's own transition, so opening a LoRA moves its name alone. */
 :root[data-view-transition="in-screen"] [data-lora] {
@@ -865,15 +852,9 @@
 }
 /* The Publish stage's cards. A link that lands puts the live card above them, and they
    glide down to make room instead of jumping (PublishStage). Named only inside a
-   screen's own transition, like the render batches. */
+   screen's own transition. */
 :root[data-view-transition="in-screen"] [data-publish-card] {
   view-transition-name: var(--publish-card-name);
-}
-@keyframes render-batch-land {
-  from {
-    opacity: 0;
-    transform: translateY(-12px);
-  }
 }
 /* The image drawer on a desktop (DatasetStage, organisms/studio/image-travel.ts). The
    picked picture travels between its tile and the drawer, and the panel slides in with

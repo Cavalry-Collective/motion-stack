@@ -20,6 +20,7 @@ function run(id: string, status: Run["status"]): Run {
     files: null,
     error: null,
     jobId: "job-1",
+    trainedWith: null,
     createdAt: "2026-07-01T00:00:00.000Z",
     updatedAt: "2026-07-01T00:00:00.000Z",
   };

@@ -6,7 +6,7 @@ import { isSegmentReachable, progressPath, resolveWizardSegment } from "../wizar
 import type { WizardProgress } from "../wizard/wizard-model";
 
 /**
- * The studio's five stages over the wizard's step model. The backend keeps its `current_step` values; this file is the one place that
+ * The studio's four stages over the wizard's step model. The backend keeps its `current_step` values; this file is the one place that
  * says which stage each step belongs to, so the rail, the stage guard and the legacy
  * redirects agree.
  *
@@ -25,7 +25,8 @@ const SEGMENT_STAGE: Record<WizardSegment, StudioStage> = {
   captions: "dataset",
   trigger: "dataset",
   targets: "train",
-  preview: "test",
+  // Review merged into Train: a trained LoRA's results sit on the Train stage.
+  preview: "train",
   deliver: "publish",
 };
 

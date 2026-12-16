@@ -33,7 +33,6 @@ const STAGE_SKELETON_CARDS: Record<StudioStage, string[]> = {
   subject: ["h-[calc(var(--spacing-6)*6.5)]", "h-[calc(var(--spacing-6)*3.75)]"],
   dataset: ["h-[calc(var(--spacing-6)*4)]"],
   train: ["h-[calc(var(--spacing-6)*4)]"],
-  test: ["h-[calc(var(--spacing-6)*6)]"],
   publish: ["h-[calc(var(--spacing-6)*4)]"],
 };
 

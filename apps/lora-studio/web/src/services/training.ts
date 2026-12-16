@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { cachedResource } from "./cached-resource";
 import { apiRequest } from "./http";
+import { RATING_REASONS } from "./preview";
+import type { RatingReason } from "./preview";
 
 /**
  * Mirrors the backend's training route group — the Targets and Runs screens' whole
@@ -233,12 +235,44 @@ const startTrainingResponseSchema = z.object({
  */
 export function startTraining(
   workflowId: string,
-  body: { target_ids?: string[]; seed?: number } = {},
+  body: { target_ids?: string[]; seed?: number; reason?: RatingReason } = {},
 ): Promise<{ dataset: { pathname: string; bytes: number; count: number } }> {
   return apiRequest(`/workflows/${encodeURIComponent(workflowId)}/train`, {
     method: "POST",
     body,
     schema: startTrainingResponseSchema,
+  });
+}
+
+const retrainProposalSchema = z.object({
+  reason: z.enum(RATING_REASONS),
+  /** "dataset": only new or fixed images help; "exhausted": training has nothing left to change. */
+  kind: z.enum(["retrain", "dataset", "exhausted"]),
+  family: z.enum(FAMILIES),
+  version: z.number().int(),
+  photoRepeats: z.number().int(),
+  steps: z.object({ from: z.number(), to: z.number() }),
+  lr: z.object({ from: z.number(), to: z.number() }),
+  capped: z.boolean(),
+  suggestsDatasetFix: z.boolean(),
+});
+
+export type RetrainProposal = z.infer<typeof retrainProposalSchema>;
+
+/**
+ * GET /workflows/:id/retrain-proposal — the one change training again would make for a
+ * thumbs-down reason (api training/domain/retrain-change.js). 409 `NO_TRAINED_VERSION`
+ * before a first version exists.
+ */
+export function getRetrainProposal(
+  workflowId: string,
+  query: { targetId: string; reason: RatingReason },
+  options: { signal?: AbortSignal } = {},
+): Promise<RetrainProposal> {
+  const params = new URLSearchParams({ target_id: query.targetId, reason: query.reason });
+  return apiRequest(`/workflows/${encodeURIComponent(workflowId)}/retrain-proposal?${params}`, {
+    schema: retrainProposalSchema,
+    signal: options.signal,
   });
 }
 
@@ -257,6 +291,9 @@ const runProgressSchema = z
     phase: z.string().nullable().optional(),
     /** The worker's time-left estimate, from its first training step. */
     etaSeconds: z.number().nullable().optional(),
+    /** Optimiser steps done and in all. */
+    step: z.number().nullable().optional(),
+    totalSteps: z.number().nullable().optional(),
     samples: z.array(z.string()).optional(),
     metrics: z.record(z.string(), z.unknown()).optional(),
     seed: z.union([z.number(), z.string()]).nullable().optional(),
@@ -286,6 +323,15 @@ const runSchema = z.object({
   files: z.array(runFileSchema).nullable(),
   error: z.string().nullable(),
   jobId: z.string().nullable(),
+  /** What the run was sent: its parameters, the photo repeats and a retrain's reason. */
+  trainedWith: z
+    .object({
+      params: z.record(z.string(), z.unknown()),
+      photoRepeats: z.number().int(),
+      reason: z.enum(RATING_REASONS).nullable().catch(null),
+    })
+    .nullable()
+    .default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
