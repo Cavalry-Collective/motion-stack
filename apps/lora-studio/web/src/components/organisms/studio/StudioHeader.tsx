@@ -1,17 +1,13 @@
 import { useState } from "react";
 
 import { Badge } from "@/components/atoms/Badge";
+import { RenameActions } from "@/components/molecules/RenameActions";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { workflowFamilyLabel, workflowTypeLabel } from "@/lib/workflow-labels";
 import { updateWorkflow } from "@/services/workflows";
 import type { Workflow, WorkflowFamily, WorkflowType } from "@/services/workflows";
 
-import { STUDIO_STAGES } from "@/lib/routes";
-
-import { StageDots } from "./StageDots";
-import { stagesDone } from "./stage-model";
-import type { StageProgress } from "./stage-model";
 import { SavedIndicator } from "../wizard/WizardShell";
 import type { SaveState } from "../wizard/WizardShell";
 
@@ -37,8 +33,8 @@ export function trainedCheckpointLabel(workflow: {
 
 /**
  * The studio's context line (design/studio-redesign.html `.crumbs`): the LoRA's name,
- * editable in place, then its type and model and the save state. Enter or leaving the
- * field saves; Escape puts the old name back. The way back to Your LoRAs is the stage
+ * editable in place, then its type and model and the save state. Enter or the tick
+ * saves; Escape or the cross puts the old name back; clicking away keeps the edit open. The way back to Your LoRAs is the stage
  * rail's, which shows at every size, so it is not repeated here.
  *
  * On the new-LoRA screen (`workflow` null) the row draws at the same height with a
@@ -46,7 +42,6 @@ export function trainedCheckpointLabel(workflow: {
  */
 export function StudioHeader({
   workflow,
-  stageProgress = null,
   saveState,
   setSaveState,
   applyWorkflow,
@@ -54,8 +49,6 @@ export function StudioHeader({
   className,
 }: {
   workflow: HeaderWorkflow | null;
-  /** Where the LoRA stands, for the stage dots; null before the LoRA exists. */
-  stageProgress?: StageProgress | null;
   checkpoint?: string | null;
   className?: string;
   saveState: SaveState;
@@ -75,17 +68,6 @@ export function StudioHeader({
       )}
     >
       <nav aria-label={t("studio.breadcrumb_label")} className="flex max-w-full min-w-[0px] items-center gap-2 text-200">
-        {stageProgress !== null ? (
-          // The rail says the same in words at `lg` and up, so the mark is drawn only where
-          // the rail is a strip without its status lines.
-          <span
-            role="img"
-            aria-label={t("studio.stages_done", { count: stagesDone(stageProgress), total: STUDIO_STAGES.length })}
-            className="inline-flex shrink-0 text-[length:var(--icon-size-md)] text-foreground lg:hidden"
-          >
-            <StageDots progress={stageProgress} />
-          </span>
-        ) : null}
         {workflow ? (
           <NameField workflow={workflow} setSaveState={setSaveState} applyWorkflow={applyWorkflow} />
         ) : (
@@ -180,28 +162,29 @@ function NameField({
     }
   }
 
+  const editing = draft !== workflow.name;
+  const cancel = () => setDraft(workflow.name);
   return (
-    <input
-      aria-label={t("studio.name_label")}
-      value={draft}
-      // field-sizing fits the box to the name; `size` is the fallback where it is unsupported.
-      size={Math.max(4, draft.length)}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => void save()}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-        if (event.key === "Escape") {
-          setDraft(workflow.name);
-          // Blur after the reset so the blur's save sees the original name.
-          requestAnimationFrame(() => (event.target as HTMLInputElement).blur());
-        }
-      }}
-      // Named so the LoRA's name carries across from Home and between stages. A long
-      // name ends in an ellipsis instead of widening the page.
-      className={cn(
-        "field-sizing-content max-w-full min-w-[0px] rounded-1 border border-transparent bg-transparent px-1 font-medium text-ellipsis text-foreground [view-transition-name:lora-name] hover:border-border-strong focus-visible:border-transparent",
-        className,
-      )}
-    />
+    <span className="inline-flex max-w-full min-w-[0px] items-center gap-1">
+      <input
+        aria-label={t("studio.name_label")}
+        value={draft}
+        // field-sizing fits the box to the name; `size` is the fallback where it is unsupported.
+        size={Math.max(4, draft.length)}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") void save();
+          if (event.key === "Escape") cancel();
+        }}
+        // Named so the LoRA's name carries across from Home and between stages. A long
+        // name ends in an ellipsis instead of widening the page.
+        className={cn(
+          "field-sizing-content max-w-full min-w-[0px] rounded-1 border border-transparent bg-transparent px-1 font-medium text-ellipsis text-foreground [view-transition-name:lora-name] hover:border-border-strong focus-visible:border-transparent",
+          editing && "border-border-strong",
+          className,
+        )}
+      />
+      {editing ? <RenameActions onSave={() => void save()} onCancel={cancel} /> : null}
+    </span>
   );
 }

@@ -21,13 +21,16 @@ test("Manage LoRAs from Home: rename, duplicate, delete, search, filter", async 
     await page.getByRole("menuitem", { name: "Rename" }).click();
     const field = page.getByRole("textbox", { name: `New name for ${name}` });
     await field.fill(`${name} renamed`);
-    await field.press("Enter");
+    // Clicking away keeps the edit open; only the tick saves it.
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(field).toBeVisible();
+    await page.getByRole("button", { name: "Save name" }).click();
     await expect(page.getByRole("link", { name: `${name} renamed`, exact: true })).toBeVisible();
   });
 
-  await test.step("Duplicate, tick both rows, then delete the copy behind a confirm that names it", async () => {
+  await test.step("Start a new LoRA from the same subject, tick both rows, then delete the copy behind a confirm that names it", async () => {
     await menu(`${name} renamed`).click();
-    await page.getByRole("menuitem", { name: "Duplicate" }).click();
+    await page.getByRole("menuitem", { name: "New LoRA from this subject" }).click();
     const copy = page.getByRole("link", { name: `${name} renamed v2`, exact: true });
     await expect(copy).toBeVisible();
 

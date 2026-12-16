@@ -122,6 +122,14 @@ export function galleryEntries(slots: PlanSlot[], items: DatasetItem[]): Gallery
   return [...planned, ...unplanned];
 }
 
+/** The slot id Generate gives the creator's own photo when it adds it to the set unedited. */
+const REFERENCE_SLOT_ID = "R01";
+
+/** True for the creator's own photo in the set, which belongs to no plan slot. */
+export function isReferencePhoto(entry: GalleryEntry): boolean {
+  return !entry.slot && entry.item?.slotId === REFERENCE_SLOT_ID;
+}
+
 /** The instruction an image is (re)generated from: the plan's, unless it only has its own. */
 export function instructionFor(entry: GalleryEntry): string {
   return entry.slot?.instruction?.trim() || entry.item?.instruction?.trim() || "";
@@ -181,24 +189,6 @@ export function plannedFromAxes(axes: PlanAxis[]): PlanSlot[] {
     defaults: null,
     tuned: false,
   }));
-}
-
-/**
- * A caption split for display: the trigger word, shown apart in mono, and the text after
- * it. Stored captions usually already start with the trigger (the captioner writes it
- * first, dataset-zip.js keeps a trigger-first caption as typed), so it is lifted out
- * rather than added a second time.
- */
-export function captionParts(caption: string, triggerWord: string | null): { trigger: string | null; text: string } {
-  const trimmed = caption.trim();
-  if (!triggerWord) return { trigger: null, text: trimmed };
-  const lead = `${triggerWord},`;
-  return { trigger: triggerWord, text: trimmed.startsWith(lead) ? trimmed.slice(lead.length).trimStart() : trimmed };
-}
-
-/** True when the caption already carries the trigger word first, as training needs it. */
-export function startsWithTrigger(caption: string, triggerWord: string | null): boolean {
-  return Boolean(triggerWord) && caption.trim().startsWith(`${triggerWord},`);
 }
 
 /**

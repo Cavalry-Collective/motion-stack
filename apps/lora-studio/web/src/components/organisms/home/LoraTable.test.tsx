@@ -310,7 +310,7 @@ describe("LoraTable", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("link", { name: "Juno" })));
   });
 
-  it("renames in place, saving on Enter", async () => {
+  it("renames in place, saving on Enter and never on clicking away", async () => {
     const user = userEvent.setup();
     vi.mocked(updateWorkflow).mockResolvedValue({} as Workflow);
     renderTable();
@@ -318,7 +318,11 @@ describe("LoraTable", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
     const field = await screen.findByRole("textbox", { name: "New name for Ava" });
     await user.clear(field);
-    await user.type(field, "Ava Mk2{Enter}");
+    await user.type(field, "Ava Mk2");
+    // Clicking away keeps the edit open and saves nothing.
+    await user.click(document.body);
+    expect(updateWorkflow).not.toHaveBeenCalled();
+    await user.type(field, "{Enter}");
     expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { name: "Ava Mk2" });
     expect(await screen.findByText("Renamed to Ava Mk2")).toBeTruthy();
     // Enter hands focus back to the row's name rather than the top of the page.
@@ -344,8 +348,8 @@ describe("LoraTable", () => {
     vi.mocked(duplicateWorkflow).mockResolvedValue({ id: "wf-2", name: "Ava v2" } as Workflow);
     renderTable();
     await openMenu("Ava");
-    await userEvent.setup().click(await screen.findByRole("menuitem", { name: "Duplicate" }));
-    expect(await screen.findByText("Ava v2 duplicated")).toBeTruthy();
+    await userEvent.setup().click(await screen.findByRole("menuitem", { name: "New LoRA from this subject" }));
+    expect(await screen.findByText("Created Ava v2 from the same subject")).toBeTruthy();
   });
 
   it("invites a first LoRA when there are none, and tells the page so it can drop its own button", async () => {

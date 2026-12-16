@@ -37,13 +37,20 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
     await completeAllJobs(page.request, id);
     await expect(page.getByRole("button", { name: "Continue to training" })).toBeEnabled({ timeout: 90_000 });
 
+    // The next step stays in reach after scrolling to the last tile: pinned in the header
+    // on a desktop, at the bottom on a phone.
+    await page.getByRole("button", { name: /^Open / }).last().scrollIntoViewIfNeeded();
+    await expect(page.getByRole("button", { name: "Continue to training" })).toBeInViewport();
+    // The creator's photo trains with the set and sits in the bar, not among the tiles.
+    await expect(page.getByRole("button", { name: /^Your photo/ })).toBeVisible();
+
     const tile = page.getByRole("button", { name: /^Open / }).first();
     await tile.click();
-    // A side panel on a desktop, a modal sheet at phone width.
+    // A side panel on a desktop, a modal sheet at phone width. The caption is read-only.
     const drawer = page
       .getByRole("region")
       .or(page.getByRole("dialog"))
-      .filter({ has: page.getByRole("textbox", { name: "Caption" }) });
+      .filter({ hasText: "Rewritten automatically with the image" });
     await expect(drawer).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();

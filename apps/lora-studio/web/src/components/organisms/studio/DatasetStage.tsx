@@ -27,7 +27,7 @@ import { runViewTransition } from "@/lib/view-transition";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { workflowTypeLabel } from "@/lib/workflow-labels";
 import { ApiError } from "@/services/api-error";
-import { deleteItem, expandWorkflow, regenerateItem, runCaptions, updateItem } from "@/services/dataset";
+import { deleteItem, expandWorkflow, regenerateItem, runCaptions } from "@/services/dataset";
 import { terminateJob } from "@/services/jobs";
 import { getSettings } from "@/services/settings";
 import type { AxesCatalog } from "@/services/settings";
@@ -75,6 +75,7 @@ import {
   imagesToGenerate,
   runningBatch,
   instructionFor,
+  isReferencePhoto,
   isWaiting,
   plannedFromAxes,
   resolvePhase,
@@ -86,7 +87,7 @@ import { GenerationPhase } from "./GenerationPhase";
 import { ImageDrawer } from "./ImageDrawer";
 import { drawerImage, tileImage, travelImage } from "./image-travel";
 import { InstructionsPhase } from "./InstructionsPhase";
-import { StageMainAction } from "./StageMainAction";
+import { STICKY_STAGE_HEADER, StageMainAction } from "./StageMainAction";
 import { PlannerAdvanced } from "./PlannerAdvanced";
 import { ReviewPhase } from "./ReviewPhase";
 import { derivePhase } from "./stage-model";
@@ -235,7 +236,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     new Map(),
   );
   const [error, setError] = useState<StageError | null>(null);
-  const [showCaptions, setShowCaptions] = useState(true);
   /** A caption request this screen sent and is waiting on. */
   const [captionRequest, setCaptionRequest] = useState(false);
   const firstPlanStarted = useRef(false);
@@ -360,6 +360,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     slots,
     phase === "generating" || phase === "review" ? items : [],
   );
+  const referencePhoto = entries.find(isReferencePhoto) ?? null;
   const selected = entries.find((entry) => entry.key === imageKey) ?? null;
   // A phone's sheet stays mounted, closed, after it is dismissed, so Radix can play its
   // drop before removing it. Each opening counts up, so the next one starts fresh rather
@@ -532,25 +533,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     autoCaptionedKey.current = uncaptionedKey;
     void writeCaptions();
   });
-
-  async function rewriteCaptions() {
-    const confirmed = await confirm({
-      title: tCount("dataset.rewrite_captions_confirm", counts.generated),
-      body: t("dataset.rewrite_captions_body"),
-      confirmLabel: tCount("dataset.rewrite_captions_action", counts.generated),
-    });
-    if (!confirmed) return;
-    // The rewrite's own run captions the images it clears. Marked as already asked for,
-    // so the automatic run does not post a second job when the request returns before
-    // the job shows in the list.
-    const clearedKey = captionKey(items);
-    await captionRun(async () => {
-      autoCaptionedKey.current = clearedKey;
-      await Promise.all(items.map((item) => updateItem(item.id, { caption: "" })));
-      reload();
-      await runCaptions(workflow.id, { style: CAPTION_STYLE, scope: "missing", overwrite_edited: true });
-    });
-  }
 
   /** Shows what blocks Continue, and moves to the control that clears it, if there is one. */
   function showReviewBlocker() {
@@ -790,18 +772,19 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
       <GenerationPhase progress={progress} bands={bandProgress(entries)} rampUp={rampUp} />
     ) : (
       <ReviewPhase
-        count={items.length}
+        yourPhoto={
+          referencePhoto?.item?.url
+            ? { url: referencePhoto.item.thumbnailUrl ?? referencePhoto.item.url, onOpen: () => void selectTile(referencePhoto.key) }
+            : null
+        }
         rampUp={rampUp}
         failedCount={counts.failed}
         missingCaptions={counts.missingCaption}
         captionProgress={captioning ? { done: counts.captioned, total: counts.generated } : null}
-        showCaptions={showCaptions}
         disabled={busy !== null || counts.generating > 0}
         retrying={busy === "retrying"}
         onRetryFailed={() => void retryFailed()}
-        onShowCaptions={setShowCaptions}
         onWriteCaptions={() => void writeCaptions()}
-        onRewriteCaptions={() => void rewriteCaptions()}
       />
     );
 
@@ -811,7 +794,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
       open={Boolean(selected)}
       entry={drawerEntry}
       phase={phase}
-      triggerWord={workflow.triggerWord}
       busy={busyKeys.has(drawerEntry.key) || resubmitted.has(drawerEntry.key)}
       asSheet={asSheet}
       actionError={errorAt("tile", drawerEntry.key)}
@@ -836,12 +818,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
           async () => applyPlan(await regeneratePlanSlot(workflow.id, drawerEntry.slot!.slotId)),
           { saves: false },
         )
-      }
-      onSaveCaption={(text) =>
-        void withTile(drawerEntry.key, "dataset.save_error", async () => {
-          await updateItem(drawerEntry.item!.id, { caption: text });
-          reload();
-        })
       }
       onRegenerateImage={(instruction) =>
         void withTile(
@@ -889,11 +865,9 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
       <SkeletonTiles count={16} size="md" />
     ) : (
       <DatasetGallery
-        entries={entries}
+        entries={entries.filter((entry) => entry !== referencePhoto)}
         phase={phase}
         composed={composed && isComposedPlan(plan)}
-        triggerWord={workflow.triggerWord}
-        showCaptions={showCaptions}
         // A caption run marks no tile: its progress is the bar's line, and the images
         // stay readable while it runs.
         busyKeys={busy === "writing" ? new Set(entries.map((entry) => entry.key)) : new Set([...busyKeys, ...resubmitted.keys()])}
@@ -911,7 +885,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PageHeader
         title={t("dataset.title")}
-        className="mb-0"
+        className={cn("mb-0", STICKY_STAGE_HEADER)}
         // The empty state names the missing step and links to it; a dead primary above it
         // would only repeat the sentence.
         actions={

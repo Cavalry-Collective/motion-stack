@@ -29,6 +29,7 @@ import { DESTINATIONS, clearPublish, draftListing, readStoredListing, recordPubl
 import type { DeliverableTarget, Destination, Listing, Publish } from "@/services/publishing";
 import { duplicateWorkflow } from "@/services/workflows";
 import type { WorkflowDetail } from "@/services/workflows";
+import { cn } from "@/lib/cn";
 import { useConnections } from "@/lib/use-connections";
 
 import { useDeliverables } from "../wizard/use-deliverables";
@@ -37,6 +38,7 @@ import type { SaveState } from "../wizard/WizardShell";
 import { DESTINATION_SITES, DestinationHandoff } from "./DestinationHandoff";
 import type { ClearOutcome, RecordOutcome } from "./DestinationHandoff";
 import { ListingImages } from "./ListingImages";
+import { STICKY_STAGE_HEADER } from "./StageMainAction";
 
 type StageError = { cause: unknown; fallback: MessageKey };
 /** Where a failed action's message sits: under the header's Duplicate, or beside the Draft listing pressed. */
@@ -199,7 +201,7 @@ export function PublishStage({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PageHeader
         title={t("publish.title")}
-        className="mb-0"
+        className={cn("mb-0", STICKY_STAGE_HEADER)}
         actions={
           shownLive ? (
             <div className="grid justify-items-end gap-1">

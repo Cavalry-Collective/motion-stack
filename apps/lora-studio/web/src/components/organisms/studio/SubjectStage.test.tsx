@@ -342,10 +342,13 @@ describe("SubjectStage on a saved LoRA", () => {
     expect(screen.getAllByRole("img", { name: /reference/i })).toHaveLength(4);
     unmount();
 
-    // A drop skips the picker's file filter; a GIF is refused before anything is sent.
+    // Once a photo is in, the next is added from a tile at the end of the row, not the
+    // drop area. A drop skips the picker's file filter; a GIF is refused before anything is sent.
     addReferenceMock.mockClear();
     const { unmount: unmountDrop } = renderStage(lora({ references: [reference(1)] }));
-    fireEvent.drop(screen.getByText("Drop photos here").parentElement!, {
+    expect(screen.queryByText("Drop photos here")).toBe(null);
+    expect(screen.getByText("3 slots left", { exact: false })).toBeTruthy();
+    fireEvent.drop(screen.getByText("Add photo").closest("label")!, {
       dataTransfer: { files: [new File(["g"], "anim.gif", { type: "image/gif" })] },
     });
     expect(

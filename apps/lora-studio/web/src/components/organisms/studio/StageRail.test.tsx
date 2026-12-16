@@ -39,7 +39,7 @@ describe("StageRail", () => {
     expect(unreached.map((text) => text.replace(/^\d/, "").split(",")[0])).toEqual(["Train", "Review", "Publish"]);
   });
 
-  it("counts the finished stages in dots and words", () => {
+  it("marks finished stages done in words, with no progress dots or count", () => {
     render(
       <StageRail
         workflowId="wf-1"
@@ -48,11 +48,11 @@ describe("StageRail", () => {
       />,
     );
 
-    // No status line under a stage's name; each finished stage fills a dot, counted in words.
+    // No status line under a stage's name, and no dots or "N of M stages done" summary.
     expect(screen.queryByText("3 references · SDXL")).toBeNull();
-    expect(screen.getByText("1 of 5 stages done")).toBeTruthy();
-    expect(document.querySelectorAll('[data-stage-dot="done"]')).toHaveLength(1);
-    expect(document.querySelectorAll('[data-stage-dot="current"]')).toHaveLength(1);
+    expect(screen.queryByText(/stages done/)).toBeNull();
+    expect(document.querySelectorAll("[data-stage-dot]")).toHaveLength(0);
+    expect(screen.getByRole("link", { name: /^Subject\s*, done/ })).toBeTruthy();
   });
 
   it("says Publish is done once a site has its link", () => {
@@ -65,7 +65,6 @@ describe("StageRail", () => {
     );
 
     expect(screen.getByRole("link", { name: /^Publish\s*, done/ }).getAttribute("aria-current")).toBe("step");
-    expect(screen.getByText("5 of 5 stages done")).toBeTruthy();
   });
 
   it("still names the stages while the LoRA is loading, with nothing linked", () => {

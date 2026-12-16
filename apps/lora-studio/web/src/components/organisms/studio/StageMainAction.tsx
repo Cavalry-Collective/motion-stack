@@ -9,6 +9,14 @@ import { cn } from "@/lib/cn";
  * there is only ever one primary on screen. StudioLayout keeps room for the bar under the
  * content, so the last tile is never covered.
  */
+/**
+ * For a stage's PageHeader: at `lg` and up the title and its main action stay pinned to
+ * the top while the stage scrolls, so the next step is always one click away. Below
+ * `lg` the action is already pinned to the bottom (StageMainAction), so the header scrolls.
+ */
+export const STICKY_STAGE_HEADER =
+  "lg:sticky lg:top-[0px] lg:z-chrome lg:-mt-3 lg:border-b lg:border-border lg:bg-background lg:py-3";
+
 export function StageMainAction({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div

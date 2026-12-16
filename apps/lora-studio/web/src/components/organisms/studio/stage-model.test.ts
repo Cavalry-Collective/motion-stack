@@ -13,7 +13,6 @@ import {
   stageForStep,
   stageSegments,
   stageStatus,
-  stagesDone,
 } from "./stage-model";
 
 const expand = (currentStep: string) => ({ currentStep, sourceMode: "dataset_expand" as const });
@@ -71,7 +70,6 @@ describe("reachability and status", () => {
     expect(stageStatus("train", progress)).toBe("current");
     expect(stageStatus("test", progress)).toBe("locked");
     expect(stageStatus("publish", progress)).toBe("locked");
-    expect(stagesDone(progress)).toBe(2);
   });
 
   it("marks Train done once a run succeeded and Publish done once any site has the link", () => {
@@ -80,7 +78,6 @@ describe("reachability and status", () => {
     const published = { ...expand("deliver"), trained: true, publishedOn: ["civitai"] };
     expect(stageStatus("publish", expand("deliver"))).toBe("current");
     expect(stageStatus("publish", published)).toBe("done");
-    expect(stagesDone(published)).toBe(5);
   });
 
   it("treats the legacy source step as references", () => {

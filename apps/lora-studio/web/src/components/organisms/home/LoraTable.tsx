@@ -19,6 +19,7 @@ import {
   TableToolbar,
 } from "@/components/molecules/DataTable";
 import { useConfirm } from "@/components/molecules/ConfirmDialog";
+import { RenameActions } from "@/components/molecules/RenameActions";
 import { EmptyState } from "@/components/molecules/EmptyState";
 import { ErrorState } from "@/components/molecules/ErrorState";
 import { Pagination } from "@/components/molecules/Pagination";
@@ -792,7 +793,7 @@ function LoraTableHead({
 }
 
 /**
- * Rename in place: Enter or leaving the field saves; Escape keeps the name.
+ * Rename in place: Enter or the tick saves; Escape or the cross keeps the name.
  * Enter and Escape hand focus back to the row; leaving with Tab keeps wherever Tab went.
  */
 function RenameField({
@@ -806,36 +807,28 @@ function RenameField({
 }) {
   const [draft, setDraft] = useState(name);
   const ref = useRef<HTMLInputElement>(null);
-  const cancelled = useRef(false);
-  const committed = useRef(false);
   useEffect(() => {
     ref.current?.focus();
     ref.current?.select();
   }, []);
   return (
-    <Input
-      ref={ref}
-      size="sm"
-      // The name's own size and weight, with its first letter where the link's was, so
-      // the field reads as the same name being edited.
-      className="-ml-[calc(var(--control-padding-x-sm)+var(--border-1))] w-[calc(100%+var(--control-padding-x-sm)+var(--border-1))] text-200 font-medium"
-      aria-label={t("home.rename_label", { name })}
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          committed.current = true;
-          onDone(draft, true);
-        }
-        if (event.key === "Escape") {
-          cancelled.current = true;
-          onCancel();
-        }
-      }}
-      onBlur={() => {
-        if (!cancelled.current && !committed.current) onDone(draft, false);
-      }}
-    />
+    <span className="flex items-center gap-1">
+      <Input
+        ref={ref}
+        size="sm"
+        // The name's own size and weight, with its first letter where the link's was, so
+        // the field reads as the same name being edited.
+        className="-ml-[calc(var(--control-padding-x-sm)+var(--border-1))] min-w-[0px] flex-1 text-200 font-medium"
+        aria-label={t("home.rename_label", { name })}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") onDone(draft, true);
+          if (event.key === "Escape") onCancel();
+        }}
+      />
+      <RenameActions onSave={() => onDone(draft, true)} onCancel={onCancel} />
+    </span>
   );
 }
 

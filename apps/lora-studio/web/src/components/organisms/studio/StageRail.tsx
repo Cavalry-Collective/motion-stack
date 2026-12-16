@@ -11,8 +11,7 @@ import { Link } from "@/lib/navigation";
 import { STUDIO_STAGES, routes } from "@/lib/routes";
 import type { StudioStage } from "@/lib/routes";
 
-import { StageDots } from "./StageDots";
-import { isStageReachable, stageStatus, stagesDone } from "./stage-model";
+import { isStageReachable, stageStatus } from "./stage-model";
 import type { StageSummaryInput } from "./stage-model";
 
 const STAGE_LABEL_KEY: Record<StudioStage, MessageKey> = {
@@ -122,16 +121,6 @@ export function StageRail({
           );
         })}
       </ol>
-      {workflow ? (
-        // At `lg` and up only: below that the rail is a strip, and the studio header
-        // carries the dots instead, so they are never shown twice.
-        <div className="mx-2 mt-4 flex items-center gap-3 border-t border-border pt-4 max-lg:hidden">
-          <StageDots progress={workflow} />
-          <span className="text-caption text-muted-foreground">
-            {t("studio.stages_done", { count: stagesDone(workflow), total: STUDIO_STAGES.length })}
-          </span>
-        </div>
-      ) : null}
     </nav>
   );
 }

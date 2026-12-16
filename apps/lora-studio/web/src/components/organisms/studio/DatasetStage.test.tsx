@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { expandWorkflow, regenerateItem, runCaptions, updateItem } from "@/services/dataset";
+import { expandWorkflow, regenerateItem, runCaptions } from "@/services/dataset";
 import type { DatasetItem } from "@/services/dataset";
 import { terminateJob } from "@/services/jobs";
 import type { Job } from "@/services/jobs";
@@ -511,9 +511,8 @@ describe("Generating", () => {
     datasetItems.state.items = [item("S01"), item("S02"), item("S03"), item("R01", { label: "reference photo", instruction: null })];
     const complete = renderStage(lora({ plan: WRITTEN, itemSummary: { total: 4, captioned: 0, byStatus: {} } }));
     expect(screen.getByText(/^All \d generated$/)).toBeTruthy();
-    // The unedited reference photo is part of the set, and its tile says so.
-    const reference = screen.getByRole("button", { name: "Open Your photo, unedited" }).closest("figure, li, div")!.parentElement!;
-    expect(within(reference).getByText("Your photo")).toBeTruthy();
+    // The unedited reference photo is part of the set, but not one of the tiles.
+    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(3);
     complete.unmount();
 
     // The estimate knows nothing of the GPU queue, so it is not given while the batch waits.
@@ -527,7 +526,7 @@ describe("Generating", () => {
 });
 
 describe("Generating, after a retry", () => {
-  it("stays in Review with captions in view while one image is redone, and says where it is", () => {
+  it("stays in Review while one image is redone, and says where it is", () => {
     datasetItems.state.items = [item("S01", { status: "generating" }), item("S02")];
     datasetItems.state.jobs = [
       { id: "job-item", type: "dataset_item", status: "queued", progress: null, createdAt: new Date().toISOString() } as Job,
@@ -535,7 +534,7 @@ describe("Generating, after a retry", () => {
     renderStage(lora({ plan: WRITTEN, itemSummary: { total: 2, captioned: 2, byStatus: {} } }));
 
     expect(screen.queryByRole("button", { name: "Stop generating" })).toBe(null);
-    expect(screen.getByText("a portrait S02")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(2);
     expect(screen.getByText(/^Waiting for GPU \(/)).toBeTruthy();
   });
 
@@ -688,10 +687,10 @@ describe("Review", () => {
     const tile = screen.getAllByRole("button", { name: /^Open / })[1];
     tile.focus();
     await user.keyboard("{Enter}");
-    // The slot's description names the drawer; its id is the small print under it.
+    // The slot's description names the drawer; no slot id is shown.
     const drawer = await screen.findByRole("region", { name: "front" });
     expect(within(drawer).getByRole("heading", { name: "front" })).toBeTruthy();
-    expect(within(drawer).getByText("S02")).toBeTruthy();
+    expect(within(drawer).queryByText("S02")).toBe(null);
     await waitFor(() => expect(document.activeElement).toBe(drawer));
 
     // Escape inside the instruction belongs to the field and keeps the drawer open.
@@ -709,36 +708,31 @@ describe("Review", () => {
     expect(named()).toEqual([]);
   });
 
-  it("keeps an edited caption, and shows the trigger word once whether or not the caption starts with it", async () => {
+  it("shows captions read-only in the drawer, none under the tiles, and the creator's photo in the bar", async () => {
     const user = userEvent.setup();
-    vi.mocked(updateItem).mockRejectedValueOnce(new Error("boom")).mockResolvedValue({} as DatasetItem);
-    renderStage(reviewing([item("S01"), item("S02"), item("S03", { caption: "ava_lora, a portrait S03" })]));
-    expect(screen.getAllByText("ava_lora,")).toHaveLength(3);
-    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent === "ava_lora, a portrait S03")).toBeTruthy();
+    renderStage(
+      reviewing([
+        item("S01"),
+        item("S02"),
+        item("S03", { caption: "ava_lora, a portrait S03" }),
+        item("R01", { label: "reference photo", instruction: null }),
+      ]),
+    );
+    // No caption under any tile, no image count and no way to edit or redo captions.
+    expect(screen.queryByText(/a portrait S0/)).toBe(null);
+    expect(screen.queryByText(/^[34] images$/)).toBe(null);
+    expect(screen.queryByRole("checkbox", { name: "Show captions" })).toBe(null);
+    expect(screen.queryByRole("button", { name: "Rewrite captions" })).toBe(null);
+    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(3);
 
     await user.click(screen.getAllByRole("button", { name: /^Open / })[2]);
-    expect((screen.getByRole("textbox", { name: "Caption" }) as HTMLTextAreaElement).value).toBe("ava_lora, a portrait S03");
-    expect(screen.queryByText("ava_lora", { exact: true })).toBe(null);
+    expect(await screen.findByText("ava_lora, a portrait S03")).toBeTruthy();
+    expect(screen.getByText("Rewritten automatically with the image")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /Caption/ })).toBe(null);
 
-    await user.click(screen.getAllByRole("button", { name: /^Open / })[0]);
-    // The drawer swaps to the next image after the click, not during it. A caption without
-    // the trigger word says, in its label, that training adds it.
-    const withNote = { name: "Caption · training adds ava_lora first" };
-    await waitFor(() => expect((screen.getByRole("textbox", withNote) as HTMLTextAreaElement).value).toBe("a portrait S01"));
-    const caption = screen.getByRole("textbox", withNote) as HTMLTextAreaElement;
-    expect(screen.getByText("ava_lora", { exact: true })).toBeTruthy();
-    await user.clear(caption);
-    await user.type(caption, "a smiling portrait");
-    await user.tab();
-    expect(updateItem).toHaveBeenCalledWith("item-S01", { caption: "a smiling portrait" });
-
-    // A failed save is reported under the caption, and goes when the drawer closes.
-    const failure = await screen.findByRole("alert");
-    expect(caption.parentElement!.parentElement!.contains(failure)).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Close" }));
-    await user.click(screen.getAllByRole("button", { name: /^Open / })[0]);
-    await screen.findByRole("textbox", withNote);
-    expect(screen.queryByRole("alert")).toBe(null);
+    // The photo trains with the set; the bar shows it, and it opens like a tile.
+    await user.click(screen.getByRole("button", { name: /^Your photo/ }));
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toContain("image=item-R01"));
   });
 
   it("does not continue to training with fewer images than training needs, and says why when pressed", async () => {
@@ -792,31 +786,17 @@ describe("Review", () => {
     expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "targets" });
   });
 
-  it("rewrites every caption after a confirm that names the count, and a stalled run offers Try again", async () => {
+  it("offers Try again when a caption run stalls", async () => {
     const user = userEvent.setup();
-    // Clearing a caption is what the next read of the list shows.
-    vi.mocked(updateItem).mockImplementation(async (id) => {
-      datasetItems.state.items = (datasetItems.state.items as DatasetItem[]).map((each) =>
-        each.id === id ? { ...each, caption: null } : each,
-      );
-      return {} as DatasetItem;
-    });
     vi.mocked(runCaptions)
       .mockRejectedValueOnce(new ApiError({ code: REQUEST_TIMEOUT_CODE, message: "timed out", status: 0 }))
       .mockResolvedValueOnce({} as Awaited<ReturnType<typeof runCaptions>>);
-    renderStage(reviewing(trainableItems(12)));
+    renderStage(reviewing([...trainableItems(11), item("S01", { caption: null })]));
 
-    await user.click(screen.getByRole("button", { name: "Rewrite captions" }));
-    const dialog = await screen.findByRole("alertdialog", { name: "Rewrite all 12 captions?" });
-    expect(within(dialog).getByText("Captions you edited are replaced too.")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Rewrite 12 captions" }));
-
-    await waitFor(() => expect(runCaptions).toHaveBeenCalledWith("wf-1", { style: "natural_language", scope: "missing", overwrite_edited: true }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("This is taking longer than usual.");
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(runCaptions).toHaveBeenCalledTimes(2));
-    // One run per press: the captions the rewrite cleared do not start a run of their own.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(runCaptions).toHaveBeenCalledTimes(2);
   });

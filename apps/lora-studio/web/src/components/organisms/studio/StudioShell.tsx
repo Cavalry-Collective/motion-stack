@@ -250,7 +250,6 @@ export function StudioShell({
       <StaleHoldArea stale={!confirmed}>
         <StudioHeader
           workflow={current}
-          stageProgress={current}
           saveState={saveState}
           setSaveState={setSaveState}
           applyWorkflow={applyWorkflow}

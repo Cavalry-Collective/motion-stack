@@ -18,7 +18,7 @@ import { workerFailureMessage } from "@/lib/error-message";
 import { BAND_RATIO, BAND_TITLE_KEY, captionFor } from "../wizard/composition-model";
 import { PlanFigure } from "../wizard/PlanFigure";
 import type { GalleryEntry } from "./dataset-stage-model";
-import { displayLabel, instructionFor, isWaiting, startsWithTrigger } from "./dataset-stage-model";
+import { displayLabel, instructionFor, isWaiting } from "./dataset-stage-model";
 import type { DatasetPhase } from "./stage-model";
 
 /** What a batch item the creator stopped says (terminate-jobs.js `STOPPED_REASON`). */
@@ -27,7 +27,7 @@ const STOPPED_REASON = "stopped";
 /** How long a write may run before the drawer says it is slow (services/http.ts READ_TIMEOUT_MS). */
 export const SLOW_WRITE_MS = 10_000;
 
-type DrawerAction = "save" | "save-caption" | "regenerate-instruction" | "regenerate-image" | "refine" | "remove";
+type DrawerAction = "save" | "regenerate-instruction" | "regenerate-image" | "refine" | "remove";
 
 /**
  * The one drawer every Dataset phase opens a tile in (design/studio-redesign.html
@@ -38,7 +38,6 @@ type DrawerAction = "save" | "save-caption" | "regenerate-instruction" | "regene
 export function ImageDrawer({
   entry,
   phase,
-  triggerWord,
   busy,
   canRemove,
   asSheet,
@@ -48,14 +47,12 @@ export function ImageDrawer({
   onDirtyChange,
   onSaveInstruction,
   onRegenerateInstruction,
-  onSaveCaption,
   onRegenerateImage,
   onRefineImage,
   onRemove,
 }: {
   entry: GalleryEntry;
   phase: DatasetPhase;
-  triggerWord: string | null;
   busy: boolean;
   canRemove: boolean;
   /** Render as a bottom sheet over the grid (narrow screens) instead of a side panel. */
@@ -72,7 +69,6 @@ export function ImageDrawer({
   onDirtyChange: (dirty: boolean) => void;
   onSaveInstruction: (text: string) => void;
   onRegenerateInstruction: () => void;
-  onSaveCaption: (text: string) => void;
   onRegenerateImage: (instruction: string) => void;
   /** Edits the image on screen with a correction, leaving the planned instruction as it is. */
   onRefineImage: (refinement: string) => void;
@@ -81,17 +77,11 @@ export function ImageDrawer({
   const { slot, item } = entry;
   const [instruction, setInstruction] = useState(instructionFor(entry));
   const [instructionFrom, setInstructionFrom] = useState(instructionFor(entry));
-  const [caption, setCaption] = useState(item?.caption ?? "");
   const [refinement, setRefinement] = useState("");
-  const [captionFrom, setCaptionFrom] = useState(item?.caption ?? "");
   // A rewrite or a regenerate elsewhere replaces what the fields hold.
   if (instructionFor(entry) !== instructionFrom) {
     setInstructionFrom(instructionFor(entry));
     setInstruction(instructionFor(entry));
-  }
-  if ((item?.caption ?? "") !== captionFrom) {
-    setCaptionFrom(item?.caption ?? "");
-    setCaption(item?.caption ?? "");
   }
 
   // Which button started the write in flight, so only that one shows it, and which one
@@ -238,7 +228,7 @@ export function ImageDrawer({
   // A failure or a slow write is reported under the control that started it, so it is in
   // view beside what the creator just touched. The rest share the action footer.
   const feedbackAt =
-    lastAction === "refine" && refineShown ? "refine" : lastAction === "save-caption" && captionShown ? "caption" : "footer";
+    lastAction === "refine" && refineShown ? "refine" : "footer";
   const feedback =
     slow || actionError ? (
       <div ref={feedbackRef} className="grid gap-2">
@@ -252,26 +242,11 @@ export function ImageDrawer({
     ) : null;
   const feedbackFor = (place: typeof feedbackAt) => (feedbackAt === place ? feedback : null);
 
-  // Training puts the trigger word first (dataset-zip.js); the label says so only while
-  // the caption does not already start with it.
-  const triggerNote =
-    triggerWord && !startsWithTrigger(caption, triggerWord) ? (
-      <>
-        {"· "}
-        {t("dataset.caption_trigger_note")
-          .split("{trigger}")
-          .flatMap((part, index) => (index === 0 ? [part] : [<span key={index} className="font-mono">{triggerWord}</span>, part]))}
-      </>
-    ) : undefined;
-
   const hasActions = phase === "instructions" || (phase === "review" && Boolean(item)) || canRemove;
 
   const body = (
     <>
-      <p className="m-0 text-caption text-muted-foreground">
-        {slot?.band ? `${t(BAND_TITLE_KEY[slot.band])} · ` : null}
-        <span className="font-mono">{slot?.slotId ?? item?.label ?? entry.key}</span>
-      </p>
+      {slot?.band ? <p className="m-0 text-caption text-muted-foreground">{t(BAND_TITLE_KEY[slot.band])}</p> : null}
       {failed && item?.error ? (
         <p className="m-0 text-caption text-destructive">
           {item.error === STOPPED_REASON ? t("dataset.status_stopped") : workerFailureMessage(item.error, "image")}
@@ -311,24 +286,15 @@ export function ImageDrawer({
         </Inset>
       ) : null}
 
-      {/* Captions are written in one pass before training; until then the box would only
-          be empty. */}
+      {/* Read-only: a caption describes its image, so it is rewritten with the image and
+          never edited by hand. Written in one pass before training; until then it is empty. */}
       {captionShown ? (
         <div className="grid gap-1">
-          <Field label={t("dataset.caption")} labelNote={triggerNote}>
-            <Textarea
-              rows={4}
-              value={caption}
-              disabled={busy}
-              onChange={(event) => setCaption(event.target.value)}
-              onBlur={() => {
-                if (caption.trim() === (item?.caption ?? "").trim()) return;
-                setLastAction("save-caption");
-                onSaveCaption(caption.trim());
-              }}
-            />
-          </Field>
-          {feedbackFor("caption")}
+          <span className="text-200 font-medium">
+            {t("dataset.caption")}{" "}
+            <span className="text-caption font-normal text-muted-foreground">{t("dataset.caption_auto_note")}</span>
+          </span>
+          <p className="m-0 text-200 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">{item?.caption}</p>
         </div>
       ) : null}
 

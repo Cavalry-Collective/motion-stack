@@ -45,13 +45,18 @@ describe("StudioHeader", () => {
     expect(screen.getByText("Saving…")).toBeTruthy();
   });
 
-  it("renames on Enter and hands the saved workflow back", async () => {
+  it("keeps an edit open when focus leaves, saves on the tick and hands the saved workflow back", async () => {
     updateWorkflowMock.mockResolvedValue({ ...lora, name: "Ava v2" } as Workflow);
     const { field, applyWorkflow, setSaveState } = setup();
     const user = userEvent.setup();
 
     await user.clear(field);
-    await user.type(field, "Ava v2{Enter}");
+    await user.type(field, "Ava v2");
+    await user.tab();
+    expect(updateWorkflowMock).not.toHaveBeenCalled();
+    expect((field as HTMLInputElement).value).toBe("Ava v2");
+
+    await user.click(screen.getByRole("button", { name: "Save name" }));
 
     await waitFor(() => expect(updateWorkflowMock).toHaveBeenCalledWith("wf-1", { name: "Ava v2" }));
     expect(applyWorkflow).toHaveBeenCalledWith(expect.objectContaining({ name: "Ava v2" }));
@@ -86,7 +91,7 @@ describe("StudioHeader", () => {
     const user = userEvent.setup();
 
     await user.clear(field);
-    await user.tab();
+    await user.type(field, "{Enter}");
 
     expect(updateWorkflowMock).not.toHaveBeenCalled();
     expect((field as HTMLInputElement).value).toBe("Ava");

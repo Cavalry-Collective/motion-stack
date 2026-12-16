@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 
 import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
@@ -20,6 +21,7 @@ import { Tile, TileGrid, tileTone } from "@/components/molecules/Tile";
 import { PageHeader } from "@/components/templates/Page";
 import { t, tCount } from "@/i18n";
 import type { MessageKey } from "@/i18n";
+import { cn } from "@/lib/cn";
 import { errorCorrelationId, errorMessage } from "@/lib/error-message";
 import { useNavigationState, useRouter } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
@@ -48,7 +50,7 @@ import type {
 
 import type { SaveState } from "../wizard/WizardShell";
 import { useDatasetItems } from "../wizard/use-dataset-items";
-import { StageMainAction } from "./StageMainAction";
+import { STICKY_STAGE_HEADER, StageMainAction } from "./StageMainAction";
 import type { StudioHandoff } from "./StudioShell";
 import {
   MAX_UPLOADED_IMAGES,
@@ -422,7 +424,7 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
     <div ref={rootRef} className="grid gap-4">
       <PageHeader
         title={t("subject.title")}
-        className="mb-0"
+        className={cn("mb-0", STICKY_STAGE_HEADER)}
         actions={
           <StageMainAction>
           <div className="grid justify-items-end gap-1 max-lg:justify-items-stretch">
@@ -469,7 +471,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
               name={TRIGGER_FIELD}
               value={trigger}
               invalid={triggerInvalid}
-              className="font-mono"
               spellCheck={false}
               onChange={(event) => {
                 const next = event.target.value;
@@ -526,6 +527,8 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
 
         <Field label={t("subject.effort_label")} help={<EffortHelp />}>
           {(control) => (
+            // Sized to its buttons like the model family above, not stretched across the card.
+            <div className="flex">
             <SegmentedControl
               label={t("subject.effort_label")}
               aria-describedby={control["aria-describedby"]}
@@ -534,6 +537,7 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
               disabled={locks.effort}
               onValueChange={(next) => void choose(next, effort, setEffort, { effort: next }, "details")}
             />
+            </div>
           )}
         </Field>
         {errorAt("details")}
@@ -746,9 +750,14 @@ function ReferencePhotos({
           {uploads.pending.map((filename) => (
             <PendingTile key={`pending-${filename}`} filename={filename} ratio="portrait" />
           ))}
+          {slotsLeft > 0 && !locked && !uploads.uploading ? (
+            <AddPhotoTile slotsLeft={slotsLeft} busy={creating} onFiles={(files) => void handleFiles(files)} />
+          ) : null}
         </TileGrid>
       ) : null}
-      {slotsLeft > 0 && !locked ? (
+      {/* Once a photo is in, the next one is added from the tile at the end of the row,
+          so the photos stay where they are instead of the drop area pushing them down. */}
+      {references.length === 0 && !uploads.uploading && slotsLeft > 0 && !locked ? (
         <Dropzone
           title={t("references.dropzone_title")}
           hint={tCount("references.slots_left", slotsLeft)}
@@ -770,6 +779,46 @@ function ReferencePhotos({
         </ErrorText>
       ) : null}
     </>
+  );
+}
+
+/** The last tile of the reference row: pick or drop more photos, up to the four slots. */
+function AddPhotoTile({ slotsLeft, busy, onFiles }: { slotsLeft: number; busy: boolean; onFiles: (files: FileList) => void }) {
+  const [over, setOver] = useState(false);
+  return (
+    <label
+      className={cn(
+        "grid aspect-[3/4] cursor-pointer place-content-center justify-items-center gap-1 rounded-2 border border-dashed border-border-strong p-2 text-center text-muted-foreground hover:bg-muted hover:text-foreground has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring",
+        over && "bg-muted text-foreground",
+        busy && "pointer-events-none opacity-60",
+      )}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        if (event.dataTransfer.files.length > 0) onFiles(event.dataTransfer.files);
+      }}
+    >
+      <Plus aria-hidden className="size-(--icon-size-md)" />
+      <span className="text-200 font-medium">{t("references.add_photo")}</span>
+      <span className="text-caption">{tCount("references.slots_left", slotsLeft)}</span>
+      <input
+        type="file"
+        className="sr-only"
+        accept={REFERENCE_TYPES}
+        multiple
+        disabled={busy}
+        aria-label={t("references.add_alt")}
+        onChange={(event) => {
+          if (event.target.files && event.target.files.length > 0) onFiles(event.target.files);
+          event.target.value = "";
+        }}
+      />
+    </label>
   );
 }
 

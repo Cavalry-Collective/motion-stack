@@ -6,7 +6,6 @@ import type { PlanSlot } from "@/services/workflows";
 
 import {
   bandProgress,
-  captionParts,
   displayLabel,
   focusLabelKey,
   galleryEntries,
@@ -18,7 +17,6 @@ import {
   resolvePhase,
   reviewBlocker,
   runningGeneration,
-  startsWithTrigger,
 } from "./dataset-stage-model";
 
 const slot = (slotId: string, overrides: Partial<PlanSlot> = {}) =>
@@ -160,24 +158,6 @@ it("names a Focus position by the slider's nearest tick", () => {
     "composition.focus_body",
     "composition.focus_body",
   ]);
-});
-
-describe("captionParts", () => {
-  it("lifts out a trigger word the caption already starts with", () => {
-    expect(captionParts("me1char, A direct portrait", "me1char")).toEqual({ trigger: "me1char", text: "A direct portrait" });
-    expect(startsWithTrigger(" me1char, A direct portrait", "me1char")).toBe(true);
-  });
-
-  it("adds the trigger word in front of a caption that lacks it", () => {
-    expect(captionParts("A direct portrait", "me1char")).toEqual({ trigger: "me1char", text: "A direct portrait" });
-    expect(captionParts("Me1char, A portrait", "me1char")).toEqual({ trigger: "me1char", text: "Me1char, A portrait" });
-    expect(startsWithTrigger("me1charx, A portrait", "me1char")).toBe(false);
-  });
-
-  it("shows the caption alone when the LoRA has no trigger word", () => {
-    expect(captionParts("A direct portrait", null)).toEqual({ trigger: null, text: "A direct portrait" });
-    expect(startsWithTrigger("A direct portrait", null)).toBe(false);
-  });
 });
 
 it("drops the axis names from an axis plan's label and keeps other labels as written", () => {

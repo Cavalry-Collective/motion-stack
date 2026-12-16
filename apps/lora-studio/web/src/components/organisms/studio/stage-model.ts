@@ -71,11 +71,6 @@ export function stageStatus(stage: StudioStage, progress: StageProgress): StageS
   return position === reached ? "current" : "locked";
 }
 
-/** How many of the five stages are finished; each one fills a dot. */
-export function stagesDone(progress: StageProgress): number {
-  return STUDIO_STAGES.filter((stage) => stageStatus(stage, progress) === "done").length;
-}
-
 /** Where a stage opens when no step is asked for: the furthest step reached inside it. */
 export function stageEntrySegment(stage: StudioStage, progress: WizardProgress): WizardSegment {
   const segments = stageSegments(stage, progress.sourceMode);
