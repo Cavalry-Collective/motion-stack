@@ -266,3 +266,27 @@ test("saved recipes drop their fixed repeat count for the step budget, and the s
   }
   await assertColumnRoundTrip(migration, "training_targets", "shipped_epoch");
 });
+
+test("a LoRA stores five reference photos, and reverting keeps a fifth photo already stored", async () => {
+  const photos = 5;
+  const url = scratchUrl.toString();
+  await migrate(url, "up");
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  const workflow = async (name) =>
+    (await client.query(`INSERT INTO workflows (name, trigger_word, type, family) VALUES ($1, $1, 'character', 'sdxl') RETURNING id`, [name])).rows[0].id;
+  const addPhoto = (workflowId, position) =>
+    client.query(`INSERT INTO "references" (workflow_id, position, pathname) VALUES ($1, $2, $3)`, [workflowId, position, `ref-${position}.png`]);
+  try {
+    const full = await workflow("photos1");
+    for (let position = 1; position <= photos; position += 1) await addPhoto(full, position);
+    await assert.rejects(addPhoto(await workflow("photos2"), photos + 1));
+    await migrate(url, "down", stepsToRevert("1797465600000_allow_fifth_reference"));
+    const { rows } = await client.query(`SELECT count(*)::int AS count FROM "references" WHERE workflow_id = $1`, [full]);
+    assert.equal(rows[0].count, photos);
+    await assert.rejects(addPhoto(await workflow("photos3"), 5));
+  } finally {
+    await client.end();
+  }
+  await migrate(url, "up");
+});
