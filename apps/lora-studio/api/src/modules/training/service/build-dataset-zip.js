@@ -11,6 +11,7 @@ import {
   imageExtension,
   imageStem,
   MANIFEST_NAME,
+  photoEntries,
 } from "../domain/dataset-zip.js";
 
 /**
@@ -34,9 +35,11 @@ export function makeBuildDatasetZip({ itemVersionsRepo, storagePort }) {
    *   triggerWord: string,
    *   items: { id: string, caption: string, currentVersionId: string }[],
    *   resolution: number,
+   *   photos?: { pathname: string }[],
+   *   photoRepeats?: number,
    * }} input
    */
-  return async function buildDatasetZip({ workflowId, triggerWord, items, resolution }) {
+  return async function buildDatasetZip({ workflowId, triggerWord, items, resolution, photos = [], photoRepeats = 0 }) {
     // Resolved before the archive is opened so a missing version fails cleanly rather
     // than half way through a stream.
     const entries = [];
@@ -53,6 +56,15 @@ export function makeBuildDatasetZip({ itemVersionsRepo, storagePort }) {
         extension: imageExtension(version.pathname),
         locator: version.pathname,
         caption: captionWithTrigger({ triggerWord, caption: item.caption }),
+      });
+    }
+
+    for (const photo of photoEntries({ triggerWord, photos, repeats: photoRepeats })) {
+      entries.push({
+        stem: imageStem(entries.length),
+        extension: imageExtension(photo.locator),
+        locator: photo.locator,
+        caption: photo.caption,
       });
     }
 

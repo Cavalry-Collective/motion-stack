@@ -37,9 +37,13 @@ export function makeTrainingSubmitter({
   uploadTokenPort,
 }) {
   /**
-   * @param {{ workflowId: string, target: object, workflow: object, datasetLocator: string, imageCount: number, seed?: number, finalSamples?: object[] | null }} input
+   * `record` is what the train call knows beside the input — the dataset's fingerprint and
+   * size, the photo repeats, the retrain reason and the test prompts' words. It is stored
+   * on the job, so the next version can compare against this one.
+   *
+   * @param {{ workflowId: string, target: object, workflow: object, datasetLocator: string, imageCount: number, seed?: number, finalSamples?: object[] | null, record?: object | null }} input
    */
-  async function submit({ workflowId, target, workflow, datasetLocator, imageCount, seed, finalSamples = null }) {
+  async function submit({ workflowId, target, workflow, datasetLocator, imageCount, seed, finalSamples = null, record = null }) {
     const endpointId = await runpodEndpoints.forKind("lora_train");
 
     const catalogEntry = await checkpointsRepo.findById(target.checkpointId);
@@ -74,11 +78,11 @@ export function makeTrainingSubmitter({
       callbacks: callbacksFor(job, prefix),
     });
 
-    return dispatch({ endpointId, input, job, run });
+    return dispatch({ endpointId, input, job, run, record });
   }
 
   /** Requeue replays the previous job's recorded input against a fresh run. */
-  async function resubmit({ workflowId, target, previousInput }) {
+  async function resubmit({ workflowId, target, previousInput, previousRecord = null }) {
     const endpointId = await runpodEndpoints.forKind("lora_train");
 
     const run = await runsRepo.insert({ targetId: target.id });
@@ -93,7 +97,7 @@ export function makeTrainingSubmitter({
     const prefix = buildRunUploadPrefix({ workflowId, runId: run.id });
     const input = rebindTrainInput(previousInput, { prefix, callbacks: callbacksFor(job, prefix) });
 
-    return dispatch({ endpointId, input, job, run });
+    return dispatch({ endpointId, input, job, run, record: previousRecord });
   }
 
   /**
@@ -110,7 +114,8 @@ export function makeTrainingSubmitter({
     };
   }
 
-  async function dispatch({ endpointId, input, job, run }) {
+  async function dispatch({ endpointId, input, job, run, record }) {
+    const training = record ? { training: record } : {};
     try {
       const submission = await runpodPort.submit(
         endpointId,
@@ -120,7 +125,7 @@ export function makeTrainingSubmitter({
       );
       const status = toJobStatus(submission.status) ?? "queued";
       await jobsRepo.update(job.id, {
-        payload: { endpointId, input },
+        payload: { endpointId, input, ...training },
         runpodRequestId: submission.id,
         status,
       });
@@ -131,6 +136,7 @@ export function makeTrainingSubmitter({
           payload: {
             endpointId,
             input,
+            ...training,
             policy: RUNPOD_JOB_POLICIES.lora_train,
             submissionOutcome: "unknown",
           },
@@ -140,7 +146,7 @@ export function makeTrainingSubmitter({
         return runsRepo.update(run.id, { status: "queued", jobId: job.id });
       }
       await jobsRepo.update(job.id, {
-        payload: { endpointId, input },
+        payload: { endpointId, input, ...training },
         status: "failed",
         error: cause.message,
       });

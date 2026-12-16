@@ -2,6 +2,7 @@ import {
   createCheckpointSchema,
   createTargetSchema,
   listRunsQuerySchema,
+  retrainProposalQuerySchema,
   startTrainingSchema,
   updateCheckpointSchema,
   shipRunSchema,
@@ -13,7 +14,7 @@ import {
  * ring"). A handler validates with the module's Zod DTO, invokes one use case, and maps
  * the result out.
  */
-export function trainingRoutes({ manageTargets, manageCheckpoints, startTraining, manageRuns }) {
+export function trainingRoutes({ manageTargets, manageCheckpoints, startTraining, retrainProposal, manageRuns }) {
   return async function routes(app) {
     // The Train stage's checkpoint picker and its per-family "Advanced" defaults come
     // from the same catalogue the train call resolves against, so the two can never drift.
@@ -63,6 +64,10 @@ export function trainingRoutes({ manageTargets, manageCheckpoints, startTraining
       const result = await startTraining(request.params.id, startTrainingSchema.parse(request.body ?? {}));
       return reply.code(201).send(result);
     });
+
+    app.get("/workflows/:id/retrain-proposal", async (request) =>
+      retrainProposal(request.params.id, retrainProposalQuerySchema.parse(request.query)),
+    );
 
     app.get("/workflows/:id/runs", async (request) =>
       manageRuns.listRuns(request.params.id, listRunsQuerySchema.parse(request.query)),

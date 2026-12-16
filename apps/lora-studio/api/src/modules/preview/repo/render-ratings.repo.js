@@ -1,6 +1,7 @@
 const toRating = (row) => ({
   pathname: row.pathname,
   rating: row.rating,
+  reason: row.reason,
   feedback: row.feedback,
 });
 
@@ -11,7 +12,7 @@ export function makeRenderRatingsRepo({ pool }) {
     async listByBatches(batchIds, client = pool) {
       if (batchIds.length === 0) return new Map();
       const { rows } = await client.query(
-        `SELECT batch_id, pathname, rating, feedback FROM render_ratings WHERE batch_id = ANY($1::uuid[]) ORDER BY created_at`,
+        `SELECT batch_id, pathname, rating, reason, feedback FROM render_ratings WHERE batch_id = ANY($1::uuid[]) ORDER BY created_at`,
         [batchIds],
       );
       const byBatch = new Map();
@@ -22,18 +23,19 @@ export function makeRenderRatingsRepo({ pool }) {
       return byBatch;
     },
 
-    /** Writes both fields as given; a rating with neither is removed instead. */
-    async set({ batchId, pathname, rating, feedback }, client = pool) {
-      if (rating === null && feedback === null) {
+    /** Writes every field as given; a rating with none of them is removed instead. */
+    async set({ batchId, pathname, rating, reason = null, feedback }, client = pool) {
+      if (rating === null && reason === null && feedback === null) {
         await this.remove(batchId, pathname, client);
-        return { pathname, rating: null, feedback: null };
+        return { pathname, rating: null, reason: null, feedback: null };
       }
       const { rows } = await client.query(
-        `INSERT INTO render_ratings (batch_id, pathname, rating, feedback)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (batch_id, pathname) DO UPDATE SET rating = EXCLUDED.rating, feedback = EXCLUDED.feedback
-         RETURNING pathname, rating, feedback`,
-        [batchId, pathname, rating, feedback],
+        `INSERT INTO render_ratings (batch_id, pathname, rating, reason, feedback)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (batch_id, pathname) DO UPDATE
+           SET rating = EXCLUDED.rating, reason = EXCLUDED.reason, feedback = EXCLUDED.feedback
+         RETURNING pathname, rating, reason, feedback`,
+        [batchId, pathname, rating, reason, feedback],
       );
       return toRating(rows[0]);
     },

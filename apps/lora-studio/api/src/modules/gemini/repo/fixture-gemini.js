@@ -58,12 +58,19 @@ function fixtureModelListing(prompt) {
 /** Deterministic invented token derived from the prompt so Start-form e2e is stable. */
 const SUGGESTION_STYLE = /^Style: (tags|prose)$/m;
 const SUGGESTION_IDEA = /^Idea: (.+)$/m;
+const SUGGESTION_DESCRIPTION = /^Description: (.+)$/m;
 
 /** Leaves the trigger word out on purpose, so test mode exercises the service adding it. */
 function fixturePromptSuggestion(prompt) {
   const [, style] = SUGGESTION_STYLE.exec(prompt) ?? [];
   const [, idea] = SUGGESTION_IDEA.exec(prompt) ?? [];
-  const scene = idea && !idea.startsWith("(none") ? idea.toLowerCase() : "soft window light";
+  // The creator's own words win, so each test prompt written from words stays distinct.
+  const [, description] = SUGGESTION_DESCRIPTION.exec(prompt) ?? [];
+  const scene = description
+    ? description.toLowerCase()
+    : idea && !idea.startsWith("(none")
+      ? idea.toLowerCase()
+      : "soft window light";
   return style === "tags"
     ? { prompt: `1person, solo, upper body, ${scene}, looking at viewer` }
     : { prompt: `Standing by a window in ${scene}, looking at the camera` };

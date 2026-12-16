@@ -3,7 +3,6 @@
 // that document, not the handler, is the contract, so a change to it lands here.
 
 import { buildUploadTarget } from "../../storage/domain/upload-token-port.js";
-import { captionWithTrigger } from "./dataset-zip.js";
 import { withBudgetRepeats } from "./training-params.js";
 
 /**
@@ -74,21 +73,6 @@ export const TEST_SWEEP_WEIGHTS = [0.6, 0.8, 1.0];
 /** Square render size by effort: Low trades detail for a quicker, cheaper test. */
 export const TEST_RENDER_SIZE = { low: 768, standard: 1024, max: 1024 };
 
-/**
- * The prompt a test renders when the creator has not written one: the first generated
- * image's caption, trigger-first, so it stays in the vocabulary the LoRA learned.
- *
- * @param {{ items: { status: string, currentVersionId: string | null, caption: string | null }[], triggerWord: string | null }} input
- * @returns {string | null}
- */
-export function defaultTestPrompt({ items, triggerWord }) {
-  const first = items
-    .filter((item) => item.status === "generated" && item.currentVersionId)
-    .map((item) => captionWithTrigger({ triggerWord, caption: item.caption }).trim())
-    .find(Boolean);
-  return first ? first.slice(0, 1000) : null;
-}
-
 /** How many rated prompts a retrain renders again, in the places the creator's list leaves free. */
 export const REPLAY_PROMPT_COUNT = 2;
 
@@ -96,37 +80,58 @@ export const REPLAY_PROMPT_COUNT = 2;
 export const MAX_TEST_PROMPTS = 4;
 
 /**
- * A prompt that puts the subject somewhere the training photos never did. A caption prompt
- * shows whether the LoRA learned the subject; only an unseen setting shows whether it
- * copies the training photos instead of following the prompt.
+ * The test prompts a LoRA starts with, in the creator's plain words: one that shows
+ * whether the LoRA learned the subject, then one in a setting the training photos never
+ * showed, which shows whether it copies them instead of following the prompt. The app
+ * writes each into the model's prompt format when training starts.
  */
-const NEW_SETTING = {
-  character: "walking through a busy night market, neon signs, candid photo",
-  clothing: "worn by a person walking along a beach at sunset",
-  expression: "an elderly man on a park bench in autumn",
-  pose: "a knight in armour in a castle courtyard",
-  camera_angle: "a lighthouse on a rocky coast at dusk",
-  object: "on a wooden table in a sunlit kitchen",
-  location: "at night in heavy rain",
+const LIKENESS_WORDS = {
+  character: "A portrait in soft daylight",
+  clothing: "Worn by a person standing in a plain studio",
+  expression: "A close-up portrait in soft daylight",
+  pose: "A person in a plain studio",
+  camera_angle: "A person standing in a quiet street",
+  object: "On a plain white background",
+  location: "In daylight, seen from a distance",
 };
 
-/** @param {{ type: string, triggerWord: string | null }} input */
-export function newSettingPrompt({ type, triggerWord }) {
-  const scene = NEW_SETTING[type];
-  if (!scene) return null;
-  return triggerWord ? `${triggerWord}, ${scene}` : scene;
-}
+const NEW_SETTING_WORDS = {
+  character: "Walking through a busy night market, neon signs, candid photo",
+  clothing: "Worn by a person walking along a beach at sunset",
+  expression: "An elderly man on a park bench in autumn",
+  pose: "A knight in armour in a castle courtyard",
+  camera_angle: "A lighthouse on a rocky coast at dusk",
+  object: "On a wooden table in a sunlit kitchen",
+  location: "At night in heavy rain",
+};
 
 /**
  * The test prompts a LoRA starts with, until the creator edits the list on Train: their
- * older single prompt or the first caption, then one in a setting the dataset never showed.
+ * older single prompt or the likeness words for the type, then the unseen setting.
  *
- * @param {{ testPrompt: string | null, items: Parameters<typeof defaultTestPrompt>[0]["items"], type: string, triggerWord: string | null }} input
+ * @param {{ testPrompt: string | null, type: string }} input
  * @returns {string[]}
  */
-export function defaultTestPrompts({ testPrompt, items, type, triggerWord }) {
-  const first = testPrompt?.trim() || defaultTestPrompt({ items, triggerWord });
-  return [...new Set([first, newSettingPrompt({ type, triggerWord })].filter(Boolean))];
+export function defaultTestPrompts({ testPrompt, type }) {
+  const first = testPrompt?.trim() || LIKENESS_WORDS[type];
+  return [...new Set([first, NEW_SETTING_WORDS[type]].filter(Boolean))];
+}
+
+/**
+ * The model prompts earlier tests of a target wrote from the creator's words, by those
+ * words. A retrain reuses them, so each version renders the very same prompt.
+ *
+ * @param {{ request: { source?: string, renders?: { prompt?: string, description?: string }[] } }[]} targetBatches
+ * @returns {Map<string, string>}
+ */
+export function writtenTestPrompts(targetBatches) {
+  const written = new Map();
+  for (const batch of targetBatches.filter((each) => each.request?.source === "training")) {
+    for (const render of batch.request.renders ?? []) {
+      if (render.description && render.prompt && !written.has(render.description)) written.set(render.description, render.prompt);
+    }
+  }
+  return written;
 }
 
 /**
@@ -211,7 +216,7 @@ export function rebindTrainInput(previousInput, { prefix, callbacks }) {
 
 /**
  * The worker's progress body (apps/lora-studio/workers/CONTRACTS.md "Progress") reduced to the four fields
- * the Runs screen renders: `{epoch, total, loss, pct}`.
+ * the Runs screen renders: `{epoch, total, loss, pct, step, totalSteps}`.
  *
  * `step`/`total` on the body are *optimiser* steps, which is what makes a smooth bar;
  * `metrics.epoch`/`metrics.total_epochs` are what a human reads. Anything the worker did
@@ -229,6 +234,9 @@ export function toRunProgress(body) {
     total: typeof metrics.total_epochs === "number" ? metrics.total_epochs : null,
     loss: typeof metrics.loss === "number" ? metrics.loss : null,
     pct: step !== null && total ? Math.min(100, Math.round((step / total) * 100)) : null,
+    // Optimiser steps, which Train shows beside the epoch.
+    step,
+    totalSteps: total,
     phase: body?.phase ?? null,
     // The worker's own estimate, measured from its first training step, so the model
     // load before it does not inflate the time left.

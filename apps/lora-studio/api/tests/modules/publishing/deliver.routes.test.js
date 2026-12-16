@@ -137,10 +137,10 @@ test("deliverables list the shipped file, its intermediates, the prompt snippet 
     404,
   );
 
-  // Training again makes version 2, which ships by default; the creator can ship version 1
-  // instead, and go back to the newest.
+  // Training again, for a reason, makes version 2, which ships by default; the creator can
+  // ship version 1 instead, and go back to the newest.
   const { runs: [again] } = (
-    await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: { target_ids: [sdxl.targetId] } })
+    await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: { target_ids: [sdxl.targetId], reason: "likeness" } })
   ).json();
   const job = await cradle().jobsRepo.findById(again.jobId);
   const body = await cradle().runpodPort.completeAsWorker(job.runpodRequestId);

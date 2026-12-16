@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { paginationQuerySchema } from "../../../shared/utils/pagination.js";
 import { MAX_RENDERS, SAMPLERS } from "../domain/preview-job.js";
+import { RATING_REASONS } from "../domain/rating-reasons.js";
 
 // Every constraint is the worker's own (apps/lora-studio/workers/CONTRACTS.md "`preview-render` →
 // Input"), restated at the edge so a bad value is a 400 here rather than an
@@ -70,12 +71,15 @@ export const setListedRendersSchema = z
 
 /**
  * PUT /workflows/:id/previews/:batchId/ratings: the creator's thumbs up (1) or down (-1)
- * on one render, and an optional note. Null clears either; both null clears the rating.
+ * on one render, why it is wrong, and an optional note. Null clears any of them; all null
+ * clears the rating.
  */
 export const rateRenderSchema = z
   .object({
     pathname: z.string().min(1),
     rating: z.union([z.literal(1), z.literal(-1)]).nullable(),
+    // Replaced with the rest, so a request that leaves it out clears it.
+    reason: z.enum(RATING_REASONS).nullable().default(null),
     feedback: z
       .string()
       .trim()

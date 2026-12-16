@@ -78,6 +78,8 @@ export function makeManageRuns({
         workflowId: target.workflowId,
         target,
         previousInput,
+        // The replay trains what the run did, so it keeps that run's record too.
+        previousRecord: job.payload.training ?? null,
       });
     },
   };

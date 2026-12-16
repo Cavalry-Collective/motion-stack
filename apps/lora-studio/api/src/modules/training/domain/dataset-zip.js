@@ -8,6 +8,8 @@
 // Every rule the worker validates on the way in is decided here, so the zip is right by
 // construction rather than by a round trip through a GPU.
 
+import { createHash } from "node:crypto";
+
 import { badRequest } from "../../../shared/utils/errors.js";
 
 export const MANIFEST_NAME = "manifest.json";
@@ -44,6 +46,39 @@ export function imageExtension(locator) {
     );
   }
   return extension;
+}
+
+/** Whether the worker can train on this stored image, judged by its extension. */
+export function isTrainableImage(locator) {
+  const extension = /(\.[A-Za-z0-9]+)$/.exec(String(locator).split("?")[0])?.[1]?.toLowerCase();
+  return Boolean(extension && ALLOWED_EXTENSIONS.includes(extension));
+}
+
+/**
+ * The creator's own photos, added to the dataset `repeats` times each when a retrain asks
+ * for more likeness. A photo has no written caption, so it carries the trigger word alone:
+ * everything in it is the subject.
+ *
+ * @param {{ triggerWord: string, photos: { pathname: string }[], repeats: number }} input
+ */
+export function photoEntries({ triggerWord, photos, repeats }) {
+  return Array.from({ length: repeats }, () =>
+    photos.map((photo) => ({ locator: photo.pathname, caption: String(triggerWord ?? "").trim() })),
+  ).flat();
+}
+
+/**
+ * One hash of what a run trains on: every image version and its caption as sent, then the
+ * repeated photos. Two runs with the same hash trained on the same dataset.
+ *
+ * @param {{ triggerWord: string, items: { currentVersionId: string, caption: string | null }[], photos?: { pathname: string }[], photoRepeats?: number }} input
+ */
+export function datasetFingerprint({ triggerWord, items, photos = [], photoRepeats = 0 }) {
+  const lines = [
+    ...items.map((item) => `${item.currentVersionId}\t${captionWithTrigger({ triggerWord, caption: item.caption })}`),
+    ...photoEntries({ triggerWord, photos, repeats: photoRepeats }).map((entry) => `photo\t${entry.locator}`),
+  ];
+  return createHash("sha256").update(lines.join("\n")).digest("hex");
 }
 
 /**

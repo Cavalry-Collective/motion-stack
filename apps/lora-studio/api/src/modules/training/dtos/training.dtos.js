@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { paginationQuerySchema } from "../../../shared/utils/pagination.js";
 import { CHECKPOINT_ID_PATTERN } from "../domain/checkpoints.js";
+import { RETRAIN_REASONS } from "../domain/retrain-change.js";
 import { FAMILIES, isValidOutputName } from "../domain/training-params.js";
 
 // Every constraint below is the worker's own (apps/lora-studio/workers/CONTRACTS.md "`lora-train` →
@@ -99,6 +100,17 @@ export const startTrainingSchema = z
     // trainings" button.
     target_ids: z.array(z.string().uuid()).min(1).optional(),
     seed: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+    // Training again: the thumbs-down reason whose change this run carries
+    // (../domain/retrain-change.js). Absent trains from Settings → Training.
+    reason: z.enum(RETRAIN_REASONS).optional(),
+  })
+  .strict();
+
+/** GET /workflows/:id/retrain-proposal: what training again would change for a reason. */
+export const retrainProposalQuerySchema = z
+  .object({
+    target_id: z.string().uuid(),
+    reason: z.enum(RETRAIN_REASONS),
   })
   .strict();
 

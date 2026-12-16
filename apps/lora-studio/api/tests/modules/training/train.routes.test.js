@@ -362,7 +362,7 @@ test("a run moves queued → running → succeeded, recording progress then file
     await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/runs` })
   ).json().data[0];
   assert.equal(running.status, "running", "a progress callback is what proves a worker picked the job up");
-  assert.deepEqual(running.progress, { epoch: 5, total: 10, loss: 0.081, pct: 50, phase: "train", etaSeconds: null });
+  assert.deepEqual(running.progress, { epoch: 5, total: 10, loss: 0.081, pct: 50, step: 600, totalSteps: 1200, phase: "train", etaSeconds: null });
 
   await completeJob(await cradle().jobsRepo.findById(run.jobId));
 
@@ -399,13 +399,15 @@ test("a run moves queued → running → succeeded, recording progress then file
   assert.deepEqual(lastCheckpoint.map((render) => render.lora_weight), [0.6, 0.8, 1.0, 0.6, 0.8, 1.0]);
   assert.equal(new Set(test.request.renders.map((render) => render.seed)).size, 1);
   assert.ok(lastCheckpoint[0].prompt.startsWith("me1char"));
-  assert.match(lastCheckpoint[3].prompt, /^me1char, walking through a busy night market/);
+  // The test prompts are listed in plain words; each render keeps the words it was written from.
+  assert.match(lastCheckpoint[3].prompt, /^me1char, walking through a busy night market/i);
+  assert.equal(lastCheckpoint[3].description, "Walking through a busy night market, neon signs, candid photo");
 
   // Training again renders the same prompts on the same test seed and training seed, so the
   // two runs differ only by what training changed. A rated prompt already among them is not repeated.
   const rated = test.results.renders.filter((render) => render.epoch === 10)[3].pathname;
-  await authed({ method: "PUT", url: `${previewsUrl}/${test.id}/ratings`, payload: { pathname: rated, rating: -1, feedback: null } });
-  const again = (await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: {} })).json().runs[0];
+  await authed({ method: "PUT", url: `${previewsUrl}/${test.id}/ratings`, payload: { pathname: rated, rating: -1, reason: "rigid", feedback: null } });
+  const again = (await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: { reason: "rigid" } })).json().runs[0];
   const input = (await cradle().jobsRepo.findById(again.jobId)).payload.input;
   // Both test prompts again, on the first test's seed; the rated one was among them.
   assert.deepEqual(
@@ -524,26 +526,56 @@ test("a target with runs cannot be deleted out from under them", async () => {
   assert.equal(response.json().error.code, "TARGET_HAS_RUNS");
 });
 
-test("a second train call while a run is in flight is refused, so the same target is never paid for twice", async () => {
+test("training again is refused while a run is in flight, and when it would change nothing", async () => {
   const workflow = await seedCaptionedWorkflow({ imageCount: 10, name: "Double queue" });
-  await addTarget(workflow.id, { checkpoint_id: "sdxl-1.0" });
+  const target = (await addTarget(workflow.id, { checkpoint_id: "sdxl-1.0" })).json();
+  const train = (payload = {}) => authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload });
+  const proposal = (reason) =>
+    authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/retrain-proposal?target_id=${target.id}&reason=${reason}` });
 
-  const first = await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: {} });
+  // Nothing to train again before a first version exists.
+  assert.equal((await proposal("likeness")).json().error.code, "NO_TRAINED_VERSION");
+
+  const first = await train();
   assert.equal(first.statusCode, 201);
   const [run] = first.json().runs;
 
-  const second = await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: {} });
+  const second = await train();
   assert.equal(second.statusCode, 409);
   assert.equal(second.json().error.code, "TRAINING_ALREADY_RUNNING");
 
   const runs = (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/runs` })).json();
   assert.equal(runs.totalRecords, 1, "no second run row, and no second GPU job");
 
-  // Once the first run is finished the target is queueable again — the guard is about
-  // concurrency, not a one-run-per-target rule.
+  // Once the first run is finished, the same dataset, parameters and seed are refused: the
+  // guard is about paying for nothing, not a one-run-per-target rule.
   await completeJob(await cradle().jobsRepo.findById(run.jobId));
-  const third = await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: {} });
-  assert.equal(third.statusCode, 201);
+  const same = await train();
+  assert.equal(same.statusCode, 400);
+  assert.equal(same.json().error.code, "TRAINING_UNCHANGED");
+
+  // A reason proposes its one change, and training again with it carries that change.
+  const underfit = (await proposal("likeness")).json();
+  assert.equal(underfit.kind, "retrain");
+  assert.equal(underfit.version, 2);
+  assert.ok(underfit.steps.to > underfit.steps.from);
+  assert.equal((await proposal("angle")).json().kind, "dataset");
+  assert.equal((await train({ reason: "angle" })).json().error.code, "RETRAIN_NEEDS_DATASET");
+  assert.equal((await train({ reason: "other" })).statusCode, 400);
+  const before = cradle().runpodPort.submissions.length;
+  const again = await train({ reason: "likeness" });
+  assert.equal(again.statusCode, 201);
+  const [sent] = cradle().runpodPort.submissions.slice(before);
+  assert.equal(sent.input.params.repeats, underfit.params.repeats);
+  const job = await cradle().jobsRepo.findById(again.json().runs[0].jobId);
+  assert.equal(job.payload.training.reason, "likeness");
+
+  // A retrain that fails is retried with the change it was started with.
+  await authed({ method: "POST", url: `/internal/v1/runs/${again.json().runs[0].id}/terminate` });
+  const retry = await train();
+  assert.equal(retry.statusCode, 201);
+  const [resent] = cradle().runpodPort.submissions.slice(before + 1);
+  assert.equal(resent.input.params.repeats, underfit.params.repeats);
 });
 
 test("a requeue re-splices the Civitai token, so a rotated token takes effect without a migration", async () => {

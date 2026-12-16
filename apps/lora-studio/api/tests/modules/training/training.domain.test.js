@@ -15,7 +15,7 @@ import {
   MAX_DATASET_IMAGES,
   selectTrainableItems,
 } from "../../../src/modules/training/domain/dataset-zip.js";
-import { buildTestSweep, defaultTestPrompt, defaultTestPrompts, finalFile, newSettingPrompt, shippedFile, ratedPromptsToReplay, testSeedOf, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
+import { buildTestSweep, defaultTestPrompts, finalFile, shippedFile, ratedPromptsToReplay, testSeedOf, toRunProgress, writtenTestPrompts } from "../../../src/modules/training/domain/train-job.js";
 import {
   budgetRepeats,
   buildOutputName,
@@ -202,7 +202,7 @@ test("worker progress is projected onto the four fields the Runs screen renders"
       total: 1200,
       metrics: { epoch: 5, total_epochs: 10, loss: 0.081, eta_s: 420 },
     }),
-    { epoch: 5, total: 10, loss: 0.081, pct: 50, phase: "train", etaSeconds: 420 },
+    { epoch: 5, total: 10, loss: 0.081, pct: 50, step: 600, totalSteps: 1200, phase: "train", etaSeconds: 420 },
   );
 
   // A download-phase ping carries no metrics at all; nothing is invented.
@@ -211,6 +211,8 @@ test("worker progress is projected onto the four fields the Runs screen renders"
     total: null,
     loss: null,
     pct: null,
+    step: null,
+    totalSteps: null,
     phase: "download",
     etaSeconds: null,
   });
@@ -289,28 +291,17 @@ test("the app offers exactly the families both workers can train", () => {
 });
 
 test("the post-training test renders one prompt at three weights on one seed, sized by effort", () => {
-  const items = [
-    { status: "failed", currentVersionId: null, caption: "skipped" },
-    { status: "generated", currentVersionId: "v1", caption: "portrait, smiling" },
-    { status: "generated", currentVersionId: "v2", caption: "full body" },
-  ];
-  // The default is the first generated image's caption, trigger-first.
-  assert.equal(defaultTestPrompt({ items, triggerWord: "me1char" }), "me1char, portrait, smiling");
-  assert.equal(defaultTestPrompt({ items: [], triggerWord: "me1char" }), null);
-
-  // A first run renders the caption and one unseen setting, each at three weights on one seed.
-  const newSetting = newSettingPrompt({ type: "character", triggerWord: "me1char" });
-  assert.equal(newSetting, "me1char, walking through a busy night market, neon signs, candid photo");
-  const items3 = [{ status: "generated", currentVersionId: "v1", caption: "portrait" }];
-  const defaults = defaultTestPrompts({ testPrompt: null, items: items3, type: "character", triggerWord: "me1char" });
-  assert.deepEqual(defaults, ["me1char, portrait", newSetting]);
-  // A LoRA whose creator set the older single prompt keeps it in place of the caption.
-  assert.deepEqual(defaultTestPrompts({ testPrompt: " me1char on a boat ", items: items3, type: "character", triggerWord: "me1char" }), ["me1char on a boat", newSetting]);
-  assert.deepEqual(defaultTestPrompts({ testPrompt: null, items: [], type: "unknown", triggerWord: null }), []);
+  // A first run lists, in plain words, one prompt for likeness and one unseen setting.
+  const defaults = defaultTestPrompts({ testPrompt: null, type: "character" });
+  assert.deepEqual(defaults, ["A portrait in soft daylight", "Walking through a busy night market, neon signs, candid photo"]);
+  const newSetting = defaults[1];
+  // A LoRA whose creator set the older single prompt keeps it in place of the likeness words.
+  assert.deepEqual(defaultTestPrompts({ testPrompt: " me1char on a boat ", type: "character" }), ["me1char on a boat", newSetting]);
+  assert.deepEqual(defaultTestPrompts({ testPrompt: null, type: "unknown" }), []);
   const sweep = buildTestSweep({ prompts: defaults, effort: "standard", seed: 7 });
   assert.deepEqual(
     sweep,
-    ["me1char, portrait", newSetting].flatMap((prompt) =>
+    defaults.flatMap((prompt) =>
       [0.6, 0.8, 1.0].map((lora_weight) => ({ prompt, lora_weight, seed: 7, width: 1024, height: 1024 })),
     ),
   );
@@ -352,4 +343,11 @@ test("a retrain replays the prompts rated on the run before, thumbs-down first, 
   // The seed is the earliest trainer test's; creator renders do not set it.
   assert.equal(testSeedOf([batch("later", "run-2", ["x"], "2026-12-05T00:00:00Z", "training"), ...batches]), 40);
   assert.equal(testSeedOf([batch("mine", "run-1", ["x"])]), null);
+
+  // Words an earlier test had written keep their prompt, so versions render the same thing.
+  const written = writtenTestPrompts([
+    { request: { source: "training", renders: [{ prompt: "me1char, cafe", description: "In a cafe" }, { prompt: "me1char, x" }] } },
+    { request: { renders: [{ prompt: "me1char, mine", description: "Mine" }] } },
+  ]);
+  assert.deepEqual([...written], [["In a cafe", "me1char, cafe"]]);
 });

@@ -232,13 +232,13 @@ test("Upload path: create, upload, caption, train, deliver", async (t) => {
     assert.ok(finished.every((run) => run.status === "succeeded"));
     assert.ok(finished.every((run) => run.files.length > 0 && run.files.at(-1).final === true));
 
-    // Each finished run brings its test: the default prompt (the first caption) and one
-    // unseen setting, at three weights on one seed, sized by the LoRA's effort.
+    // Each finished run brings its test: the default prompts, in plain words, one for
+    // likeness and one unseen setting. Training wrote each into the model's format, trigger
+    // first, and rendered it at three weights on one seed, sized by the LoRA's effort.
     const detail = (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}` })).json();
-    const [captionPrompt, newSetting] = detail.testPromptsDefault;
+    const [likeness, newSetting] = detail.testPromptsDefault;
     assert.equal(detail.testPromptsDefault.length, 2);
-    assert.ok(captionPrompt.startsWith("e2eshot"));
-    assert.match(newSetting, /^e2eshot, /);
+    assert.doesNotMatch(likeness, /^e2eshot/);
     const batches = (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/previews` })).json().data;
     assert.equal(batches.length, 2);
     for (const batch of batches) {
@@ -248,8 +248,10 @@ test("Upload path: create, upload, caption, train, deliver", async (t) => {
       const renders = batch.request.renders.filter((render) => render.epoch === lastEpoch);
       assert.deepEqual(renders.map((render) => render.lora_weight), [0.6, 0.8, 1.0, 0.6, 0.8, 1.0]);
       assert.equal(new Set(renders.map((render) => render.seed)).size, 1);
-      assert.ok(renders.slice(0, 3).every((render) => render.prompt === captionPrompt));
-      assert.ok(renders.slice(3).every((render) => render.prompt === newSetting));
+      assert.deepEqual(renders.map((render) => render.description), [likeness, likeness, likeness, newSetting, newSetting, newSetting]);
+      assert.ok(renders.every((render) => render.prompt.startsWith("e2eshot")));
+      assert.ok(renders[0].prompt.toLowerCase().includes(likeness.toLowerCase()));
+      assert.ok(renders[3].prompt.toLowerCase().includes(newSetting.toLowerCase()));
       assert.ok(renders.every((render) => render.width === 1024));
     }
   });

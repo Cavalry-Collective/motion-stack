@@ -24,7 +24,7 @@ export function makeGetWorkflow({
     const workflow = await workflowsRepo.findById(workflowId);
     if (!workflow) throw notFound("WORKFLOW_NOT_FOUND", "That workflow was not found.");
 
-    const [references, plan, targets, itemSummary, settings, runs, publishes, items] = await Promise.all([
+    const [references, plan, targets, itemSummary, settings, runs, publishes] = await Promise.all([
       referencesRepo.listByWorkflow(workflowId),
       plansRepo.findByWorkflow(workflowId),
       trainingTargetsRepo.listByWorkflow(workflowId),
@@ -32,7 +32,6 @@ export function makeGetWorkflow({
       settingsRepo.find(),
       runsRepo.listByWorkflow(workflowId),
       publishesRepo.listByWorkflow(workflowId),
-      datasetItemsRepo.listByWorkflow(workflowId),
     ]);
 
     return {
@@ -57,12 +56,7 @@ export function makeGetWorkflow({
       targets,
       itemSummary,
       // What the post-training test renders until the creator edits its list, and what Reset goes back to.
-      testPromptsDefault: defaultTestPrompts({
-        testPrompt: workflow.testPrompt,
-        items,
-        type: workflow.type,
-        triggerWord: workflow.triggerWord,
-      }),
+      testPromptsDefault: defaultTestPrompts({ testPrompt: workflow.testPrompt, type: workflow.type }),
       // The studio's stage rail marks Train and Publish done from these. A LoRA counts as
       // published once any site has its link.
       trained: runs.some((run) => run.status === "succeeded"),

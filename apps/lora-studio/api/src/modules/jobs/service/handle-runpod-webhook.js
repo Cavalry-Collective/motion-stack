@@ -96,12 +96,24 @@ export function makeHandleRunpodWebhook({
     if (!Array.isArray(testRenders) || testRenders.length === 0) return;
     const run = await runsRepo.findById(job.subjectId, client);
     if (!run) return;
+    // The creator's plain words each prompt was written from, so Train can caption the row.
+    const descriptionOf = new Map(
+      (job.payload?.training?.testPrompts ?? []).flatMap(({ prompt, description }) => (description ? [[prompt, description]] : [])),
+    );
     const batch = await previewBatchesRepo.insert(
       {
         workflowId: job.workflowId,
         targetId: run.targetId,
         request: {
-          renders: testRenders.map(({ prompt, seed, lora_weight, width, height, epoch }) => ({ prompt, seed, lora_weight, width, height, ...(epoch ? { epoch } : {}) })),
+          renders: testRenders.map(({ prompt, seed, lora_weight, width, height, epoch }) => ({
+            prompt,
+            seed,
+            lora_weight,
+            width,
+            height,
+            ...(epoch ? { epoch } : {}),
+            ...(descriptionOf.has(prompt) ? { description: descriptionOf.get(prompt) } : {}),
+          })),
           run_id: run.id,
           source: "training",
         },

@@ -79,14 +79,14 @@ export function makeSetListedRenders({ workflowsRepo, previewBatchesRepo, withTr
  * render. It is a record for the next retrain; it changes no setting by itself.
  */
 export function makeRateRender({ workflowsRepo, previewBatchesRepo, renderRatingsRepo, withTransaction }) {
-  return async function rateRender(workflowId, batchId, { pathname, rating, feedback }) {
+  return async function rateRender(workflowId, batchId, { pathname, rating, reason = null, feedback }) {
     return withTransaction(async (client) => {
       const batch = await lockBatchOnWorkflow({ workflowsRepo, previewBatchesRepo }, workflowId, batchId, client);
       assertBatchSettled(batch);
       if (!(batch.results?.renders ?? []).some((render) => render.pathname === pathname)) {
         throw badRequest("RENDER_NOT_IN_BATCH", "That image is not in this batch.");
       }
-      return renderRatingsRepo.set({ batchId: batch.id, pathname, rating, feedback }, client);
+      return renderRatingsRepo.set({ batchId: batch.id, pathname, rating, reason, feedback }, client);
     });
   };
 }

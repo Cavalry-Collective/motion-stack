@@ -473,16 +473,17 @@ test("Test renders keep the creator's words, are picked for the listing, are rat
   assert.equal((await setListed([first], batch.id)).statusCode, 200);
   assert.equal((await authed({ method: "PUT", url: `/internal/v1/workflows/${otherWorkflow.id}/previews/${batch.id}/listed`, payload: { pathnames: [] } })).statusCode, 404);
 
-  // A thumb and an optional note are kept on one render, and come back with the batch.
-  assert.deepEqual((await rate({ pathname: first, rating: -1, feedback: "  face too soft " })).json(), { pathname: first, rating: -1, feedback: "face too soft" });
-  assert.deepEqual((await rate({ pathname: second, rating: 1, feedback: null })).json(), { pathname: second, rating: 1, feedback: null });
+  // A thumb, why it is wrong and an optional note are kept on one render, and come back with the batch.
+  assert.deepEqual((await rate({ pathname: first, rating: -1, reason: "likeness", feedback: "  face too soft " })).json(), { pathname: first, rating: -1, reason: "likeness", feedback: "face too soft" });
+  assert.deepEqual((await rate({ pathname: second, rating: 1, feedback: null })).json(), { pathname: second, rating: 1, reason: null, feedback: null });
   assert.equal((await rate({ pathname: first, rating: 0, feedback: null })).statusCode, 400);
+  assert.equal((await rate({ pathname: first, rating: -1, reason: "other", feedback: null })).statusCode, 400);
   assert.equal((await rate({ pathname: first, rating: 1, feedback: "x".repeat(301) })).statusCode, 400);
   assert.equal((await rate({ pathname: "not-in-this-batch.png", rating: 1, feedback: null })).json().error.code, "RENDER_NOT_IN_BATCH");
   const rated = (await authed({ method: "GET", url: previewsUrl })).json().data.find((entry) => entry.id === batch.id);
   assert.deepEqual(rated.ratings, [
-    { pathname: first, rating: -1, feedback: "face too soft" },
-    { pathname: second, rating: 1, feedback: null },
+    { pathname: first, rating: -1, reason: "likeness", feedback: "face too soft" },
+    { pathname: second, rating: 1, reason: null, feedback: null },
   ]);
   // Clearing both takes the rating away.
   await rate({ pathname: second, rating: null, feedback: "" });
