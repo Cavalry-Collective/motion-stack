@@ -1,4 +1,9 @@
+import { useId } from "react";
+import { RefreshCw, Trash2 } from "lucide-react";
+
 import { Badge } from "@/components/atoms/Badge";
+import { Button } from "@/components/atoms/Button";
+import { Checkbox } from "@/components/atoms/Checkbox";
 import { Tile, TileGrid, tileTone } from "@/components/molecules/Tile";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -16,7 +21,18 @@ import type { DatasetPhase } from "./stage-model";
  * while Generating, and the image alone in Review. A composed plan keeps its three
  * bands; an axis plan or an uploaded dataset is one grid. The creator's own photo, which
  * Generate adds to the set unedited, is not a tile: the Review bar shows it.
+ *
+ * In Review each image carries a tick box and its own Regenerate and Remove. The two
+ * buttons show on hover or focus with a mouse, and stay shown on a touch screen.
  */
+export type ReviewTileActions = {
+  selected: ReadonlySet<string>;
+  onToggle: (key: string) => void;
+  onRegenerate: (entry: GalleryEntry) => void;
+  onRemove: (entry: GalleryEntry) => void;
+  disabled: boolean;
+};
+
 export function DatasetGallery({
   entries,
   phase,
@@ -24,10 +40,13 @@ export function DatasetGallery({
   busyKeys,
   selectedKey,
   onSelect,
+  review,
 }: {
   entries: GalleryEntry[];
   phase: DatasetPhase;
   composed: boolean;
+  /** Present in Review: the actions each image offers on its tile. */
+  review?: ReviewTileActions;
   /** Tiles whose text or image is being written right now. */
   busyKeys: ReadonlySet<string>;
   selectedKey: string | null;
@@ -43,6 +62,7 @@ export function DatasetGallery({
       selected={entry.key === selectedKey}
       onSelect={() => onSelect(entry.key)}
       transitionName={transitionName}
+      review={review && entry.item ? review : undefined}
     />
   );
 
@@ -94,6 +114,7 @@ function GalleryTile({
   selected,
   onSelect,
   transitionName,
+  review,
 }: {
   entry: GalleryEntry;
   index: number;
@@ -102,7 +123,9 @@ function GalleryTile({
   selected: boolean;
   onSelect: () => void;
   transitionName?: string;
+  review?: ReviewTileActions;
 }) {
+  const tickId = useId();
   const { slot, item } = entry;
   const label = slot ? (slot.band ? captionFor(slot) : slot.label) : (item?.label ?? String(index + 1).padStart(2, "0"));
   const rendered = phase === "generating" || phase === "review";
@@ -138,10 +161,54 @@ function GalleryTile({
       onSelect={onSelect}
       selectLabel={t("dataset.tile_open", { label })}
       transitionName={transitionName}
+      overlay={
+        review ? (
+          <span
+            className={cn(
+              "flex gap-1 transition-opacity duration-fast",
+              "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100",
+            )}
+          >
+            <Button
+              size="sm"
+              aria-label={t("dataset.tile_regenerate", { label })}
+              title={t("dataset.regenerate")}
+              disabled={review.disabled || busy}
+              onClick={() => review.onRegenerate(entry)}
+              className="w-(--control-height-sm) px-[0px]"
+            >
+              <RefreshCw aria-hidden className="size-(--icon-size-sm)" />
+            </Button>
+            <Button
+              size="sm"
+              aria-label={t("dataset.tile_remove", { label })}
+              title={t("dataset.remove")}
+              disabled={review.disabled}
+              onClick={() => review.onRemove(entry)}
+              className="w-(--control-height-sm) px-[0px]"
+            >
+              <Trash2 aria-hidden className="size-(--icon-size-sm)" />
+            </Button>
+          </span>
+        ) : undefined
+      }
       meta={
         // The label held to one line, so every tile's caption starts at the same height.
         // The full label is in the title and the drawer.
         <span className="flex min-w-[0px] basis-full items-center gap-1">
+          {review ? (
+            <label
+              htmlFor={tickId}
+              className="inline-grid flex-none cursor-pointer place-items-center pointer-coarse:min-h-(--touch-target-min) pointer-coarse:min-w-(--touch-target-min)">
+              <Checkbox
+                id={tickId}
+                aria-label={t("dataset.tile_select", { label })}
+                checked={review.selected.has(entry.key)}
+                onChange={() => review.onToggle(entry.key)}
+                className="size-(--icon-size-sm) pointer-coarse:size-(--icon-size-md)"
+              />
+            </label>
+          ) : null}
           {edited ? <Badge intent="info">{t("dataset.edited")}</Badge> : null}
           <span title={label} className={cn("line-clamp-1 min-w-[0px]", slot && "text-muted-foreground")}>
             {displayLabel(label)}

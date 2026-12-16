@@ -147,6 +147,8 @@ describe("SubjectStage on a new LoRA", () => {
     expect(effortHelp.textContent).not.toMatch(/\d/);
     expect(screen.getByRole("radiogroup", { name: "Source" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Reference photos" })).toBeTruthy();
+    // A real back view beats an invented one, so a character is asked for one.
+    expect(screen.getByText("Add a photo from behind if you have one. It helps the back views look right.")).toBeTruthy();
     // Continue stays the action; what it still needs is its description, not a visible note.
     expect(primary().textContent).toBe("Continue to dataset");
     expect(primary().matches(":disabled")).toBe(false);

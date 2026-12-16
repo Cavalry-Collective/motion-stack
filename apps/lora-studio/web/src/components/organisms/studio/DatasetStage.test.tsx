@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { expandWorkflow, regenerateItem, runCaptions } from "@/services/dataset";
+import { deleteItem, expandWorkflow, regenerateItem, runCaptions } from "@/services/dataset";
 import type { DatasetItem } from "@/services/dataset";
 import { terminateJob } from "@/services/jobs";
 import type { Job } from "@/services/jobs";
@@ -86,7 +86,7 @@ function plan(slots: PlanSlot[], overrides: Partial<Plan> = {}): Plan {
     model: null,
     axes: [],
     imageCount: slots.length,
-    recipe: { focus: 50 },
+    recipe: { size: "standard" },
     plannerPrompt: null,
     plannerPromptDefault: "The SDXL default.",
     slots,
@@ -215,106 +215,72 @@ beforeEach(() => {
 });
 
 describe("Compose", () => {
-  it("re-bands the planned images while the slider moves, at the effort chosen on Subject", async () => {
-    vi.mocked(updatePlanComposition).mockResolvedValue(
-      plan([slot("S01", "close"), slot("S02", "body"), slot("S03", "body")]),
-    );
-    renderStage(lora());
+  it("composes a character from the fixed shot mix, says how it splits, and offers no Focus control", async () => {
+    vi.mocked(updatePlanComposition).mockResolvedValue(COMPOSED);
+    renderStage(lora({ plan: null }));
+    // A first visit composes the plan at the LoRA's effort; the mix is the server's.
+    expect(updatePlanComposition).toHaveBeenCalledWith("wf-1", {});
+    expect(await screen.findByText("1 close-up · 1 bust · 1 full body")).toBeTruthy();
+    expect(screen.queryByRole("slider")).toBe(null);
     expect(within(band("Bust")).getAllByRole("button")).toHaveLength(1);
-
-    fireEvent.keyDown(screen.getByRole("slider"), { key: "PageUp" });
-
-    expect(updatePlanComposition).toHaveBeenCalledWith("wf-1", { focus: 60 });
-    await waitFor(() => expect(within(band("Full body")).getAllByRole("button")).toHaveLength(2));
-    expect(within(band("Bust")).queryAllByRole("button")).toHaveLength(0);
 
     // Effort is set on Subject, so Advanced no longer offers it.
     fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
     expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull();
   });
 
-  it("writes an instruction for every planned image and shows each under its tile", async () => {
+  it("keeps Continue to train in the header, off with its reason, until there are images", () => {
+    renderStage(lora({ plan: TRAINABLE }));
+    expect(primary().textContent).toBe("Continue to train");
+    expect(primary().matches(":disabled")).toBe(true);
+    const reason = document.getElementById(primary().getAttribute("aria-describedby")!)!;
+    expect(reason.textContent).toBe("Generate the dataset first");
+    // The reason is on screen, not only announced.
+    expect(reason.className).not.toContain("sr-only");
+  });
+
+  it("Edit shot prompts first writes a prompt for every planned image and stops on them", async () => {
     const trainableWritten = written(TRAINABLE);
     vi.mocked(generatePlan).mockResolvedValue(trainableWritten);
     renderStage(lora({ plan: TRAINABLE }));
 
-    await userEvent.setup().click(screen.getByRole("button", { name: "Write instructions" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Edit shot prompts first" }));
 
     expect(generatePlan).toHaveBeenCalledWith("wf-1", { preserveHandEdited: true });
+    expect(expandWorkflow).not.toHaveBeenCalled();
     for (const each of trainableWritten.slots) expect(await screen.findByText(each.instruction)).toBeTruthy();
     expect(screen.getByTestId("address").textContent).toBe("?phase=instructions");
     // The set also carries the unedited photo, so the bar names it beside the count.
-    expect(screen.getByText(new RegExp(`^${trainableWritten.slots.length} instructions \\+ your photo`))).toBeTruthy();
+    expect(screen.getByText(new RegExp(`^${trainableWritten.slots.length} shot prompts \\+ your photo`))).toBeTruthy();
+    // From the prompts, the same red action generates.
+    expect(screen.getByRole("button", { name: "Generate dataset" }).className).toContain("bg-primary");
+    expect(screen.getByText("13 images · ~5 min")).toBeTruthy();
   });
 
-  it("steers the instructions with the creator's guidance, kept for the next write in this tab", async () => {
-    sessionStorage.clear();
+  it("Generate dataset writes the shot prompts and starts the images in one press, and a refused start offers Try again in the bar", async () => {
     const user = userEvent.setup();
-    let answer: (written: Plan) => void = () => {};
-    vi.mocked(generatePlan).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     vi.mocked(generatePlan).mockResolvedValue(written(TRAINABLE));
-    const first = renderStage(lora({ plan: TRAINABLE }));
-    const writeMenu = screen.getByRole("button", { name: "More ways to write instructions" });
+    vi.mocked(expandWorkflow)
+      .mockRejectedValueOnce(new ApiError({ code: "BATCH_SUBMIT_FAILED", message: "RunPod responded with 409.", status: 502 }))
+      .mockResolvedValue([]);
+    renderStage(lora({ plan: TRAINABLE }));
 
-    await user.click(writeMenu);
-    await user.click(await screen.findByRole("menuitem", { name: "Write with guidance…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Write instructions with guidance" });
-    expect(within(dialog).getByText(/Keep every shot outdoors in soft daylight; avoid close-ups/)).toBeTruthy();
-    // An empty box keeps the button pressable; the press says what to write and sends nothing.
-    const box = within(dialog).getByRole("textbox", { name: "Guidance for the AI" });
-    await user.click(within(dialog).getByRole("button", { name: "Write instructions" }));
-    const required = "Write a sentence of guidance first, for example the light or the setting you want.";
-    expect(within(dialog).getByText(required)).toBeTruthy();
-    expect(box.getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(box);
-    expect(generatePlan).not.toHaveBeenCalled();
-    await user.type(box, "x");
-    expect(within(dialog).queryByText(required)).toBe(null);
-    await user.clear(box);
+    await user.click(screen.getByRole("button", { name: "Generate dataset" }));
+    expect(generatePlan).toHaveBeenCalledWith("wf-1", { preserveHandEdited: true });
+    const refused = await screen.findByRole("alert");
+    expect(refused.textContent).toContain("Couldn't start generating.");
+    // In the bar above the images, where the action was pressed, not under the header.
+    const headerRow = screen.getByRole("heading", { level: 1, name: "Dataset" }).parentElement!.parentElement!;
+    expect(headerRow.contains(refused)).toBe(false);
+    await user.click(within(refused).getByRole("button", { name: "Try again" }));
 
-    // Cancel sends nothing, and puts focus back on the arrow that opened the menu.
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog")).toBe(null);
-    expect(generatePlan).not.toHaveBeenCalled();
-    await waitFor(() => expect(document.activeElement).toBe(writeMenu));
-
-    await user.click(writeMenu);
-    await user.click(await screen.findByRole("menuitem", { name: "Write with guidance…" }));
-    await user.type(screen.getByRole("textbox", { name: "Guidance for the AI" }), "  Keep every shot outdoors  ");
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Write instructions" }));
-
-    expect(generatePlan).toHaveBeenCalledWith("wf-1", { preserveHandEdited: true, guidance: "Keep every shot outdoors" });
-    // While it writes, focus is on the main half, which keeps its words and size; the
-    // spinner takes the arrow's place.
-    const writeMain = primary();
-    await waitFor(() => expect(document.activeElement).toBe(writeMain));
-    expect(writeMain.textContent).toBe("Write instructions");
-    expect(writeMain.getAttribute("aria-busy")).toBe("true");
-    expect(writeMenu.getAttribute("aria-busy")).toBe("true");
-    answer(written(TRAINABLE));
-    await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("?phase=instructions"));
-
-    // A second try offers the same guidance again, instead of quietly dropping it.
-    const regenerateMenu = screen.getByRole("button", { name: "More ways to regenerate" });
-    await user.click(regenerateMenu);
-    await user.click(await screen.findByRole("menuitem", { name: "Regenerate with guidance…" }));
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(document.activeElement).toBe(regenerateMenu));
-    await user.click(regenerateMenu);
-    await user.click(await screen.findByRole("menuitem", { name: "Regenerate with guidance…" }));
-    expect((screen.getByRole("textbox", { name: "Guidance for the AI" }) as HTMLTextAreaElement).value).toBe("Keep every shot outdoors");
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Regenerate all" }));
-    expect(generatePlan).toHaveBeenLastCalledWith("wf-1", { preserveHandEdited: true, guidance: "Keep every shot outdoors" });
-    first.unmount();
-
-    // Back on Compose for this LoRA, the last guidance is there to change.
-    renderStage(lora({ plan: TRAINABLE }), "?phase=compose");
-    await user.click(screen.getByRole("button", { name: "More ways to write instructions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Write with guidance…" }));
-    expect((screen.getByRole("textbox", { name: "Guidance for the AI" }) as HTMLTextAreaElement).value).toBe("Keep every shot outdoors");
+    expect(generatePlan).toHaveBeenCalledTimes(1);
+    expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "review" });
+    expect(expandWorkflow).toHaveBeenCalledTimes(2);
+    expect(datasetItems.reload).toHaveBeenCalled();
   });
 
-  it("lands on Instructions when the browser animates the new plan a frame later", async () => {
+  it("lands on the shot prompts when the browser animates the new plan a frame later", async () => {
     // Browsers run a view transition's update after the current frame. A phase set beside
     // it used to meet the old plan first and be put back to Compose.
     const later = (update: () => void) => {
@@ -327,7 +293,7 @@ describe("Compose", () => {
       vi.mocked(generatePlan).mockResolvedValue(trainableWritten);
       renderStage(lora({ plan: TRAINABLE }), "?phase=compose");
 
-      await userEvent.setup().click(screen.getByRole("button", { name: "Write instructions" }));
+      await userEvent.setup().click(screen.getByRole("button", { name: "Edit shot prompts first" }));
 
       expect(await screen.findByText(trainableWritten.slots[0].instruction)).toBeTruthy();
       await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("?phase=instructions"));
@@ -344,31 +310,31 @@ describe("Compose", () => {
     expect(updatePlanSettings).toHaveBeenCalledWith("wf-1", expect.objectContaining({ image_count: 12 }));
   });
 
-  it("refuses more images than a dataset may hold, and says so on the button", () => {
+  it("refuses more images than a dataset may hold, and says so beside Generate dataset", () => {
     const axes = [
       { name: "viewpoint", values: ["front", "3/4 front", "side", "rear", "top-down", "low angle"] },
       { name: "setting", values: ["plain studio backdrop", "tabletop indoors", "held in a hand", "in use", "outdoors", "on a shelf"] },
       { name: "framing", values: ["medium", "wide in scene"] },
     ];
     renderStage(lora({ type: "object", plan: plan([], { recipe: null, axes }) }));
-    expect(primary().textContent).toBe("50 images at most");
-    expect(primary().matches(":disabled")).toBe(true);
+    const generate = screen.getByRole("button", { name: "Generate dataset" });
+    expect(generate.matches(":disabled")).toBe(true);
+    expect(document.getElementById(generate.getAttribute("aria-describedby")!)!.textContent).toBe("50 images at most");
   });
 
   it("asks for at least ten images, since training needs them", () => {
     renderStage(lora());
-    expect(primary().textContent).toBe("At least 10 images");
-    expect(primary().matches(":disabled")).toBe(true);
-    // Guidance cannot get round what blocks the plain write.
-    expect(screen.getByRole("button", { name: "More ways to write instructions" }).matches(":disabled")).toBe(true);
+    const generate = screen.getByRole("button", { name: "Generate dataset" });
+    expect(generate.matches(":disabled")).toBe(true);
+    expect(document.getElementById(generate.getAttribute("aria-describedby")!)!.textContent).toBe("At least 10 images");
   });
 
   it("keeps the composition fixed once images exist, and shows it", () => {
     datasetItems.state.items = WRITTEN.slots.map((each) => item(each.slotId));
     renderStage(lora({ plan: WRITTEN, itemSummary: { total: 3, captioned: 3, byStatus: {} } }), "?phase=compose");
     expect(screen.getByText("Locked")).toBeTruthy();
-    expect(screen.getByRole("slider").getAttribute("data-disabled")).not.toBe(null);
-    expect(primary().textContent).toBe("Review images");
+    expect(screen.queryByRole("button", { name: "Generate dataset" })).toBe(null);
+    expect(screen.getByRole("button", { name: "Review images" })).toBeTruthy();
   });
 
   it("dresses a character in a skin-toned base layer unless the creator describes other clothing, until images exist", async () => {
@@ -415,31 +381,57 @@ describe("Compose", () => {
 describe("Instructions", () => {
   const edited = plan(WRITTEN.slots.map((each, index) => ({ ...each, handEdited: index === 0 })), { generatedAt: "2026-10-25T00:00:00.000Z" });
 
-  it("regenerates all while keeping the creator's edits, only Reset all gives them up, and Compose stays in reach", async () => {
+  it("rewrites every shot prompt only through the guidance dialog, keeps edits unless asked, and keeps Compose in reach", async () => {
+    sessionStorage.clear();
     const user = userEvent.setup();
+    let answer: (written: Plan) => void = () => {};
+    vi.mocked(generatePlan).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     vi.mocked(generatePlan).mockResolvedValue(edited);
-    renderStage(lora({ plan: edited }));
+    const first = renderStage(lora({ plan: edited }));
     expect(screen.getByText("1 edited")).toBeTruthy();
+    // No plain rewrite of everything sits beside it.
+    expect(screen.queryByRole("button", { name: "Regenerate all" })).toBe(null);
+    expect(screen.queryByRole("button", { name: "Reset all" })).toBe(null);
 
-    await user.click(screen.getByRole("button", { name: "Regenerate all" }));
-    expect(generatePlan).toHaveBeenLastCalledWith("wf-1", { preserveHandEdited: true });
+    const rewrite = screen.getByRole("button", { name: "Rewrite shot prompts…" });
+    await user.click(rewrite);
+    let dialog = await screen.findByRole("dialog", { name: "Rewrite shot prompts" });
+    expect(within(dialog).getByText(/Keep every shot outdoors in soft daylight/)).toBeTruthy();
+    // Cancel sends nothing and puts focus back on the button that opened it.
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(generatePlan).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(rewrite));
 
-    await user.click(screen.getByRole("button", { name: "Reset all" }));
-    const dialog = await screen.findByRole("alertdialog", { name: "Rewrite the 1 instruction you edited?" });
-    expect(within(dialog).getByText("Your edits are replaced with newly written instructions.")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Rewrite 1 instruction" }));
-    await waitFor(() => expect(generatePlan).toHaveBeenLastCalledWith("wf-1", { preserveHandEdited: false }));
+    await user.click(rewrite);
+    dialog = await screen.findByRole("dialog", { name: "Rewrite shot prompts" });
+    await user.type(within(dialog).getByRole("textbox", { name: /Guidance for the AI/ }), "  Keep every shot outdoors  ");
+    await user.click(within(dialog).getByRole("button", { name: "Rewrite shot prompts" }));
+    expect(generatePlan).toHaveBeenCalledWith("wf-1", { preserveHandEdited: true, guidance: "Keep every shot outdoors" });
+    expect(screen.getByRole("status").textContent).toBe("Writing shot prompts…");
+    answer(edited);
+    await waitFor(() => expect(screen.queryByText("Writing shot prompts…")).toBe(null));
+
+    // The next opening starts from the last guidance; an empty box rewrites without it,
+    // and the tick box gives up the creator's edits.
+    await user.click(rewrite);
+    dialog = await screen.findByRole("dialog", { name: "Rewrite shot prompts" });
+    const box = within(dialog).getByRole("textbox", { name: /Guidance for the AI/ }) as HTMLTextAreaElement;
+    expect(box.value).toBe("Keep every shot outdoors");
+    await user.clear(box);
+    await user.click(within(dialog).getByRole("checkbox", { name: "Also rewrite the 1 shot prompt you edited" }));
+    await user.click(within(dialog).getByRole("button", { name: "Rewrite shot prompts" }));
+    await waitFor(() => expect(generatePlan).toHaveBeenLastCalledWith("wf-1", { preserveHandEdited: false, guidance: undefined }));
 
     // The bar says what they were written for, and Compose is one press away.
-    expect(screen.getByText("3 instructions + your photo · Balanced · Base layer clothing")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("3 shot prompts + your photo · Base layer clothing")).toBeTruthy());
     await user.click(screen.getByRole("button", { name: "Change composition" }));
     expect(screen.getByTestId("address").textContent).toBe("?phase=compose");
-    expect(screen.getByRole("slider")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Base layer" }).getAttribute("aria-checked")).toBe("true");
 
-    // Back returns to the instructions as they were.
+    // Back returns to the prompts as they were.
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Regenerate all" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rewrite shot prompts…" })).toBeTruthy());
+    first.unmount();
   });
 
   it("keeps a LoRA's own planner instructions, and resets them to the default", async () => {
@@ -460,29 +452,6 @@ describe("Instructions", () => {
     expect(updatePlannerPrompt).toHaveBeenLastCalledWith("wf-1", null);
     await waitFor(() => expect(field.value).toBe("The SDXL default."));
   });
-
-  it("states the count and the time on Generate, starts the images, and a refused start shows full width with Try again", async () => {
-    const user = userEvent.setup();
-    vi.mocked(expandWorkflow)
-      .mockRejectedValueOnce(new ApiError({ code: "BATCH_SUBMIT_FAILED", message: "RunPod responded with 409.", status: 502 }))
-      .mockResolvedValue([]);
-    renderStage(lora({ plan: written(TRAINABLE) }));
-    // Twelve planned images and the reference photo generation adds to them.
-    expect(primary().textContent).toBe("Generate 13 images · ~5 min");
-
-    await user.click(primary());
-    const refused = await screen.findByRole("alert");
-    expect(refused.textContent).toContain("Couldn't start generating.");
-    // Its own band below the header, not squeezed under the header's buttons.
-    const headerRow = screen.getByRole("heading", { level: 1, name: "Dataset" }).parentElement!.parentElement!;
-    expect(headerRow.contains(primary())).toBe(true);
-    expect(headerRow.contains(refused)).toBe(false);
-    await user.click(within(refused).getByRole("button", { name: "Try again" }));
-
-    expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "review" });
-    expect(expandWorkflow).toHaveBeenCalledWith("wf-1");
-    expect(datasetItems.reload).toHaveBeenCalled();
-  });
 });
 
 describe("Generating", () => {
@@ -492,9 +461,11 @@ describe("Generating", () => {
     datasetItems.state.jobs = [batch];
     const { unmount } = renderStage(lora({ plan: WRITTEN, itemSummary: { total: 3, captioned: 0, byStatus: {} } }));
 
-    // The bar shows the progress; the header holds only Stop, never a dead status button.
+    // The bar shows the progress and Stop; the header keeps Continue, off until the set is made.
     expect(screen.getByText("1 of 3 generated")).toBeTruthy();
-    expect(primary()).toBeUndefined();
+    expect(primary().textContent).toBe("Continue to train");
+    expect(primary().matches(":disabled")).toBe(true);
+    expect(document.getElementById(primary().getAttribute("aria-describedby")!)!.textContent).toBe("Generating 1 of 3…");
     expect(screen.getAllByText("Waiting")).toHaveLength(2);
     expect(screen.getByText("~1 min left")).toBeTruthy();
     // A composed plan splits the bar by band, so the creator sees which part is ready.
@@ -541,8 +512,8 @@ describe("Generating, after a retry", () => {
   it("does not offer Continue while the images are still loading and some are generating", () => {
     datasetItems.state = { status: "loading", items: [], jobs: [], error: null, isStale: false };
     renderStage(lora({ plan: WRITTEN, itemSummary: { total: 3, captioned: 0, byStatus: { generating: 2, generated: 1 } } }));
-    expect(screen.queryByRole("button", { name: "Continue to training" })).toBe(null);
-    expect(screen.getByRole("button", { name: "Stop generating" })).toBeTruthy();
+    expect(primary().matches(":disabled")).toBe(true);
+    expect(document.getElementById(primary().getAttribute("aria-describedby")!)!.textContent).toBe("Generating 1 of 3…");
   });
 });
 
@@ -552,22 +523,61 @@ describe("Review", () => {
     return lora({ plan: WRITTEN, currentStep: "review", itemSummary: { total: items.length, captioned: items.length, byStatus: {} } });
   };
 
-  it("retries only the failed images, and Continue takes the creator to what is left to fix", async () => {
+  it("retries only the failed images, with Continue off and the reason beside it until they are fixed", async () => {
     const user = userEvent.setup();
     vi.mocked(regenerateItem).mockResolvedValue({} as DatasetItem);
     renderStage(reviewing([...trainableItems(11), item("S02", { status: "failed", url: null, error: "stopped" })]));
 
-    expect(primary().textContent).toBe("Continue to training");
-    expect(primary().matches(":disabled")).toBe(false);
+    expect(primary().textContent).toBe("Continue to train");
+    expect(primary().matches(":disabled")).toBe(true);
     expect(document.getElementById(primary().getAttribute("aria-describedby")!)!.textContent).toBe("Retry or remove 1 failed image");
-    await user.click(primary());
-    expect(updateWorkflow).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Retry failed" }));
-    expect(screen.getByText("Retry or remove 1 failed image", { selector: "[role=status]" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Retry failed" }));
 
     expect(regenerateItem).toHaveBeenCalledTimes(1);
     expect(regenerateItem).toHaveBeenCalledWith("item-S02", { instruction: "Turn S02 to the light." });
+  });
+
+  it("regenerates or removes one image from its tile or a ticked selection, removal undone from a toast", async () => {
+    const user = userEvent.setup();
+    vi.mocked(regenerateItem).mockResolvedValue({} as DatasetItem);
+    vi.mocked(deleteItem).mockResolvedValue(undefined);
+    renderStage(reviewing([item("S01"), item("S02"), item("S03"), ...trainableItems(10)]));
+
+    // Each tile has its own Regenerate and Remove.
+    await user.click(screen.getAllByRole("button", { name: /^Regenerate / })[0]);
+    expect(regenerateItem).toHaveBeenCalledWith("item-S01", { instruction: "Turn S01 to the light." });
+
+    // Remove takes the image out at once, with Undo in place of a confirm.
+    await user.click(screen.getAllByRole("button", { name: /^Remove / })[1]);
+    expect(screen.queryByRole("alertdialog")).toBe(null);
+    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(12);
+    // Counts show only for a problem: the set is now under its plan.
+    expect(screen.getByText("2 of 3 images. Training works best with all 3.")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(13);
+    expect(screen.queryByText(/Training works best/)).toBe(null);
+    expect(deleteItem).not.toHaveBeenCalled();
+
+    // Ticked images share Regenerate selected and Remove selected.
+    const boxes = screen.getAllByRole("checkbox", { name: /^Select / });
+    await user.click(boxes[0]);
+    await user.click(boxes[1]);
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Regenerate selected" }));
+    expect(regenerateItem).toHaveBeenCalledWith("item-S02", { instruction: "Turn S02 to the light." });
+    expect(screen.queryByText("2 selected")).toBe(null);
+
+    await user.click(screen.getAllByRole("checkbox", { name: /^Select / })[0]);
+    await user.click(screen.getAllByRole("checkbox", { name: /^Select / })[2]);
+    await user.click(screen.getByRole("button", { name: "Remove selected" }));
+    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(11);
+    expect(await screen.findByText("2 images removed")).toBeTruthy();
+    // Moving on to training deletes what Undo could still have brought back.
+    await user.click(primary());
+    await waitFor(() => expect(deleteItem).toHaveBeenCalledTimes(2));
+    expect(deleteItem).toHaveBeenCalledWith("item-S01");
+    expect(deleteItem).toHaveBeenCalledWith("item-S03");
+    expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "targets" });
   });
 
   it("says what went wrong with a failed image in words the creator can act on", async () => {
@@ -583,13 +593,13 @@ describe("Review", () => {
     renderStage(reviewing([item("S01"), item("S02"), item("S03", { caption: null })]));
 
     await user.click(screen.getAllByRole("button", { name: /^Open / })[1]);
-    const instruction = screen.getByRole("textbox", { name: "Instruction" }) as HTMLTextAreaElement;
+    const instruction = screen.getByRole("textbox", { name: "Shot prompt" }) as HTMLTextAreaElement;
     await user.type(instruction, " Smile.");
     expect(screen.getByText("Changed. Used when you regenerate.")).toBeTruthy();
 
     // Opening another image asks first; Keep editing stays with the change.
     await user.click(screen.getAllByRole("button", { name: /^Open / })[0]);
-    const dialog = await screen.findByRole("alertdialog", { name: "Discard your instruction change?" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard your shot prompt change?" });
     await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
     expect(instruction.value).toBe("Turn S02 to the light. Smile.");
 
@@ -605,7 +615,7 @@ describe("Review", () => {
 
     // A refused redo names this one image, sits in the footer beside the button, and keeps the instruction.
     const failure = await screen.findByRole("alert");
-    expect(failure.textContent).toContain("Couldn't regenerate this image. Your instruction is kept.");
+    expect(failure.textContent).toContain("Couldn't regenerate this image. Your shot prompt is kept.");
     expect(screen.getByRole("button", { name: "Regenerate image" }).parentElement!.parentElement!.contains(failure)).toBe(true);
     expect(instruction.value).toBe("Turn S02 to the light. Smile.");
     await user.click(within(failure).getByRole("button", { name: "Try again" }));
@@ -635,7 +645,7 @@ describe("Review", () => {
     expect(refine.parentElement!.parentElement!.contains(failure)).toBe(true);
     expect(correction.value).toBe("Cover the ears with hair.");
     await user.click(screen.getByRole("button", { name: "Close" }));
-    const discard = await screen.findByRole("alertdialog", { name: "Discard your instruction change?" });
+    const discard = await screen.findByRole("alertdialog", { name: "Discard your shot prompt change?" });
     await user.click(within(discard).getByRole("button", { name: "Keep editing" }));
 
     correction.focus();
@@ -735,16 +745,10 @@ describe("Review", () => {
     await waitFor(() => expect(screen.getByTestId("address").textContent).toContain("image=item-R01"));
   });
 
-  it("does not continue to training with fewer images than training needs, and says why when pressed", async () => {
-    const user = userEvent.setup();
+  it("does not continue to training with fewer images than training needs, and says why", () => {
     renderStage(reviewing([item("S01"), item("S02"), item("S03")]));
-    expect(primary().getAttribute("aria-describedby")).toBeTruthy();
+    expect(primary().matches(":disabled")).toBe(true);
     expect(document.getElementById(primary().getAttribute("aria-describedby")!)!.textContent).toBe("At least 10 images");
-    expect(screen.queryByRole("status")).toBe(null);
-
-    // Nothing on screen clears this blocker, so the press answers with the reason itself.
-    await user.click(primary());
-    expect(screen.getByRole("status").textContent).toBe("At least 10 images");
     expect(updateWorkflow).not.toHaveBeenCalled();
   });
 
@@ -770,7 +774,7 @@ describe("Review", () => {
       expect(runCaptions).toHaveBeenCalledWith("wf-1", { style: "natural_language", scope: "missing", overwrite_edited: false }),
     );
     expect(screen.getByText("Writing captions… 11 of 12")).toBeTruthy();
-    expect(primary().textContent).toBe("Continue to training");
+    expect(primary().textContent).toBe("Continue to train");
     expect(primary().matches(":disabled")).toBe(true);
     expect(shell.setSaveState).not.toHaveBeenCalledWith("saving");
     expect(screen.getAllByRole("button", { name: /^Open / })[0].closest("[aria-busy]")).toBe(null);
@@ -782,7 +786,7 @@ describe("Review", () => {
     unmount();
 
     renderStage(reviewing(trainableItems(12)));
-    await user.click(screen.getByRole("button", { name: "Continue to training" }));
+    await user.click(screen.getByRole("button", { name: "Continue to train" }));
     expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "targets" });
   });
 
@@ -836,12 +840,11 @@ describe("the four data states and the address", () => {
     renderStage(lora({ plan: null })).unmount();
     expect(updatePlanComposition).not.toHaveBeenCalled();
 
-    // A first visit composes the plan; until it lands the primary keeps its name.
+    // A first visit composes the plan; until it lands Generate dataset waits.
     datasetItems.state = { status: "ready", items: [], jobs: [], error: null, isStale: false };
     const composing = renderStage(lora({ plan: null }));
     expect(updatePlanComposition).toHaveBeenCalled();
-    expect(primary().textContent).toBe("Write instructions");
-    expect(primary().matches(":disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Generate dataset" }).matches(":disabled")).toBe(true);
     composing.unmount();
 
     datasetItems.state = { status: "error", items: [], jobs: [], error: new Error("boom"), isStale: false };
@@ -861,7 +864,7 @@ describe("the four data states and the address", () => {
   it("puts an address that names a later phase than the data back to the real one", async () => {
     const { unmount } = renderStage(lora({ plan: WRITTEN }), "?phase=review");
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("?phase=instructions"));
-    expect(screen.getByRole("button", { name: "Regenerate all" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Rewrite shot prompts…" })).toBeTruthy();
     unmount();
 
     // A reload draws the LoRA stored from the last visit, which may predate the plan.
@@ -875,7 +878,7 @@ describe("the four data states and the address", () => {
     await act(async () => {});
     expect(screen.getByTestId("address").textContent).toBe("?phase=instructions");
     fireEvent.click(screen.getByRole("button", { name: "Fresh LoRA arrives" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Regenerate all" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rewrite shot prompts…" })).toBeTruthy());
     expect(screen.getByTestId("address").textContent).toBe("?phase=instructions");
   });
 });

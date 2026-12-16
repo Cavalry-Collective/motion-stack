@@ -1,5 +1,4 @@
 import { t, tCount } from "@/i18n";
-import type { MessageKey } from "@/i18n";
 import type { DatasetItem } from "@/services/dataset";
 import type { Job } from "@/services/jobs";
 import type { PlanAxis, PlanBand, PlanSlot, SourceMode } from "@/services/workflows";
@@ -25,13 +24,6 @@ export function imagesToGenerate(slots: PlanSlot[]): number {
 /** The unedited reference photo joins the set unless a kept slot already reuses it. */
 export function addsReferencePhoto(slots: PlanSlot[]): boolean {
   return !slots.some((slot) => !slot.skipped && slot.operation === "reuse");
-}
-
-/** The Focus slider's nearest tick (Face 0, Balanced 50, Body 100), to name a composition in words. */
-export function focusLabelKey(focus: number): MessageKey {
-  if (focus < 25) return "composition.focus_face";
-  if (focus > 75) return "composition.focus_body";
-  return "composition.focus_balanced";
 }
 
 export function isDatasetPhase(value: string | null): value is DatasetPhase {

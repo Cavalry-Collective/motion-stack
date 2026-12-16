@@ -1,11 +1,12 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/atoms/Button";
 import { Textarea } from "@/components/atoms/Textarea";
 import { Dialog, DialogClose } from "@/components/molecules/Dialog";
 import type { DialogProps } from "@/components/molecules/Dialog";
+import { CheckRow } from "@/components/molecules/CheckRow";
 import { Field } from "@/components/molecules/Field";
-import { t } from "@/i18n";
+import { t, tCount } from "@/i18n";
 import { PLAN_GUIDANCE_MAX_LENGTH } from "@/services/workflows";
 
 /**
@@ -23,39 +24,33 @@ function rememberGuidance(workflowId: string, guidance: string) {
 }
 
 /**
- * Write with guidance (Dataset header menu) and Regenerate with guidance (Instructions
- * bar menu): the owner's own words that steer every instruction the planner writes.
- * Mount it only while open, so each opening starts from the last guidance used.
+ * Rewrite shot prompts… (the shot prompts bar): the only way to rewrite every prompt at
+ * once. The owner's own words, when given, steer every prompt the planner writes; an
+ * empty box rewrites without them. When the creator has edited prompts, a tick box
+ * decides whether those are rewritten too. Mount it only while open, so each opening
+ * starts from the last guidance used.
  */
 export function WriteGuidanceDialog({
   workflowId,
-  submitLabel,
+  editedCount,
   onClose,
   onWrite,
   returnFocusTo,
 }: {
   workflowId: string;
-  /** The words of the control that opened it: "Write instructions" or "Regenerate all". */
-  submitLabel: string;
+  /** Prompts the creator changed by hand; they are kept unless the box is ticked. */
+  editedCount: number;
   onClose: () => void;
-  onWrite: (guidance: string) => void;
+  onWrite: (request: { guidance: string | undefined; replaceEdited: boolean }) => void;
   returnFocusTo: DialogProps["returnFocusTo"];
 }) {
   const [guidance, setGuidance] = useState(() => lastGuidance(workflowId));
+  const [replaceEdited, setReplaceEdited] = useState(false);
   const trimmed = guidance.trim();
-  // Set when the creator sends an empty box. The button stays pressable, so the press
-  // gets an answer under the box instead of doing nothing.
-  const [missing, setMissing] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
 
   function write() {
-    if (!trimmed) {
-      setMissing(true);
-      field.current?.focus();
-      return false;
-    }
     rememberGuidance(workflowId, trimmed);
-    onWrite(trimmed);
+    onWrite({ guidance: trimmed || undefined, replaceEdited });
     return true;
   }
 
@@ -73,29 +68,28 @@ export function WriteGuidanceDialog({
             <Button>{t("dialog.cancel")}</Button>
           </DialogClose>
           <Button type="submit" variant="primary">
-            {submitLabel}
+            {t("dataset.rewrite_prompts_submit")}
           </Button>
         </>
       }
     >
-      <Field
-        label={t("dataset.guidance_label")}
-        count={guidance.length}
-        max={PLAN_GUIDANCE_MAX_LENGTH}
-        error={missing ? t("dataset.guidance_required") : undefined}
-      >
-        <Textarea
-          ref={field}
-          invalid={missing}
-          value={guidance}
-          maxLength={PLAN_GUIDANCE_MAX_LENGTH}
-          rows={4}
-          onChange={(event) => {
-            setGuidance(event.target.value);
-            if (event.target.value.trim()) setMissing(false);
-          }}
-        />
-      </Field>
+      <div className="grid gap-3">
+        <Field label={t("dataset.guidance_label")} count={guidance.length} max={PLAN_GUIDANCE_MAX_LENGTH}>
+          <Textarea
+            value={guidance}
+            maxLength={PLAN_GUIDANCE_MAX_LENGTH}
+            rows={4}
+            onChange={(event) => setGuidance(event.target.value)}
+          />
+        </Field>
+        {editedCount > 0 ? (
+          <CheckRow
+            label={tCount("dataset.replace_edited", editedCount)}
+            checked={replaceEdited}
+            onChange={(event) => setReplaceEdited(event.target.checked)}
+          />
+        ) : null}
+      </div>
     </Dialog>
   );
 }

@@ -7,7 +7,6 @@ import type { PlanSlot } from "@/services/workflows";
 import {
   bandProgress,
   displayLabel,
-  focusLabelKey,
   galleryEntries,
   generationProgress,
   generationRampUp,
@@ -146,18 +145,6 @@ describe("imagesToGenerate", () => {
       imagesToGenerate([edit("S01"), edit("S02", { skipped: true, operation: "reuse" }), edit("S03", { needsInstruction: true })]),
     ).toBe(2);
   });
-});
-
-it("names a Focus position by the slider's nearest tick", () => {
-  expect([0, 24, 25, 50, 75, 76, 100].map(focusLabelKey)).toEqual([
-    "composition.focus_face",
-    "composition.focus_face",
-    "composition.focus_balanced",
-    "composition.focus_balanced",
-    "composition.focus_balanced",
-    "composition.focus_body",
-    "composition.focus_body",
-  ]);
 });
 
 it("drops the axis names from an axis plan's label and keeps other labels as written", () => {

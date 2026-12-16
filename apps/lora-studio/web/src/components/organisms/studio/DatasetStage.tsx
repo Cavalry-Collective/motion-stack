@@ -7,13 +7,11 @@ import { Inset } from "@/components/atoms/Inset";
 import { useConfirm } from "@/components/molecules/ConfirmDialog";
 import { Disclosure } from "@/components/molecules/Disclosure";
 import { EmptyState } from "@/components/molecules/EmptyState";
-import { MenuItem } from "@/components/molecules/MenuPop";
 import { ActionError } from "@/components/molecules/ActionError";
 import { Banner } from "@/components/molecules/Banner";
 import { ErrorState } from "@/components/molecules/ErrorState";
+import { useToast } from "@/components/molecules/Toast";
 import { SkeletonTiles } from "@/components/molecules/SkeletonGroup";
-import { SplitButton } from "@/components/molecules/SplitButton";
-import type { SplitButtonHandle } from "@/components/molecules/SplitButton";
 import { PageHeader } from "@/components/templates/Page";
 import { SplitWithDrawer } from "@/components/templates/SplitWithDrawer";
 import { t, tCount } from "@/i18n";
@@ -67,7 +65,6 @@ import { DatasetGallery } from "./DatasetGallery";
 import {
   MIN_TRAINING_IMAGES,
   bandProgress,
-  focusLabelKey,
   galleryEntries,
   generationProgress,
   generationRampUp,
@@ -83,6 +80,7 @@ import {
   runningGeneration,
 } from "./dataset-stage-model";
 import type { GalleryEntry } from "./dataset-stage-model";
+import { GenerateActions } from "./GenerateActions";
 import { GenerationPhase } from "./GenerationPhase";
 import { ImageDrawer } from "./ImageDrawer";
 import { drawerImage, tileImage, travelImage } from "./image-travel";
@@ -95,8 +93,6 @@ import type { DatasetPhase } from "./stage-model";
 import { useComposition } from "./use-composition";
 import { WriteGuidanceDialog } from "./WriteGuidanceDialog";
 
-/** Where a fresh character plan opens: equal thirds (composition.js DEFAULT_FOCUS). */
-const DEFAULT_FOCUS = 50;
 /** How often the "waiting for a GPU" time ticks between polls. */
 const RAMP_UP_CLOCK_MS = 1000;
 /** The type planned by composition rather than by axes. */
@@ -106,6 +102,8 @@ const COMPOSED_TYPE = "character";
 const CAPTION_STYLE = "natural_language";
 
 type Busy = "writing" | "starting" | "stopping" | "retrying" | "continuing" | null;
+/** What a write of the shot prompts is for: to read and edit them, to generate straight after, or a rewrite. */
+type WritingFor = "edit" | "generate" | "rewrite";
 
 /**
  * Where a failed action's message sits: beside the control that failed (apps/lora-studio/web/
@@ -213,19 +211,14 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   }, [imageKey]);
   const [advancedParam, setAdvancedParam] = useUrlState("advanced");
   const [plan, setPlan] = useState<Plan | null>(workflow.plan);
-  const [focus, setFocus] = useState(workflow.plan?.recipe?.focus ?? DEFAULT_FOCUS);
   const [axesCatalog, setAxesCatalog] = useState<AxesCatalog | null>(null);
   const [axesDraft, setAxesDraft] = useState<PlanAxis[]>(() => initialAxesDraft(workflow.plan, workflow.type));
   const [busy, setBusy] = useState<Busy>(null);
-  // Which split button opened the guidance dialog, so focus can go back to it on close.
-  const [guidanceFrom, setGuidanceFrom] = useState<"write" | "regenerate" | null>(null);
-  const writeButton = useRef<SplitButtonHandle>(null);
-  const regenerateButton = useRef<SplitButtonHandle>(null);
-  // Reset all also writes; only a write that keeps the edits shows on Regenerate all.
-  const [writingResets, setWritingResets] = useState(false);
-  // Set when Continue is pressed while something blocks it; the notice then shows the
-  // current reason until nothing blocks it any more.
-  const [blockerShown, setBlockerShown] = useState(false);
+  const [guidanceOpen, setGuidanceOpen] = useState(false);
+  const rewriteButton = useRef<HTMLButtonElement>(null);
+  const [writingFor, setWritingFor] = useState<WritingFor | null>(null);
+  // Images ticked in Review, by gallery key.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
   /**
    * Images sent back to the worker, by the version they showed when sent. The request
@@ -239,6 +232,15 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   /** A caption request this screen sent and is waiting on. */
   const [captionRequest, setCaptionRequest] = useState(false);
   const firstPlanStarted = useRef(false);
+  /**
+   * Removing images is undone from a toast, so the delete waits for the toast to go.
+   * Until then the images are only hidden here. A batch is deleted when its toast closes
+   * without Undo, when the creator moves on to training, or when the stage unmounts.
+   */
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
+  const pendingRemovals = useRef(new Map<number, string[]>());
+  const nextRemoval = useRef(0);
+  const showToast = useToast();
 
   const composed = workflow.type === COMPOSED_TYPE;
   const uploaded = workflow.sourceMode === "upload_dataset";
@@ -246,9 +248,18 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
 
   // A caption job outlives a request that timed out, so polling follows the job too.
   const [captionJobSeen, setCaptionJobSeen] = useState(false);
-  const { status, items, jobs, error: loadError, isStale: itemsStale, reload } = useDatasetItems(workflow.id, {
+  const {
+    status,
+    items: listedItems,
+    jobs,
+    error: loadError,
+    isStale: itemsStale,
+    reload,
+  } = useDatasetItems(workflow.id, {
     pollWhile: busy === "starting" || captionRequest || captionJobSeen,
   });
+  // Images waiting on Undo, or deleted and not yet gone from the list, are not shown or counted.
+  const items = useMemo(() => listedItems.filter((item) => !hiddenIds.has(item.id)), [listedItems, hiddenIds]);
   // The header's jobs menu reloads after each submit below, so new work is listed at once.
   const { reload: reloadJobs } = useJobsInFlight();
   const captionJob = runningCaptionJob(jobs);
@@ -259,7 +270,9 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const loaded = status === "ready" && !itemsStale;
   // The LoRA itself may be the stored copy too (StudioShell); the first plan waits for it.
   const storedOnScreen = useStaleHeld() || itemsStale;
-  const itemCount = loaded ? items.length : workflow.itemSummary.total;
+  // The listed count, removals included: the phase must not fall back to Compose while
+  // a removal can still be undone.
+  const itemCount = loaded ? listedItems.length : workflow.itemSummary.total;
   const hasItems = itemCount > 0;
   const { byStatus } = workflow.itemSummary;
   // Until the items arrive, the LoRA's own counts say whether anything is generating, so
@@ -337,7 +350,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     if (storedOnScreen || plan || hasItems || noReferences || uploaded || firstPlanStarted.current) return;
     firstPlanStarted.current = true;
     setSaveState("saving");
-    void (composed ? composition.compose(DEFAULT_FOCUS) : composition.saveAxes(axesDraft)).then(refresh);
+    void (composed ? composition.compose() : composition.saveAxes(axesDraft)).then(refresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- first-visit side effect
   }, [storedOnScreen, plan, hasItems, noReferences, uploaded]);
 
@@ -356,9 +369,10 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     });
   }
 
-  const entries = galleryEntries(
-    slots,
-    phase === "generating" || phase === "review" ? items : [],
+  // Built from the listed images and then thinned, so a slot whose image is hidden for
+  // Undo reads as removed rather than as an image still to be made.
+  const entries = galleryEntries(slots, phase === "generating" || phase === "review" ? listedItems : []).filter(
+    (entry) => !(entry.item && hiddenIds.has(entry.item.id)),
   );
   const referencePhoto = entries.find(isReferencePhoto) ?? null;
   const selected = entries.find((entry) => entry.key === imageKey) ?? null;
@@ -385,12 +399,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const now = useNow(RAMP_UP_CLOCK_MS);
   const rampUp = generationRampUp(jobs, now);
   const advancedOpen = advancedParam === "1";
-
-  function handleFocus(next: number) {
-    setFocus(next);
-    setSaveState("saving");
-    void composition.compose(next);
-  }
 
   async function saveClothing(patch: UpdateWorkflowInput) {
     setSaveState("saving");
@@ -439,40 +447,65 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     }
   }
 
-  const write = (preserveHandEdited: boolean, guidance?: string) => {
-    setWritingResets(!preserveHandEdited);
-    return run("writing", "dataset.write_error", async () => {
-      // The axes being shown are what gets written for, whatever is still saving.
-      if (!composed) await updatePlanSettings(workflow.id, { axes: axesDraft, image_count: plannedImageCount(axesDraft, workflow.effort) });
-      applyPlan(await generatePlan(workflow.id, { preserveHandEdited, guidance }), "instructions");
-      // Rendered images carry their instruction, so an expanded dataset re-reads them.
-      if (hasItems) reload();
-    }, { place: phase === "compose" ? "header" : "bar" });
-  };
-
-  async function handleResetAll() {
-    const confirmed = await confirm({
-      title: tCount("dataset.reset_all_confirm", editedCount),
-      body: t("dataset.reset_all_body"),
-      confirmLabel: tCount("dataset.reset_all_action", editedCount),
-    });
-    if (!confirmed) return;
-    await write(false);
+  /** Writes the shot prompts and answers the plan they were written into. */
+  async function writePrompts(preserveHandEdited: boolean, guidance?: string): Promise<Plan> {
+    // The axes being shown are what gets written for, whatever is still saving.
+    if (!composed) await updatePlanSettings(workflow.id, { axes: axesDraft, image_count: plannedImageCount(axesDraft, workflow.effort) });
+    return generatePlan(workflow.id, { preserveHandEdited, guidance });
   }
 
-  const generate = () =>
-    run("starting", "dataset.generate_error", async () => {
-      setPhaseParam("generating");
-      applyWorkflow(await updateWorkflow(workflow.id, { current_step: "review" }));
+  /** Edit shot prompts first, and Rewrite shot prompts…: write, then stop on the prompts to read them. */
+  const write = (purpose: "edit" | "rewrite", preserveHandEdited: boolean, guidance?: string) => {
+    setWritingFor(purpose);
+    return run("writing", "dataset.write_error", async () => {
+      applyPlan(await writePrompts(preserveHandEdited, guidance), "instructions");
+      // Rendered images carry their instruction, so an expanded dataset re-reads them.
+      if (hasItems) reload();
+    }, { place: "bar" });
+  };
+
+  /** Starts the images from prompts that are written. */
+  async function startGenerating() {
+    setPhaseParam("generating");
+    applyWorkflow(await updateWorkflow(workflow.id, { current_step: "review" }));
+    try {
+      await expandWorkflow(workflow.id);
+    } catch (cause) {
+      if (!(cause instanceof ApiError && cause.code === "ALREADY_EXPANDED")) throw cause;
+    }
+    reload();
+    reloadJobs();
+    await refresh();
+  }
+
+  /**
+   * Generate dataset: one press writes the shot prompts when they are not written yet,
+   * then starts the images. A write that leaves prompts missing, or too few images to
+   * train on, stops on the prompts instead, where the reason is shown.
+   */
+  async function generateDataset() {
+    const again = () => void generateDataset();
+    if (!plan || needsInstructions(plan)) {
+      setWritingFor("generate");
+      setBusy("writing");
+      setError(null);
+      let written: Plan;
       try {
-        await expandWorkflow(workflow.id);
+        written = await writePrompts(true);
       } catch (cause) {
-        if (!(cause instanceof ApiError && cause.code === "ALREADY_EXPANDED")) throw cause;
+        setBusy(null);
+        setError({ cause, fallback: "dataset.write_error", place: "bar", retry: again });
+        return;
       }
-      reload();
-      reloadJobs();
-      await refresh();
-    }, { place: "header" });
+      if (needsInstructions(written) || imagesToGenerate(written.slots) < MIN_TRAINING_IMAGES) {
+        setBusy(null);
+        applyPlan(written, "instructions");
+        return;
+      }
+      applyPlan(written);
+    }
+    await run("starting", "dataset.generate_error", startGenerating, { place: "bar" });
+  }
 
   const stop = () =>
     run("stopping", "dataset.stop_error", async () => {
@@ -534,18 +567,10 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     void writeCaptions();
   });
 
-  /** Shows what blocks Continue, and moves to the control that clears it, if there is one. */
-  function showReviewBlocker() {
-    setBlockerShown(true);
-    const target =
-      counts.failed > 0 ? "retry-failed" : counts.generating === 0 && counts.missingCaption > 0 ? "write-captions" : null;
-    const control = target ? document.querySelector<HTMLElement>(`[data-blocker="${target}"]`) : null;
-    control?.scrollIntoView?.({ block: "center" });
-    control?.focus({ preventScroll: true });
-  }
-
   const continueToTraining = () =>
     run("continuing", "dataset.continue_error", async () => {
+      // Training zips what the server holds, so a removal still open to Undo lands first.
+      await Promise.all([...pendingRemovals.current.keys()].map((batch) => deleteRemoval(batch)));
       applyWorkflow(await updateWorkflow(workflow.id, { current_step: "targets" }));
       router.push(routes.studioStage(workflow.id, "train"), { viewTransition: true });
     }, { place: "header" });
@@ -576,21 +601,91 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     }
   }
 
+  /**
+   * Deletes one batch of removed images once its Undo has passed. Only a batch still
+   * pending is deleted, so the toast closing after a Continue cannot delete it twice. A
+   * failed delete shows the images again and says so in the bar.
+   */
+  async function deleteRemoval(batch: number) {
+    const ids = pendingRemovals.current.get(batch);
+    if (!ids) return;
+    pendingRemovals.current.delete(batch);
+    try {
+      await Promise.all(ids.map((id) => deleteItem(id)));
+    } catch (cause) {
+      setHiddenIds((current) => new Set([...current].filter((id) => !ids.includes(id))));
+      setError({ cause, fallback: "dataset.remove_error", place: "bar" });
+    } finally {
+      reload();
+      void refresh();
+    }
+  }
+
+  function undoRemoval(batch: number) {
+    const ids = pendingRemovals.current.get(batch);
+    if (!ids) return;
+    pendingRemovals.current.delete(batch);
+    setHiddenIds((current) => new Set([...current].filter((id) => !ids.includes(id))));
+  }
+
+  /** Takes images out of the set at once, with Undo in a toast instead of a confirm. */
+  function removeImages(removed: GalleryEntry[]) {
+    const ids = removed.flatMap((entry) => (entry.item ? [entry.item.id] : []));
+    if (ids.length === 0) return;
+    const batch = nextRemoval.current++;
+    pendingRemovals.current.set(batch, ids);
+    setHiddenIds((current) => new Set([...current, ...ids]));
+    const keys = new Set(removed.map((entry) => entry.key));
+    setTicked((current) => new Set([...current].filter((key) => !keys.has(key))));
+    if (imageKey && keys.has(imageKey)) {
+      drawerDirty.current = false;
+      hideDrawer();
+    }
+    showToast(tCount("dataset.removed", ids.length), {
+      action: { label: t("dataset.undo"), onAction: () => undoRemoval(batch) },
+      onClose: () => void deleteRemoval(batch),
+    });
+  }
+
+  // Leaving the stage ends every Undo window: what was removed is deleted then.
+  useEffect(() => {
+    const pending = pendingRemovals.current;
+    return () => {
+      for (const ids of pending.values()) for (const id of ids) void deleteItem(id).catch(() => undefined);
+      pending.clear();
+    };
+  }, []);
+
+  function regenerateImages(chosen: GalleryEntry[]) {
+    for (const entry of chosen) {
+      const item = entry.item;
+      if (!item) continue;
+      void withTile(
+        entry.key,
+        item.status === "failed" ? "dataset.retry_image_error" : "dataset.regenerate_image_error",
+        async () => {
+          await regenerateItem(item.id, { instruction: instructionFor(entry) || undefined });
+          setResubmitted((current) => new Map(current).set(entry.key, { itemId: item.id, versionId: item.currentVersionId }));
+          reload();
+          reloadJobs();
+        },
+        { saves: false },
+      );
+    }
+  }
+
+  function toggleTicked(key: string) {
+    setTicked((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
   async function removeEntry(entry: GalleryEntry) {
     if (entry.item) {
-      const confirmed = await confirm({
-        title: t("dataset.remove_image_confirm"),
-        body: t("dataset.remove_image_body"),
-        confirmLabel: t("dataset.remove_image"),
-      });
-      if (!confirmed) return;
-      await withTile(entry.key, "dataset.save_error", async () => {
-        await deleteItem(entry.item!.id);
-        drawerDirty.current = false;
-        hideDrawer();
-        reload();
-        await refresh();
-      });
+      removeImages([entry]);
       return;
     }
     if (!entry.slot) return;
@@ -623,154 +718,137 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
 
   const connections = useConnections();
 
-  const continueBlocker =
-    phase === "review" && (status === "ready" || status === "error")
-      ? reviewBlocker({ loadFailed: status === "error", counts, progress })
-      : null;
-  // Adjusted during render (React's pattern for state derived from a change), so a
-  // later blocker is not shown until Continue is pressed again.
-  if (continueBlocker === null && blockerShown) setBlockerShown(false);
-
-  const primary = (() => {
-    // Progress is the bar's to show; the header offers only what can be done about it.
-    if (phase === "generating") {
-      return (
-        <Button busy={busy === "stopping"} disabled={busy !== "stopping" && runningGeneration(jobs).length === 0} onClick={() => void stop()}>
-          {t("dataset.stop_generating")}
-        </Button>
-      );
-    }
-    if (phase === "review" && counts.missingCaption > 0 && !connections.planner) {
-      return <ConnectAction service={connections.plannerProvider} />;
-    }
-    if (phase === "review") {
-      // While the images load nothing is known yet, so Continue keeps its own words.
-      const blocker = continueBlocker;
-      // Continue stays pressable while something blocks it: pressing it takes the creator
-      // to what is missing (as on Subject). A disabled button labelled with the blocker
-      // read as an action that could not be pressed.
-      return (
-        <>
-          {blocker ? (
-            <span id={CONTINUE_BLOCKER_ID} className="sr-only">
-              {blocker}
-            </span>
-          ) : null}
-          <Button
-            variant="primary"
-            busy={busy === "continuing"}
-            disabled={busy !== "continuing" && (busy !== null || !loaded || captioning)}
-            aria-describedby={blocker ? CONTINUE_BLOCKER_ID : undefined}
-            onClick={() => (blocker ? showReviewBlocker() : void continueToTraining())}
-          >
-            {t("dataset.continue")}
-          </Button>
-        </>
-      );
-    }
-    if (hasItems) {
-      return (
-        <Button variant="primary" onClick={() => setPhaseParam("review")}>
-          {t("dataset.review_images")}
-        </Button>
-      );
-    }
-    if (phase === "compose" && planPending) {
-      // The first plan is still being composed: no count is known, so nothing is refused yet.
-      // The same split shape as below, so the header does not shift once the plan lands.
-      return (
-        <SplitButton variant="primary" disabled onClick={() => undefined} menuLabel={t("dataset.write_menu")} menu={null}>
-          {t("dataset.write_instructions")}
-        </SplitButton>
-      );
-    }
-    if ((phase === "compose" || phase === "instructions") && !connections.planner && !plan?.slots.some((slot) => slot.instruction)) {
-      return <ConnectAction service={connections.plannerProvider} />;
-    }
-    if (phase === "compose") {
-      // The server refuses axes that offer more combinations than this, whatever the effort.
-      const tooMany = !composed && productImageCount(axesDraft) > MAX_DATASET_SIZE;
-      // Training refuses a smaller dataset, so it is refused here, before any is made.
-      const tooFew = imageCount < MIN_TRAINING_IMAGES;
-      return (
-        <SplitButton
-          ref={writeButton}
-          variant="primary"
-          busy={busy === "writing"}
-          disabled={busy !== "writing" && (busy !== null || composition.saving || noReferences || tooFew || tooMany)}
-          onClick={() => void write(true)}
-          menuLabel={t("dataset.write_menu")}
-          menu={
-            <MenuItem onSelect={() => setGuidanceFrom("write")}>{t("dataset.write_with_guidance")}</MenuItem>
-          }
+  // Continue is the header's only action, in every phase. Until there is a set training
+  // accepts it is turned off, and the reason sits beside it.
+  const continueBlocker = !hasItems
+    ? t("dataset.continue_needs_images")
+    : generating
+      ? t("dataset.generating", loaded ? progress : { done: byStatus.generated ?? 0, total: workflow.itemSummary.total })
+      : status === "ready" || status === "error"
+        ? reviewBlocker({ loadFailed: status === "error", counts, progress })
+        : null;
+  const primary = (
+    <>
+      {continueBlocker ? (
+        <span
+          id={CONTINUE_BLOCKER_ID}
+          className="self-center text-caption text-muted-foreground max-lg:basis-full max-lg:text-center"
         >
-          {/* The label stays put while busy, so the control keeps its width. */}
-          {noReferences
-            ? t("dataset.no_references")
-            : tooMany
-              ? t("dataset.too_many", { maximum: MAX_DATASET_SIZE })
-              : tooFew
-                ? t("dataset.too_few", { minimum: MIN_TRAINING_IMAGES })
-                : t("dataset.write_instructions")}
-        </SplitButton>
-      );
-    }
-    if (!connections.runpod) return <ConnectAction service="runpod" />;
-    // The count the bar will show once generation starts, reference photo included.
-    const toGenerate = imagesToGenerate(plannedSlots);
-    const tooFew = toGenerate < MIN_TRAINING_IMAGES;
-    return (
+          {continueBlocker}
+        </span>
+      ) : null}
       <Button
         variant="primary"
-        busy={busy === "starting"}
-        disabled={busy !== "starting" && (busy !== null || !plan || needsInstructions(plan) || tooFew)}
-        onClick={() => void generate()}
+        busy={busy === "continuing"}
+        disabled={busy !== "continuing" && (continueBlocker !== null || busy !== null || !loaded || captioning)}
+        aria-describedby={continueBlocker ? CONTINUE_BLOCKER_ID : undefined}
+        onClick={() => void continueToTraining()}
       >
-        {tooFew
-          ? t("dataset.too_few", { minimum: MIN_TRAINING_IMAGES })
-          : t("dataset.generate", { count: toGenerate, minutes: estimateJobMinutes(toGenerate) })}
+        {t("dataset.continue")}
       </Button>
-    );
-  })();
+    </>
+  );
+
+  // Generate dataset and its reasons, for the bar above the gallery before any image exists.
+  const promptsWritten = Boolean(plan) && !needsInstructions(plan!);
+  const tooManyAxes = !composed && productImageCount(axesDraft) > MAX_DATASET_SIZE;
+  // Before the prompts are written every planned image counts; after, only what will render.
+  const toGenerate = promptsWritten ? imagesToGenerate(plannedSlots) : imageCount;
+  const generateReason = noReferences
+    ? t("dataset.no_references")
+    : tooManyAxes
+      ? t("dataset.too_many", { maximum: MAX_DATASET_SIZE })
+      : !planPending && toGenerate < MIN_TRAINING_IMAGES
+        ? t("dataset.too_few", { minimum: MIN_TRAINING_IMAGES })
+        : phase === "instructions" && plan && needsInstructions(plan)
+          ? t("dataset.prompts_missing")
+          : null;
+  const generateConnect = !promptsWritten && !connections.planner ? connections.plannerProvider : !connections.runpod ? "runpod" : null;
+  const generateActions = hasItems ? (
+    <div>
+      <Button onClick={() => setPhaseParam("review")}>{t("dataset.review_images")}</Button>
+    </div>
+  ) : (
+    <GenerateActions
+      connect={generateConnect}
+      estimate={promptsWritten ? t("dataset.generate_estimate", { count: toGenerate, minutes: estimateJobMinutes(toGenerate) }) : null}
+      reason={generateReason}
+      disabled={busy !== null || composition.saving || planPending}
+      generating={busy === "starting" || (busy === "writing" && writingFor === "generate")}
+      writingToEdit={busy === "writing" && writingFor === "edit"}
+      onGenerate={() => void generateDataset()}
+      onEditFirst={
+        phase === "compose" && (promptsWritten || connections.planner)
+          ? () => void (promptsWritten ? setPhaseParam("instructions") : write("edit", true))
+          : undefined
+      }
+    />
+  );
+
+  const tickedEntries = entries.filter((entry) => entry.item && ticked.has(entry.key));
+  // Counts show only for a problem: a set that holds fewer images than were planned.
+  const plannedImages = plan ? plannedCount(plannedSlots) : 0;
+  const keptImages = entries.filter((entry) => entry.slot && entry.item).length;
+  const shortfall =
+    phase === "review" && !uploaded && plan && keptImages < plannedImages
+      ? { count: keptImages, planned: plannedImages, belowMinimum: counts.generated < MIN_TRAINING_IMAGES }
+      : null;
+  const bandCounts = (band: "close" | "bust" | "body") => plannedSlots.filter((slot) => slot.band === band && !slot.skipped).length;
 
   const bar =
     phase === "compose" ? (
-      <CompositionPhase
-        composed={composed}
-        focus={focus}
-        onFocus={handleFocus}
-        catalog={catalog}
-        axes={axesDraft}
-        onAxes={handleAxes}
-        locked={hasItems || busy === "writing"}
-        clothing={
-          workflow.type === "character" ? (
-            <ClothingChoice workflow={workflow} locked={hasItems} save={saveClothing} />
-          ) : null
-        }
-      />
+      <>
+        <CompositionPhase
+          mix={composed && plan ? { close: bandCounts("close"), bust: bandCounts("bust"), body: bandCounts("body") } : null}
+          catalog={catalog}
+          axes={axesDraft}
+          onAxes={handleAxes}
+          locked={hasItems || busy === "writing"}
+          clothing={
+            workflow.type === "character" ? (
+              <ClothingChoice workflow={workflow} locked={hasItems} save={saveClothing} />
+            ) : null
+          }
+        />
+        {generateActions}
+      </>
     ) : phase === "instructions" ? (
-      <InstructionsPhase
-        writing={busy === "writing"}
-        regenerating={busy === "writing" && !writingResets}
-        count={renderable}
-        withPhoto={addsReferencePhoto(plannedSlots)}
-        writtenFor={
-          composed
-            ? [t(focusLabelKey(focus)), t("dataset.clothing_summary", { choice: t(CLOTHING_LABEL_KEY[workflow.clothingMode]) })]
-            : []
-        }
-        editedCount={editedCount}
-        disabled={busy !== null || !connections.planner}
-        onChangeComposition={hasItems ? undefined : () => setPhaseParam("compose", { history: "push" })}
-        onRegenerateAll={() => void write(true)}
-        onRegenerateWithGuidance={() => setGuidanceFrom("regenerate")}
-        regenerateRef={regenerateButton}
-        onResetAll={() => void handleResetAll()}
-      />
+      <>
+        <InstructionsPhase
+          writing={busy === "writing"}
+          count={renderable}
+          withPhoto={addsReferencePhoto(plannedSlots)}
+          writtenFor={
+            composed ? [t("dataset.clothing_summary", { choice: t(CLOTHING_LABEL_KEY[workflow.clothingMode]) })] : []
+          }
+          editedCount={editedCount}
+          disabled={busy !== null || !connections.planner}
+          onChangeComposition={hasItems ? undefined : () => setPhaseParam("compose", { history: "push" })}
+          onRewrite={() => setGuidanceOpen(true)}
+          rewriteRef={rewriteButton}
+        />
+        {generateActions}
+      </>
     ) : phase === "generating" ? (
-      <GenerationPhase progress={progress} bands={bandProgress(entries)} rampUp={rampUp} />
+      <div className="grid gap-3">
+        <GenerationPhase progress={progress} bands={bandProgress(entries)} rampUp={rampUp} />
+        <div>
+          <Button
+            busy={busy === "stopping"}
+            disabled={busy !== "stopping" && runningGeneration(jobs).length === 0}
+            onClick={() => void stop()}
+          >
+            {t("dataset.stop_generating")}
+          </Button>
+        </div>
+      </div>
     ) : (
+      <>
+      {counts.missingCaption > 0 && !connections.planner ? (
+        <div>
+          <ConnectAction service={connections.plannerProvider} />
+        </div>
+      ) : null}
       <ReviewPhase
         yourPhoto={
           referencePhoto?.item?.url
@@ -785,7 +863,16 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         retrying={busy === "retrying"}
         onRetryFailed={() => void retryFailed()}
         onWriteCaptions={() => void writeCaptions()}
+        shortfall={shortfall}
+        selectedCount={tickedEntries.length}
+        onRegenerateSelected={() => {
+          regenerateImages(tickedEntries);
+          setTicked(new Set());
+        }}
+        onRemoveSelected={() => removeImages(tickedEntries)}
+        onClearSelection={() => setTicked(new Set())}
       />
+      </>
     );
 
   const drawer = drawerEntry ? (
@@ -873,6 +960,17 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         busyKeys={busy === "writing" ? new Set(entries.map((entry) => entry.key)) : new Set([...busyKeys, ...resubmitted.keys()])}
         selectedKey={selected?.key ?? null}
         onSelect={(key) => void selectTile(key)}
+        review={
+          phase === "review"
+            ? {
+                selected: ticked,
+                onToggle: toggleTicked,
+                onRegenerate: (entry) => regenerateImages([entry]),
+                onRemove: (entry) => removeImages([entry]),
+                disabled: busy !== null,
+              }
+            : undefined
+        }
       />
     );
 
@@ -899,14 +997,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
       {/* A header action's failure gets the content's full width: squeezed under the
           right-aligned buttons it read as a side note and wrapped into a narrow column. */}
       {headerError ? <Banner intent="bad">{headerError}</Banner> : null}
-      {/* Not every blocker has a control to move to (too few images, still generating),
-          so the reason itself has to be visible: a press with no visible answer read as a
-          button that did not work. */}
-      {blockerShown && continueBlocker ? (
-        <Banner intent="warn" role="status">
-          {continueBlocker}
-        </Banner>
-      ) : null}
       {empty ? (
         <EmptyState
           icon={ImagePlus}
@@ -955,21 +1045,16 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
           </Card>
         </SplitWithDrawer>
       )}
-      {guidanceFrom ? (
+      {guidanceOpen ? (
         <WriteGuidanceDialog
           workflowId={workflow.id}
-          submitLabel={t(guidanceFrom === "write" ? "dataset.write_instructions" : "dataset.regenerate_all")}
-          onClose={() => setGuidanceFrom(null)}
-          onWrite={(guidance) => {
-            setGuidanceFrom(null);
-            void write(true, guidance);
+          editedCount={editedCount}
+          onClose={() => setGuidanceOpen(false)}
+          onWrite={({ guidance, replaceEdited }) => {
+            setGuidanceOpen(false);
+            void write("rewrite", !replaceEdited, guidance);
           }}
-          // The menu item that opened the dialog is gone. A sent form returns to the main
-          // half, which shows the write in progress; a cancelled one returns to the chevron.
-          returnFocusTo={(submitted) => {
-            const opener = (guidanceFrom === "write" ? writeButton : regenerateButton).current;
-            return submitted ? opener?.mainButton() : opener?.menuButton();
-          }}
+          returnFocusTo={() => rewriteButton.current}
         />
       ) : null}
     </div>

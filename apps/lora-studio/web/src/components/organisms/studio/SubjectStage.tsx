@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 
 import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
+import { HelpText } from "@/components/atoms/HelpText";
 import { Card } from "@/components/atoms/Card";
 import { ErrorText } from "@/components/atoms/ErrorText";
 import { Input } from "@/components/atoms/Input";
@@ -579,6 +580,10 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
                 />
               }
             />
+            {/* Without a real back view the editor has to invent one for the back shots. */}
+            {sourceMode !== "upload_dataset" && type === "character" ? (
+              <HelpText>{t("subject.references_back_hint")}</HelpText>
+            ) : null}
           </div>
           {sourceMode === "upload_dataset" ? (
             workflow ? (

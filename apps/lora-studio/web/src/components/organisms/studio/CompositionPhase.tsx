@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/components/atoms/Badge";
 import { Chip } from "@/components/atoms/Chip";
-import { Slider } from "@/components/atoms/Slider";
 import { t } from "@/i18n";
 import type { PlanAxis } from "@/services/workflows";
 
@@ -11,23 +10,20 @@ import type { CatalogAxis } from "../wizard/plan-model";
 
 /**
  * The Compose bar (design/studio-redesign.html `.compose`): what varies across the
- * dataset. Character moves one face-to-body control; every other type picks values on
- * its coverage axes. Once images exist the composition is fixed, and the bar
- * says so rather than erroring.
+ * dataset. A character follows one researched shot mix for its effort, so the bar only
+ * says how the set is split; every other type picks values on its coverage axes. Once
+ * images exist the composition is fixed, and the bar says so rather than erroring.
  */
 export function CompositionPhase({
-  composed,
-  focus,
-  onFocus,
+  mix,
   catalog,
   axes,
   onAxes,
   locked,
   clothing,
 }: {
-  composed: boolean;
-  focus: number;
-  onFocus: (focus: number) => void;
+  /** A character's planned images per framing; null for a type planned by axes. */
+  mix: { close: number; bust: number; body: number } | null;
   catalog: CatalogAxis[];
   axes: PlanAxis[];
   onAxes: (axes: PlanAxis[]) => void;
@@ -47,21 +43,9 @@ export function CompositionPhase({
             </Badge>
           ) : null}
         </span>
-        {composed ? (
-          <Slider
-            min={0}
-            max={100}
-            step={1}
-            value={focus}
-            disabled={locked}
-            onValueChange={onFocus}
-            aria-label={t("composition.focus_label")}
-            ticks={[t("composition.focus_face"), t("composition.focus_balanced"), t("composition.focus_body")]}
-            className="w-(--drawer-width) max-w-full"
-          />
-        ) : null}
+        {mix ? <span className="text-200 text-muted-foreground tabular-nums">{t("dataset.mix_summary", mix)}</span> : null}
       </div>
-      {composed ? null : <AxisPicker catalog={catalog} axes={axes} onAxes={onAxes} disabled={locked} />}
+      {mix ? null : <AxisPicker catalog={catalog} axes={axes} onAxes={onAxes} disabled={locked} />}
       {clothing}
     </div>
   );

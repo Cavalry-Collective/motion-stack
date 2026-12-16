@@ -29,8 +29,8 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
 
   await test.step("Dataset — captions write themselves, then on to Train", async () => {
     // Gemini's fixture in test mode.
-    await expect(page.getByRole("button", { name: "Continue to training" })).toBeEnabled({ timeout: 60_000 });
-    await page.getByRole("button", { name: "Continue to training" }).click();
+    await expect(page.getByRole("button", { name: "Continue to train" })).toBeEnabled({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Continue to train" }).click();
     await expect(page).toHaveURL(`/w/${id}/train`);
     await expect(page.getByRole("heading", { name: "Train", level: 1 })).toBeVisible();
   });

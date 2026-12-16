@@ -4,7 +4,8 @@ import { completeAllJobs, pngFile, primary, signIn, startLora } from "./helpers"
 
 /**
  * Flow: expand path (specs/test-flows.md, flow 1), in the browser: one reference to a
- * reviewed dataset. Runs on desktop and at phone width (playwright.config.ts projects).
+ * reviewed dataset, with the shot prompts read before generating and one image removed
+ * and brought back. Runs on desktop and at phone width (playwright.config.ts projects).
  *
  * Needs the isolated test-mode stack in apps/lora-studio/RUNNING.md § 5: the real buttons submit RunPod
  * jobs, and only the stub keeps them free. Job completion is the one step played over
@@ -17,6 +18,8 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
   const id = await startLora(page, { name: `Expand ${Date.now()}`, type: "Character" });
 
   await test.step("Subject — one reference, then continue", async () => {
+    // A real back view beats an invented one, so a character is asked for one.
+    await expect(page.getByText("Add a photo from behind if you have one.", { exact: false })).toBeVisible();
     await page.getByLabel("Add a reference").setInputFiles([pngFile("ref.png")]);
     // Continue stays pressable during an upload and names what is missing, so wait for it to land.
     await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(1);
@@ -24,23 +27,29 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`/w/${id}/dataset`));
   });
 
-  await test.step("Dataset — compose, write instructions, generate", async () => {
-    const slider = page.getByRole("slider").first();
-    await expect(slider).toBeVisible();
-    await page.getByRole("button", { name: "Write instructions", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Regenerate all" })).toBeVisible({ timeout: 60_000 });
-    await expect(primary(page)).toHaveText(/^Generate/);
-    await primary(page).click();
+  await test.step("Dataset — the fixed shot mix, edit shot prompts first, generate", async () => {
+    // Standard effort: the researched 6/6/4 split, with no Focus control to move.
+    await expect(page.getByText("6 close-up · 6 bust · 4 full body")).toBeVisible();
+    await expect(page.getByRole("slider")).toHaveCount(0);
+    // Continue to train is the header's action throughout, off until images exist.
+    await expect(primary(page)).toHaveText("Continue to train");
+    await expect(primary(page)).toBeDisabled();
+    await expect(page.getByText("Generate the dataset first")).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit shot prompts first" }).click();
+    await expect(page.getByRole("button", { name: "Rewrite shot prompts…" })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("button", { name: "Regenerate all" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Generate dataset" }).click();
   });
 
   await test.step("Dataset — finished images land in Review, one opens in the drawer", async () => {
     await completeAllJobs(page.request, id);
-    await expect(page.getByRole("button", { name: "Continue to training" })).toBeEnabled({ timeout: 90_000 });
+    await expect(page.getByRole("button", { name: "Continue to train" })).toBeEnabled({ timeout: 90_000 });
 
     // The next step stays in reach after scrolling to the last tile: pinned in the header
     // on a desktop, at the bottom on a phone.
     await page.getByRole("button", { name: /^Open / }).last().scrollIntoViewIfNeeded();
-    await expect(page.getByRole("button", { name: "Continue to training" })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Continue to train" })).toBeInViewport();
     // The creator's photo trains with the set and sits in the bar, not among the tiles.
     await expect(page.getByRole("button", { name: /^Your photo/ })).toBeVisible();
 
@@ -54,5 +63,18 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
     await expect(drawer).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
+  });
+
+  await test.step("Dataset — a removed image comes back with Undo, and a short set is named", async () => {
+    const tiles = page.getByRole("button", { name: /^Open / });
+    const before = await tiles.count();
+    const first = tiles.first();
+    await first.hover();
+    await page.getByRole("button", { name: /^Remove / }).first().click();
+    await expect(tiles).toHaveCount(before - 1);
+    await expect(page.getByText(/^15 of 16 images\. Training works best with all 16\./)).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(tiles).toHaveCount(before);
+    await expect(page.getByText(/Training works best/)).toHaveCount(0);
   });
 });

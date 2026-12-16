@@ -272,8 +272,46 @@ const planBandSchema = z.enum(PLAN_BANDS);
 
 /** Mirrors composition.js ATTRIBUTE_VALUES — what a composed slot can be tuned to. */
 export const SLOT_ATTRIBUTE_VALUES = {
-  viewpoint: ["front", "3/4 left", "3/4 right", "profile left", "profile right", "high angle", "low angle", "back"],
-  context: ["studio", "outdoor", "indoor"],
+  viewpoint: [
+    "front",
+    "3/4 left",
+    "3/4 right",
+    "profile left",
+    "profile right",
+    "high angle",
+    "low angle",
+    "back",
+    "over the shoulder",
+  ],
+  context: [
+    "plain studio backdrop",
+    "city street in daylight",
+    "café interior",
+    "park under trees",
+    "living room with lamp light",
+    "beach at golden hour",
+    "office with window light",
+    "rooftop at dusk",
+    "kitchen in morning light",
+    "forest trail",
+    "library",
+    "train station",
+    "garden in soft shade",
+    "art gallery",
+    "street at night with shop lights",
+    "coloured studio backdrop",
+    "bookshop",
+    "lakeside on an overcast day",
+    "hotel lobby",
+    "snowy street",
+    "market",
+    "bedroom by a window",
+    "mountain lookout",
+    "rainy sidewalk",
+    "studio",
+    "outdoor",
+    "indoor",
+  ],
   pose: ["standing", "walking", "sitting", "arms crossed", "hands in pockets"],
   expression: ["neutral", "smile", "laugh", "serious", "surprised", "sad"],
 } as const;
@@ -357,7 +395,8 @@ const planSchema = z.object({
   imageCount: z.number().int(),
   slots: z.array(planSlotSchema),
   // Set on a plan composed by recipe; null on one built from axes (plans.recipe).
-  recipe: z.object({ focus: z.number(), size: z.enum(DATASET_SIZES).optional() }).nullable().default(null),
+  // `focus` is only on plans composed before the fixed shot mix, and is not read.
+  recipe: z.object({ focus: z.number().optional(), size: z.enum(DATASET_SIZES).optional() }).nullable().default(null),
   // The LoRA's own planner instructions, and — on the detail only — the family default
   // they replace (get-workflow.js), so the Advanced panel can show what Reset goes back to.
   plannerPrompt: z.string().nullable().default(null),
@@ -533,9 +572,9 @@ export function generatePlan(
 
 /**
  * PATCH /workflows/:id/plan {recipe} — composes (or recomposes) a character plan from
- * the Focus position, 0 for faces to 100 for bodies, at the LoRA's effort
- * (update-plan-settings.js). The response carries the planned slots; nothing has asked
- * the planner yet.
+ * the fixed shot mix at the LoRA's effort (update-plan-settings.js). The server ignores
+ * `focus`, which only the retired wizard still sends. The response carries the planned
+ * slots; nothing has asked the planner yet.
  */
 export function updatePlanComposition(workflowId: string, recipe: { focus?: number }): Promise<Plan> {
   return apiRequest(`/workflows/${encodeURIComponent(workflowId)}/plan`, {

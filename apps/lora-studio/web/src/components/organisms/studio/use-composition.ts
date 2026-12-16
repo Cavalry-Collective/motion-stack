@@ -5,14 +5,13 @@ import type { Plan, PlanAxis } from "@/services/workflows";
 
 import { productImageCount } from "../wizard/plan-model";
 
-type Composition = { kind: "recipe"; focus: number } | { kind: "axes"; axes: PlanAxis[] };
+type Composition = { kind: "recipe" } | { kind: "axes"; axes: PlanAxis[] };
 
 /**
- * Saves the composition while it is being moved: the
- * Character's focus and size, or another type's selected axis values. One request is in
- * flight at a time, always for the newest value — a drag fires many changes, and each
- * round trip answers the latest rather than every step, so the gallery follows the
- * control and lands where it stopped.
+ * Saves the composition: a character's plan, composed from the fixed shot mix for its
+ * effort, or another type's selected axis values. One request is in flight at a time,
+ * always for the newest value — quick chip presses fire many changes, and each round
+ * trip answers the latest rather than every step, so the gallery lands where they stopped.
  */
 export function useComposition({
   workflowId,
@@ -39,7 +38,7 @@ export function useComposition({
           sent = wanted.current;
           onPlan(
             sent.kind === "recipe"
-              ? await updatePlanComposition(workflowId, { focus: sent.focus })
+              ? await updatePlanComposition(workflowId, {})
               : await updatePlanSettings(workflowId, { axes: sent.axes, image_count: productImageCount(sent.axes) }),
           );
         } while (wanted.current !== sent);
@@ -55,7 +54,7 @@ export function useComposition({
 
   return {
     saving,
-    compose: useCallback((focus: number) => save({ kind: "recipe", focus }), [save]),
+    compose: useCallback(() => save({ kind: "recipe" }), [save]),
     saveAxes: useCallback((axes: PlanAxis[]) => save({ kind: "axes", axes }), [save]),
   };
 }

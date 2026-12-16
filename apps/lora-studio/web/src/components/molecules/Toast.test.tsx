@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { TOAST_DURATION_MS, ToastProvider, useToast } from "./Toast";
+import { TOAST_DURATION_MS, TOAST_WITH_ACTION_DURATION_MS, ToastProvider, useToast } from "./Toast";
+import type { ToastOptions } from "./Toast";
 
-function Trigger({ message }: { message: string }) {
+function Trigger({ message, options }: { message: string; options?: ToastOptions }) {
   const showToast = useToast();
   return (
-    <button type="button" onClick={() => showToast(message)}>
+    <button type="button" onClick={() => showToast(message, options)}>
       {`Show ${message}`}
     </button>
   );
@@ -68,6 +69,42 @@ describe("Toast", () => {
 
     await waitFor(() => expect(toastList()).toHaveLength(3));
     expect(toastList().map((item) => item.textContent)).toEqual(["Two", "Three", "Four"]);
+  });
+
+  it("runs its action instead of the close step, and the close step once it goes without it", async () => {
+    vi.useFakeTimers();
+    const onAction = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ToastProvider label="Notification">
+        <Trigger message="Removed" options={{ action: { label: "Undo", onAction }, onClose }} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Show Removed" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toastList()).toHaveLength(0);
+
+    // Left alone, it stays longer than a plain toast, then closes and runs the close step.
+    fireEvent.click(screen.getByRole("button", { name: "Show Removed" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TOAST_DURATION_MS + 100);
+    });
+    expect(toastList()).toHaveLength(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TOAST_WITH_ACTION_DURATION_MS);
+    });
+    expect(toastList()).toHaveLength(0);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onAction).toHaveBeenCalledTimes(1);
   });
 
   it("refuses to run outside its provider, so a missing mount fails loudly", () => {

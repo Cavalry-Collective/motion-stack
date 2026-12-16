@@ -11,6 +11,12 @@ class NoLayoutResizeObserver {
 
 globalThis.ResizeObserver ??= NoLayoutResizeObserver;
 
+// Radix Toast captures the pointer for its swipe-to-dismiss, and jsdom has no pointer
+// capture. Pressing a toast's action (Undo) would otherwise throw after the press.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => undefined;
+Element.prototype.releasePointerCapture ??= () => undefined;
+
 // Stored screen answers live in a module and in localStorage, so one test's list would
 // otherwise draw instantly in the next and hide its loading state.
 import { afterEach } from "vitest";

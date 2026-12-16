@@ -14,7 +14,7 @@ export const BAND_ORDER: PlanBand[] = [...PLAN_BANDS];
 
 /** Mirrors composition.js BANDS[*].fields, in the order the card shows them. */
 export const BAND_FIELDS: Record<PlanBand, SlotAttributeField[]> = {
-  close: ["viewpoint", "expression"],
+  close: ["viewpoint", "context", "expression"],
   bust: ["viewpoint", "context", "expression"],
   body: ["pose", "viewpoint", "context"],
 };
@@ -95,7 +95,8 @@ export function needsInstructions(plan: Plan): boolean {
  * figure is one body, one head and one face; the head sits on the bust body at a fixed
  * offset and other bodies shift it by their own neck position. The art is drawn in
  * three-quarter view only, so a viewpoint can only pick the side it faces; front,
- * profile and back share the same figure and the caption carries the difference.
+ * profile, back and over the shoulder share the same figure and the caption carries
+ * the difference.
  */
 export const FIGURE_SPRITE = "/figures/peeps.svg";
 
