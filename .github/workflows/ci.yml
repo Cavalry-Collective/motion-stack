@@ -19,7 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # Docker Hub's official image via AWS's public mirror: Docker Hub rate-limits
+        # anonymous pulls from shared runners (429 on 2026-12-16 blocked two runs).
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
