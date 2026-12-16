@@ -56,7 +56,7 @@ import { useRuns } from "../wizard/use-runs";
 import { useTargets } from "../wizard/use-targets";
 import type { SaveState } from "../wizard/WizardShell";
 import { OwnPromptPanel } from "./OwnPromptPanel";
-import { StageMainAction } from "./StageMainAction";
+import { STICKY_STAGE_HEADER, StageMainAction } from "./StageMainAction";
 import { TestPromptCard } from "./TestPromptCard";
 import { TrainResults } from "./TrainResults";
 import type { Choice, LoraVersion } from "./train-results-model";
@@ -400,7 +400,7 @@ export function TrainStage({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {/* The header stays in view while the creator rates down the page, so Continue to
           publish is always one press away. Below `lg` the action is pinned at the bottom. */}
-      <div className="lg:sticky lg:top-[0px] lg:z-chrome lg:bg-background lg:py-2">
+      <div className={STICKY_STAGE_HEADER}>
         <PageHeader
           title={t("train.title")}
           className="mb-0"
