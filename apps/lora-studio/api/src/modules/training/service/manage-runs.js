@@ -28,7 +28,21 @@ export function makeManageRuns({
 
       const runs = await runsRepo.listByWorkflow(workflowId);
       const filtered = targetId ? runs.filter((run) => run.targetId === targetId) : runs;
-      return paginate(filtered, query, { createdAt: "createdAt", runNumber: "runNumber" });
+      const page = paginate(filtered, query, { createdAt: "createdAt", runNumber: "runNumber" });
+      // What each run was sent, so Train shows a retrain's own parameters rather than
+      // today's Settings. Null for a run whose job never recorded its input.
+      const data = [];
+      for (const run of page.data) {
+        const job = run.jobId ? await jobsRepo.findById(run.jobId) : null;
+        const params = job?.payload?.input?.params ?? null;
+        data.push({
+          ...run,
+          trainedWith: params
+            ? { params, photoRepeats: job.payload.training?.photoRepeats ?? 0, reason: job.payload.training?.reason ?? null }
+            : null,
+        });
+      }
+      return { ...page, data };
     },
 
     /**

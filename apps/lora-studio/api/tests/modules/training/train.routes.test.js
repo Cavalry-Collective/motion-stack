@@ -576,6 +576,11 @@ test("training again is refused while a run is in flight, and when it would chan
   assert.equal(retry.statusCode, 201);
   const [resent] = cradle().runpodPort.submissions.slice(before + 1);
   assert.equal(resent.input.params.repeats, underfit.params.repeats);
+  // The runs list says what each version was trained with, so Train shows the change.
+  const listed = (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/runs` })).json().data;
+  const newest = listed.find((each) => each.id === retry.json().runs[0].id);
+  assert.equal(newest.trainedWith.reason, "likeness");
+  assert.equal(newest.trainedWith.params.repeats, underfit.params.repeats);
 });
 
 test("a requeue re-splices the Civitai token, so a rotated token takes effect without a migration", async () => {
