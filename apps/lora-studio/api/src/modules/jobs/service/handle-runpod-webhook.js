@@ -47,18 +47,21 @@ export function makeHandleRunpodWebhook({
     await datasetItemsRepo.recordGenerationFailure(job.subjectId, message, client);
   }
 
+  /** Applies each image the batch returned, and answers the versions it wrote, by item. */
   async function applyDatasetBatch(job, output, reason, client) {
     const entries = Array.isArray(output?.items) ? output.items : [];
     const itemIds = job.payload?.itemIds ?? [];
     const byId = new Map(entries.map((entry) => [entry.item_id, entry]));
+    const generated = [];
     for (const itemId of itemIds) {
       const entry = byId.get(itemId);
       if (reason || !entry?.pathname) {
         await datasetItemsRepo.recordGenerationFailure(itemId, reason ?? entry?.error?.message ?? "The batch returned no image for this item.", client);
       } else {
-        await applyDatasetItemSuccess({ ...job, subjectId: itemId }, entry, client);
+        generated.push({ itemId, version: await applyDatasetItemSuccess({ ...job, subjectId: itemId }, entry, client) });
       }
     }
+    return generated;
   }
 
   /**
@@ -178,8 +181,9 @@ export function makeHandleRunpodWebhook({
 
     // Escapes the transaction below: the fidelity gate compares pixels and calls
     // Gemini, which must happen after the version is committed, never inside the
-    // webhook's transaction.
+    // webhook's transaction. A batch writes one version per image it returned.
     let generatedVersion = null;
+    let batchVersions = [];
 
     const outcome = await withTransaction(async (client) => {
       const claimed = await jobsRepo.transitionIfPending(
@@ -206,7 +210,7 @@ export function makeHandleRunpodWebhook({
           if (reason) await applyDatasetItemFailure(claimed, reason, client);
           else generatedVersion = await applyDatasetItemSuccess(claimed, output, client);
         } else if (claimed.type === "dataset_batch") {
-          await applyDatasetBatch(claimed, output, reason, client);
+          batchVersions = await applyDatasetBatch(claimed, output, reason, client);
         } else if (claimed.type === "train") {
           if (reason) await runsRepo.update(claimed.subjectId, { status: "failed", error: reason }, client);
           else await applyRunSuccess(claimed, output, client);
@@ -235,6 +239,11 @@ export function makeHandleRunpodWebhook({
         generateItemThumbnail({ itemId: job.subjectId, versionId: generatedVersion.id }).catch(() => null),
       ]);
     }
+    // Every image of a batch is judged as a single image is, so Review can show each
+    // tile's likeness and the gate re-rolls a drifted first attempt once.
+    await Promise.all(
+      batchVersions.map(({ itemId, version }) => checkItemFidelity({ itemId, versionId: version.id }).catch(() => null)),
+    );
 
     return outcome;
   };

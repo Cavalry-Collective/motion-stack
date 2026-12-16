@@ -289,6 +289,12 @@ test("Expand path: create, plan, expand, caption, train, preview, deliver", asyn
       .data;
     assert.equal(afterGeneration.length, DATASET_COUNT);
     assert.ok(afterGeneration.every((item) => item.status === "generated"));
+    // Every image a batch returned was judged against its reference, so each tile can
+    // show its likeness.
+    for (const item of afterGeneration) {
+      assert.equal(item.fidelity?.pass, true, item.slotId);
+      assert.equal(item.fidelity.scores.identity, 0.95);
+    }
   });
 
   await t.test("Review — regenerating one item appends a v2 and moves the current pointer", async () => {

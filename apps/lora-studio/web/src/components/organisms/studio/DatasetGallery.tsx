@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { BAND_RATIO, BAND_TITLE_KEY, captionFor, groupSlotsByBand } from "../wizard/composition-model";
 import { PlanFigure } from "../wizard/PlanFigure";
 import type { GalleryEntry } from "./dataset-stage-model";
-import { displayLabel, isWaiting } from "./dataset-stage-model";
+import { displayLabel, formatScore, isWaiting, likenessCheck } from "./dataset-stage-model";
 import type { DatasetPhase } from "./stage-model";
 
 /**
@@ -23,7 +23,9 @@ import type { DatasetPhase } from "./stage-model";
  * Generate adds to the set unedited, is not a tile: the Review bar shows it.
  *
  * In Review each image carries a tick box and its own Regenerate and Remove. The two
- * buttons show on hover or focus with a mouse, and stay shown on a touch screen.
+ * buttons show on hover or focus with a mouse, and stay shown on a touch screen. Under
+ * each image the likeness check's score sits quietly; an image still drifted after its
+ * automatic re-roll says so, and keeps its buttons shown.
  */
 export type ReviewTileActions = {
   selected: ReadonlySet<string>;
@@ -133,10 +135,17 @@ function GalleryTile({
   const waiting = rendered && (!item || isWaiting(item));
   const failed = rendered && item?.status === "failed" && !item.url;
   const edited = slot?.handEdited || slot?.tuned;
+  const likeness = phase === "review" ? likenessCheck(item) : null;
+  const drifted = likeness?.status === "drifted";
 
   const below =
     phase === "instructions" && slot?.instruction ? (
       <p className="m-0 line-clamp-4 text-caption text-foreground">{slot.instruction}</p>
+    ) : likeness && likeness.status !== "unavailable" ? (
+      <p className="m-0 flex flex-wrap items-center gap-1 text-caption text-muted-foreground tabular-nums" title={t("dataset.likeness_hint")}>
+        {drifted ? <Badge intent="warn">{t("dataset.drifted")}</Badge> : null}
+        {t("dataset.likeness_score", { score: formatScore(likeness.likeness) })}
+      </p>
     ) : null;
 
   return (
@@ -166,7 +175,7 @@ function GalleryTile({
           <span
             className={cn(
               "flex gap-1 transition-opacity duration-fast",
-              "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100",
+              drifted ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100",
             )}
           >
             <Button

@@ -12,14 +12,22 @@ import { Field } from "@/components/molecules/Field";
 import { Panel } from "@/components/molecules/Panel";
 import { Sheet } from "@/components/molecules/Sheet";
 import { t } from "@/i18n";
+import type { MessageKey } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { workerFailureMessage } from "@/lib/error-message";
 
 import { BAND_RATIO, BAND_TITLE_KEY, captionFor } from "../wizard/composition-model";
 import { PlanFigure } from "../wizard/PlanFigure";
-import type { GalleryEntry } from "./dataset-stage-model";
-import { displayLabel, instructionFor, isWaiting } from "./dataset-stage-model";
+import type { GalleryEntry, LikenessCriterion } from "./dataset-stage-model";
+import { displayLabel, formatScore, instructionFor, isWaiting, likenessCheck } from "./dataset-stage-model";
 import type { DatasetPhase } from "./stage-model";
+
+const CRITERION_KEY: Record<LikenessCriterion, MessageKey> = {
+  identity: "likeness.identity",
+  skin_texture: "likeness.skin_texture",
+  physique: "likeness.physique",
+  style: "likeness.style",
+};
 
 /** What a batch item the creator stopped says (terminate-jobs.js `STOPPED_REASON`). */
 const STOPPED_REASON = "stopped";
@@ -286,6 +294,8 @@ export function ImageDrawer({
         </Inset>
       ) : null}
 
+      {phase === "review" ? <LikenessDetail entry={entry} /> : null}
+
       {/* Read-only: a caption describes its image, so it is rewritten with the image and
           never edited by hand. Written in one pass before training; until then it is empty. */}
       {captionShown ? (
@@ -414,6 +424,46 @@ export function ImageDrawer({
     >
       {body}
     </Panel>
+  );
+}
+
+/**
+ * The likeness check behind a tile's score: each criterion against its pass mark, and the
+ * judge's reasons for anything it marked down.
+ */
+function LikenessDetail({ entry }: { entry: GalleryEntry }) {
+  const check = likenessCheck(entry.item);
+  if (!check) return null;
+  if (check.status === "unavailable") {
+    return <p className="m-0 text-caption text-muted-foreground">{t("likeness.unavailable")}</p>;
+  }
+  return (
+    <section aria-label={t("likeness.title")} className="grid gap-2">
+      <span className="text-200 font-medium">
+        {t("likeness.title")}{" "}
+        <span className="text-caption font-normal text-muted-foreground">
+          {t(check.status === "drifted" ? "likeness.drifted_note" : "likeness.passed_note")}
+        </span>
+      </span>
+      <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 gap-y-1 text-200 tabular-nums">
+        {check.criteria.map(({ criterion, score, threshold, passed }) => (
+          <div key={criterion} className="contents">
+            <dt className="text-muted-foreground">{t(CRITERION_KEY[criterion])}</dt>
+            <dd className={cn("m-0", !passed && "font-medium text-destructive")}>{formatScore(score)}</dd>
+            <dd className="m-0 text-caption text-muted-foreground">
+              {t(passed ? "likeness.passes" : "likeness.below", { threshold: formatScore(threshold) })}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {check.reasons.length > 0 ? (
+        <ul className="m-0 grid gap-1 pl-4 text-caption text-muted-foreground">
+          {check.reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }
 

@@ -72,6 +72,17 @@ const itemUrlField = z
   .optional()
   .transform((url) => (url ? toBrowserFileUrl(url) : null));
 
+const fidelitySchema = z.union([
+  z.object({
+    pass: z.boolean(),
+    scores: z.record(z.string(), z.number()),
+    reasons: z.array(z.string()).default([]),
+  }),
+  z.object({ error: z.string() }),
+]);
+
+export type Fidelity = z.infer<typeof fidelitySchema>;
+
 /** Mirrors dataset-items.repo.js `toItem`, plus the current version's browser URL. */
 const datasetItemSchema = z.object({
   id: z.string(),
@@ -93,6 +104,10 @@ const datasetItemSchema = z.object({
   // `withCurrentVersionUrl`) — null until the best-effort resize lands, or forever on a
   // resize failure, so every caller falls back to `url`.
   thumbnailUrl: itemUrlField,
+  // The likeness check's verdict on the current version (dataset/domain/fidelity.js):
+  // scores per criterion, or the judge's error, or null where it never ran. Only the
+  // list read sends it, and a shape this screen does not know reads as not checked.
+  fidelity: fidelitySchema.nullable().optional().catch(undefined),
 });
 
 export type DatasetItem = z.infer<typeof datasetItemSchema>;

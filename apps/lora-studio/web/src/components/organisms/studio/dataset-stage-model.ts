@@ -127,6 +127,56 @@ export function instructionFor(entry: GalleryEntry): string {
   return entry.slot?.instruction?.trim() || entry.item?.instruction?.trim() || "";
 }
 
+/**
+ * The likeness check's criteria and pass marks, in the order the drawer lists them
+ * (mirrors api dataset/domain/fidelity.js `FIDELITY_THRESHOLDS`).
+ */
+export const LIKENESS_CRITERIA = [
+  { criterion: "identity", threshold: 0.8 },
+  { criterion: "skin_texture", threshold: 0.7 },
+  { criterion: "physique", threshold: 0.7 },
+  { criterion: "style", threshold: 0.7 },
+] as const;
+
+export type LikenessCriterion = (typeof LIKENESS_CRITERIA)[number]["criterion"];
+
+export type LikenessCheck =
+  | {
+      status: "passed" | "drifted";
+      /** The identity score, which the tile shows as its likeness. */
+      likeness: number;
+      criteria: { criterion: LikenessCriterion; score: number; threshold: number; passed: boolean }[];
+      reasons: string[];
+    }
+  | { status: "unavailable" };
+
+/**
+ * What the likeness check says about a finished image, or null when it says nothing: the
+ * image is still being made, or it was never checked (an uploaded image, or the creator's
+ * own photo). A drifted first attempt is re-rolled once by the API, so an image still
+ * drifted after that shows as drifted until the creator regenerates it.
+ */
+export function likenessCheck(item: DatasetItem | null): LikenessCheck | null {
+  const fidelity = item?.fidelity;
+  if (!item || !fidelity || item.status !== "generated") return null;
+  if ("error" in fidelity) return { status: "unavailable" };
+  const criteria = LIKENESS_CRITERIA.map(({ criterion, threshold }) => {
+    const score = fidelity.scores[criterion] ?? 0;
+    return { criterion, score, threshold, passed: score >= threshold };
+  });
+  return {
+    status: fidelity.pass ? "passed" : "drifted",
+    likeness: fidelity.scores.identity ?? 0,
+    criteria,
+    reasons: fidelity.reasons,
+  };
+}
+
+/** A score as the screen writes it: two decimals, "0.86". */
+export function formatScore(score: number): string {
+  return score.toFixed(2);
+}
+
 export type GenerationProgress = { done: number; failed: number; total: number; remaining: number };
 
 export function generationProgress(items: DatasetItem[]): GenerationProgress {

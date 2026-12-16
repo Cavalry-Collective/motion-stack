@@ -718,12 +718,13 @@ describe("Review", () => {
     expect(named()).toEqual([]);
   });
 
-  it("shows captions read-only in the drawer, none under the tiles, and the creator's photo in the bar", async () => {
+  it("shows captions read-only in the drawer, each image's likeness under it, and the creator's photo in the bar", async () => {
     const user = userEvent.setup();
+    const scores = { identity: 0.91, skin_texture: 0.88, physique: 0.86, style: 0.9 };
     renderStage(
       reviewing([
-        item("S01"),
-        item("S02"),
+        item("S01", { fidelity: { pass: true, scores, reasons: [] } }),
+        item("S02", { fidelity: { pass: false, scores: { ...scores, identity: 0.64 }, reasons: ["The nose is narrower."] } }),
         item("S03", { caption: "ava_lora, a portrait S03" }),
         item("R01", { label: "reference photo", instruction: null }),
       ]),
@@ -734,6 +735,18 @@ describe("Review", () => {
     expect(screen.queryByRole("checkbox", { name: "Show captions" })).toBe(null);
     expect(screen.queryByRole("button", { name: "Rewrite captions" })).toBe(null);
     expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(3);
+
+    // The likeness check's score sits under each checked image; one still drifted after
+    // its automatic re-roll says so, and its drawer names the criterion it fails.
+    expect(screen.getByText("Likeness 0.91")).toBeTruthy();
+    expect(screen.getByText("Drifted")).toBeTruthy();
+    expect(screen.getByText("Likeness 0.64")).toBeTruthy();
+    await user.click(screen.getAllByRole("button", { name: /^Open / })[1]);
+    const check = await screen.findByRole("region", { name: "Likeness check" });
+    expect(check.textContent).toContain("Still drifted after one automatic re-roll");
+    expect(check.textContent).toContain("Identity0.64below 0.80");
+    expect(check.textContent).toContain("Skin texture0.88passes 0.70");
+    expect(check.textContent).toContain("The nose is narrower.");
 
     await user.click(screen.getAllByRole("button", { name: /^Open / })[2]);
     expect(await screen.findByText("ava_lora, a portrait S03")).toBeTruthy();

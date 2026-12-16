@@ -11,7 +11,9 @@ import {
   generationProgress,
   generationRampUp,
   imagesToGenerate,
+  formatScore,
   instructionFor,
+  likenessCheck,
   plannedFromAxes,
   resolvePhase,
   reviewBlocker,
@@ -71,6 +73,41 @@ describe("galleryEntries", () => {
 it("regenerates from the plan's instruction, else the image's own", () => {
   expect(instructionFor({ key: "S01", slot: slot("S01"), item: item("i1", { instruction: "old" }) })).toBe("do S01");
   expect(instructionFor({ key: "i1", slot: null, item: item("i1", { instruction: "own" }) })).toBe("own");
+});
+
+describe("likenessCheck", () => {
+  const scores = { identity: 0.86, skin_texture: 0.9, physique: 0.75, style: 0.72 };
+
+  it("reads a passing check as the identity score, with every criterion against its pass mark", () => {
+    const check = likenessCheck(item("a", { fidelity: { pass: true, scores, reasons: [] } }));
+    expect(check).toMatchObject({ status: "passed", likeness: 0.86 });
+    expect(check?.status !== "unavailable" && check?.criteria.map(({ criterion, threshold, passed }) => [criterion, threshold, passed])).toEqual([
+      ["identity", 0.8, true],
+      ["skin_texture", 0.7, true],
+      ["physique", 0.7, true],
+      ["style", 0.7, true],
+    ]);
+    expect(formatScore(0.86)).toBe("0.86");
+  });
+
+  it("names the criteria a drifted image fails, and keeps the judge's reasons", () => {
+    const check = likenessCheck(
+      item("a", { fidelity: { pass: false, scores: { ...scores, identity: 0.62 }, reasons: ["The jaw is wider."] } }),
+    );
+    expect(check).toMatchObject({ status: "drifted", likeness: 0.62, reasons: ["The jaw is wider."] });
+    expect(check?.status !== "unavailable" && check?.criteria.filter((each) => !each.passed).map((each) => each.criterion)).toEqual(["identity"]);
+  });
+
+  it("says nothing while the image is being made, or when it was never checked", () => {
+    expect(likenessCheck(item("a", { status: "generating", fidelity: { pass: false, scores, reasons: [] } }))).toBeNull();
+    expect(likenessCheck(item("a", { fidelity: null }))).toBeNull();
+    expect(likenessCheck(item("a"))).toBeNull();
+    expect(likenessCheck(null)).toBeNull();
+  });
+
+  it("says the check was unavailable when the judge failed", () => {
+    expect(likenessCheck(item("a", { fidelity: { error: "judge down" } }))).toEqual({ status: "unavailable" });
+  });
 });
 
 it("counts what is done, failed and still to come", () => {
