@@ -9,5 +9,6 @@
  * | quality | Artefacts or bad anatomy: too strong, overtrained, or flawed dataset images |
  * | prompt | Ignores the prompt: overfitting, or captions that leave out what varies |
  * | leak | Wrong clothing, background or style: captions do not name it |
+ * | angle | Fails at an angle or framing the dataset never showed: a dataset gap |
  */
-export const RATING_REASONS = ["likeness", "rigid", "quality", "prompt", "leak"];
+export const RATING_REASONS = ["likeness", "rigid", "quality", "prompt", "leak", "angle"];

@@ -206,6 +206,16 @@ test("a thumbs-down's reason stores every reason the app offers, and comes and g
   } finally {
     await client.end();
   }
+  // Reverting the dataset-gap reason keeps the rating and clears only that reason.
+  await migrate(url, "down", stepsToRevert("1797379200000_allow_dataset_gap_rating_reason"));
+  const reverted = new pg.Client({ connectionString: url });
+  await reverted.connect();
+  try {
+    const { rows } = await reverted.query(`SELECT rating, reason FROM render_ratings WHERE pathname = 'angle'`);
+    assert.deepEqual(rows, [{ rating: -1, reason: null }]);
+  } finally {
+    await reverted.end();
+  }
   await assertColumnRoundTrip("1797033600000_add_render_rating_reason", "render_ratings", "reason");
 });
 
