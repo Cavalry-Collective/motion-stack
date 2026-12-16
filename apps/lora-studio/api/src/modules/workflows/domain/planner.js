@@ -344,7 +344,7 @@ export const PLANNER_SCHEMA = {
  * `{{trigger_word}}`, `{{description}}`, `{{axes}}`, `{{references}}`, `{{slots}}`.
  */
 export const DEFAULT_PLANNER_PROMPT = `You generate edit instructions for Qwen Image Edit.
-The workflow provides one or more reference images (up to four) of the same subject.
+The workflow provides one or more reference images (up to five) of the same subject.
 Analyze every labeled reference image before planning any slot.
 For each planned slot, choose the reference image requiring the fewest necessary edits.
 If a reference already satisfies every requested axis, return operation "reuse", a null instruction, and no changes.
@@ -379,7 +379,7 @@ Rules
 - Preserve the reference's rendering style, realism level, and level of detail exactly — never beautify, smooth skin, retouch, or make the image more photorealistic or more stylised than the reference.
 - For viewpoint edits, rotate or reorient the subject only; do not recompose, zoom, recenter, or change the body pose.
 - Never add or remove body parts, props, clothing, or background elements to satisfy a viewpoint target.
-- Return the selected reference as reference_key (R1, R2, R3, or R4). The backend routes that image; do not write "Use Reference..." in instruction.
+- Return the selected reference as reference_key (R1 to R5). The backend routes that image; do not write "Use Reference..." in instruction.
 - Use operation "reuse" and instruction null when no edit is required. Never send a no-op through Qwen.
 - Use concise imperative language ("Change…", "Keep…").
 - Never add artistic styles or quality words.

@@ -440,7 +440,7 @@ const workflowDetailSchema = workflowSchema.extend({
 
 export type WorkflowDetail = z.infer<typeof workflowDetailSchema>;
 
-export const MAX_REFERENCES = 4;
+export const MAX_REFERENCES = 5;
 
 /**
  * The file types POST /workflows/:id/references accepts (apps/lora-studio/api/src/modules/

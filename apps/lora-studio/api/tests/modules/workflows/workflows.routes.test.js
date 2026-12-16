@@ -381,7 +381,7 @@ test("POST /workflows/:id/terminate-jobs marks every non-terminal job terminated
   assert.equal((await jobsRepo.findById(alreadyDone.id)).status, "succeeded", "already-terminal jobs are left alone");
 });
 
-test("references: upload enforces type, size, and the 4-reference cap; delete removes it", async () => {
+test("references: upload enforces type, size, and the 5-reference cap; delete removes it", async () => {
   const workflow = await createWorkflow();
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -401,13 +401,14 @@ test("references: upload enforces type, size, and the 4-reference cap; delete re
 
   await uploadPng();
   await uploadPng();
-  const fourth = await uploadPng();
-  assert.equal(fourth.statusCode, 201);
-  assert.equal(fourth.json().position, 4);
-
+  await uploadPng();
   const fifth = await uploadPng();
-  assert.equal(fifth.statusCode, 400);
-  assert.equal(fifth.json().error.code, "REFERENCES_FULL");
+  assert.equal(fifth.statusCode, 201);
+  assert.equal(fifth.json().position, 5);
+
+  const sixth = await uploadPng();
+  assert.equal(sixth.statusCode, 400);
+  assert.equal(sixth.json().error.code, "REFERENCES_FULL");
 
   const wrongType = await uploadFile(app, cookie, `/internal/v1/workflows/${workflow.id}/references`, {
     field: "file",

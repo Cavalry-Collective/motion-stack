@@ -18,8 +18,8 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
   const id = await startLora(page, { name: `Expand ${Date.now()}`, type: "Character" });
 
   await test.step("Subject — one reference, then continue", async () => {
-    // A real back view beats an invented one, so a character is asked for one.
-    await expect(page.getByText("Add a photo from behind if you have one.", { exact: false })).toBeVisible();
+    // Real views beat invented ones, so a character is asked for 3 to 5 photos and the views that help.
+    await expect(page.getByText("3 to 5 photos help most: a front view, a profile and a back view.", { exact: false })).toBeVisible();
     await page.getByLabel("Add a reference").setInputFiles([pngFile("ref.png")]);
     // Continue stays pressable during an upload and names what is missing, so wait for it to land.
     await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(1);

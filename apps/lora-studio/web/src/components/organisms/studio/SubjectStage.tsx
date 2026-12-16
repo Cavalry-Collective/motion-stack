@@ -580,9 +580,11 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
                 />
               }
             />
-            {/* Without a real back view the editor has to invent one for the back shots. */}
+            {/* Real views train a closer likeness than views the editor has to invent, so a
+                character is asked for a few, with the angles that help. Which angle each photo
+                shows is not known here, so the angles are a checklist to follow. */}
             {sourceMode !== "upload_dataset" && type === "character" ? (
-              <HelpText>{t("subject.references_back_hint")}</HelpText>
+              <ReferenceAngles count={workflow?.references.length ?? 0} />
             ) : null}
           </div>
           {sourceMode === "upload_dataset" ? (
@@ -625,6 +627,31 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
   );
 }
 
+/** The views a character's photos should cover, from front to back. */
+const REFERENCE_ANGLE_KEYS = ["subject.reference_angle_front", "subject.reference_angle_profile", "subject.reference_angle_back"] as const;
+
+/** How many photos to ask for before the hint stops counting. */
+const SUGGESTED_REFERENCES = 3;
+
+function ReferenceAngles({ count }: { count: number }) {
+  const more = SUGGESTED_REFERENCES - count;
+  return (
+    <div className="grid gap-1">
+      <HelpText>
+        {t("subject.references_angles_hint", { max: MAX_REFERENCES })}
+        {count > 0 && more > 0 ? ` ${tCount("subject.references_more", more)}` : ""}
+      </HelpText>
+      <ul aria-label={t("subject.reference_angles_label")} className="m-0 flex flex-wrap gap-2 p-0">
+        {REFERENCE_ANGLE_KEYS.map((key) => (
+          <li key={key} className="list-none">
+            <Badge>{t(key)}</Badge>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Leads a greyed-out drop area's hint with what unlocks it. */
 function withNameFirst(nameFirst: boolean, hint: string): string {
   return nameFirst ? `${t("subject.name_first")} · ${hint}` : hint;
@@ -638,7 +665,7 @@ type ImagesProps = {
   setUploading: (uploading: boolean) => void;
 };
 
-/** Up to four reference photos; no slot is offered past the fourth. */
+/** Up to five reference photos; no slot is offered past the fifth. */
 function ReferencePhotos({
   workflow,
   locked,

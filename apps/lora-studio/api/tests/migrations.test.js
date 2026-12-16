@@ -267,8 +267,8 @@ test("saved recipes drop their fixed repeat count for the step budget, and the s
   await assertColumnRoundTrip(migration, "training_targets", "shipped_epoch");
 });
 
-test("a LoRA stores five reference photos, and reverting keeps a fifth photo already stored", async () => {
-  const photos = 5;
+test("a LoRA stores as many reference photos as Subject offers, and reverting keeps a fifth photo already stored", async () => {
+  const { MAX_REFERENCES: photos } = await import("../src/modules/workflows/service/add-reference.js");
   const url = scratchUrl.toString();
   await migrate(url, "up");
   const client = new pg.Client({ connectionString: url });

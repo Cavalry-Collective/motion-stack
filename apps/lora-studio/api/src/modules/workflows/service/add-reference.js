@@ -6,7 +6,11 @@ import {
 } from "../../../shared/utils/thumbnail.js";
 import { buildPathname } from "../../storage/domain/storage-port.js";
 
-export const MAX_REFERENCES = 4;
+/**
+ * Subject asks a character for 3 to 5 photos, including a profile and a back view. The
+ * database's references_position_check holds the same ceiling.
+ */
+export const MAX_REFERENCES = 5;
 const ALLOWED_CONTENT_TYPES = new Set(["image/png", "image/jpeg"]);
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -27,11 +31,11 @@ export function makeAddReference({ workflowsRepo, referencesRepo, storagePort })
 
     const existing = await referencesRepo.listByWorkflow(workflowId);
     if (existing.length >= MAX_REFERENCES) {
-      throw badRequest("REFERENCES_FULL", "A workflow can have at most 4 references.");
+      throw badRequest("REFERENCES_FULL", `A workflow can have at most ${MAX_REFERENCES} references.`);
     }
 
     const usedPositions = new Set(existing.map((reference) => reference.position));
-    const position = [1, 2, 3, 4].find((candidate) => !usedPositions.has(candidate));
+    const position = Array.from({ length: MAX_REFERENCES }, (_, index) => index + 1).find((candidate) => !usedPositions.has(candidate));
 
     const pathname = buildPathname({ workflowId, kind: "references", filename });
     const stored = await storagePort.put({ pathname, buffer, contentType });

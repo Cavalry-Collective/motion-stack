@@ -63,10 +63,10 @@ test("an unknown workflow type is refused by the database", async () => {
   );
 });
 
-test("references are capped at four positions per workflow", async () => {
+test("references are capped at five positions per workflow", async () => {
   const workflow = await newWorkflow();
 
-  for (const position of [1, 2, 3, 4]) {
+  for (const position of [1, 2, 3, 4, 5]) {
     await referencesRepo.insert({
       workflowId: workflow.id,
       position,
@@ -78,7 +78,7 @@ test("references are capped at four positions per workflow", async () => {
     () =>
       referencesRepo.insert({
         workflowId: workflow.id,
-        position: 5,
+        position: 6,
         pathname: "too-many.png",
       }),
     /references_position_check/,
@@ -89,7 +89,7 @@ test("references are capped at four positions per workflow", async () => {
     /references_workflow_position_unique/,
   );
 
-  assert.equal((await referencesRepo.listByWorkflow(workflow.id)).length, 4);
+  assert.equal((await referencesRepo.listByWorkflow(workflow.id)).length, 5);
 });
 
 test("a plan is one per workflow and regenerating rewrites the same row", async () => {
