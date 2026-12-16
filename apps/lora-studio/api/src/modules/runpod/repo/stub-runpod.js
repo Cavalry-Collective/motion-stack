@@ -88,23 +88,28 @@ export function makeStubRunpod({ storagePort }) {
     });
     files.push({ pathname: finalStored.locator, epoch: epochs, final: true });
 
-    // The trainer's closing samples, one per requested render (CONTRACTS.md "final_samples").
+    // The trainer's test renders, one per requested render at each checkpoint when asked
+    // for every checkpoint, else only at the last (CONTRACTS.md "final_samples").
     const testRenders = [];
-    for (const [index, render] of (input.final_samples?.renders ?? []).entries()) {
-      const stored = await storagePort.put({
-        pathname: `${upload.prefix}/samples/final_${index}.png`,
-        buffer: PLACEHOLDER_PNG,
-        contentType: "image/png",
-      });
-      const resolution = params.resolution ?? 1024;
-      testRenders.push({
-        pathname: stored.locator,
-        prompt: render.prompt,
-        seed: render.seed ?? seed,
-        lora_weight: render.lora_weight,
-        width: render.width ?? resolution,
-        height: render.height ?? resolution,
-      });
+    const sampledEpochs = input.final_samples?.every_checkpoint ? files.map((file) => file.epoch) : [epochs];
+    for (const epoch of sampledEpochs) {
+      for (const [index, render] of (input.final_samples?.renders ?? []).entries()) {
+        const stored = await storagePort.put({
+          pathname: `${upload.prefix}/samples/epoch${epoch}_${index}.png`,
+          buffer: PLACEHOLDER_PNG,
+          contentType: "image/png",
+        });
+        const resolution = params.resolution ?? 1024;
+        testRenders.push({
+          pathname: stored.locator,
+          prompt: render.prompt,
+          seed: render.seed ?? seed,
+          lora_weight: render.lora_weight,
+          width: render.width ?? resolution,
+          height: render.height ?? resolution,
+          epoch,
+        });
+      }
     }
 
     return {

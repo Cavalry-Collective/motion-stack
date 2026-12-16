@@ -1,5 +1,5 @@
 import { notFound } from "../../../shared/utils/errors.js";
-import { finalFile } from "../../training/domain/train-job.js";
+import { shippedFile } from "../../training/domain/train-job.js";
 import { estimateGpuSpend } from "../domain/gpu-spend.js";
 import { buildPromptSnippet } from "../domain/listing.js";
 
@@ -40,7 +40,8 @@ export function makeListDeliverables({
       const shipped = picked ?? [...targetRuns].reverse().find(shippable);
 
       const files = shipped?.files ?? [];
-      const final = finalFile(files);
+      // An earlier checkpoint the creator picked on Review ships in place of the last one.
+      const final = shippedFile(files, picked ? target.shippedEpoch : null);
 
       return {
         targetId: target.id,

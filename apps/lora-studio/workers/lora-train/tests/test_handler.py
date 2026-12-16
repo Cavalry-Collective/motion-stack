@@ -57,6 +57,16 @@ def fake_trainer(*, saves=(4, 8), samples=1, fail=False, record=None):
             record.append({"config": config, "env": env})
 
         total = process["train"]["steps"]
+        samples_dir = save_root / "samples"
+        sample = process.get("sample") or {}
+
+        def write_samples(step):
+            # ai-toolkit's naming: `<time>__<step>_<index>.jpg`, one file per sample item.
+            samples_dir.mkdir(exist_ok=True)
+            for index in range(len(sample["samples"])):
+                name = f"{1700000000000 + step}__{step:09d}_{index}.jpg"
+                (samples_dir / name).write_bytes(b"jpg")
+
         for step in range(1, total + 1):
             yield (
                 f" {step * 100 // total}%|##  | {step}/{total} "
@@ -64,13 +74,17 @@ def fake_trainer(*, saves=(4, 8), samples=1, fail=False, record=None):
             )
             if step in saves:
                 (save_root / f"{name}_{step:09d}.safetensors").write_bytes(b"lora")
+            if sample.get("samples") and step < total and step % sample["sample_every"] == 0:
+                write_samples(step)
         if fail:
             raise worker.TrainingError("ai-toolkit exited with code 1")
         (save_root / f"{name}.safetensors").write_bytes(b"final-lora")
-        samples_dir = save_root / "samples"
-        samples_dir.mkdir(exist_ok=True)
-        for index in range(samples):
-            (samples_dir / f"sample_{index}.jpg").write_bytes(b"jpg")
+        if sample.get("samples"):
+            write_samples(total)
+        else:
+            samples_dir.mkdir(exist_ok=True)
+            for index in range(samples):
+                (samples_dir / f"sample_{index}.jpg").write_bytes(b"jpg")
 
     return trainer
 
@@ -206,6 +220,14 @@ class TestBuildConfig:
         assert config["train"]["skip_first_sample"] is True
         assert "disable_sampling" not in config["train"]
 
+        # Asked for every checkpoint, it samples at each save as well.
+        every = worker.build_config(
+            "sdxl", merged, name="mei_v1", base_model="repo", dataset_dir="/d",
+            output_dir="/o", image_count=30, seed=42, final_samples=final, every_checkpoint=True,
+        )["config"]["process"][0]
+        assert every["sample"]["sample_every"] == every["save"]["save_every"]
+        assert every["train"]["skip_first_sample"] is True
+
     def test_the_config_serialises_to_yaml_ai_toolkit_can_read_back(self):
         text = yaml.safe_dump(self.config(), sort_keys=False)
         assert yaml.safe_load(text) == self.config()
@@ -275,23 +297,40 @@ class TestHappyPath:
         assert isinstance(result["seed"], int)
 
     def test_returns_the_final_samples_as_test_renders(self, dataset_zip):
+        renders = [
+            {"prompt": "mei_person, cafe", "lora_weight": 0.6, "seed": 7,
+             "width": 768, "height": 768},
+            {"prompt": "mei_person, cafe", "lora_weight": 1.0},
+        ]
+        resolution = worker.FAMILY_DEFAULTS["sdxl"]["resolution"]
+        cafe_06 = {"prompt": "mei_person, cafe", "seed": 7, "lora_weight": 0.6,
+                   "width": 768, "height": 768}
+        cafe_10 = {"prompt": "mei_person, cafe", "seed": 100, "lora_weight": 1.0,
+                   "width": resolution, "height": resolution}
+        prefix = "workflows/w1/runs/r1/samples"
+
         result = worker.handler(
-            job(final_samples={"renders": [
-                {"prompt": "mei_person, cafe", "lora_weight": 0.6, "seed": 7,
-                 "width": 768, "height": 768},
-                {"prompt": "mei_person, cafe", "lora_weight": 1.0},
-            ]}, seed=100),
-            trainer=fake_trainer(samples=2),
+            job(final_samples={"renders": renders}, seed=100),
+            trainer=fake_trainer(saves=(12,)),
             session=session_with_dataset(dataset_zip),
         )
-        resolution = worker.FAMILY_DEFAULTS["sdxl"]["resolution"]
+        # 3 photos x 2 repeats = 6 steps an epoch; 4 epochs end at step 24.
         assert result["test_renders"] == [
-            {"pathname": "workflows/w1/runs/r1/samples/sample_0.jpg",
-             "prompt": "mei_person, cafe", "seed": 7, "lora_weight": 0.6,
-             "width": 768, "height": 768},
-            {"pathname": "workflows/w1/runs/r1/samples/sample_1.jpg",
-             "prompt": "mei_person, cafe", "seed": 100, "lora_weight": 1.0,
-             "width": resolution, "height": resolution},
+            {"pathname": f"{prefix}/1700000000024__000000024_0.jpg", **cafe_06, "epoch": 4},
+            {"pathname": f"{prefix}/1700000000024__000000024_1.jpg", **cafe_10, "epoch": 4},
+        ]
+
+        # Asked for every checkpoint, the same renders also come from the epoch-2 save.
+        result = worker.handler(
+            job(final_samples={"renders": renders, "every_checkpoint": True}, seed=100),
+            trainer=fake_trainer(saves=(12,)),
+            session=session_with_dataset(dataset_zip),
+        )
+        assert result["test_renders"] == [
+            {"pathname": f"{prefix}/1700000000012__000000012_0.jpg", **cafe_06, "epoch": 2},
+            {"pathname": f"{prefix}/1700000000012__000000012_1.jpg", **cafe_10, "epoch": 2},
+            {"pathname": f"{prefix}/1700000000024__000000024_0.jpg", **cafe_06, "epoch": 4},
+            {"pathname": f"{prefix}/1700000000024__000000024_1.jpg", **cafe_10, "epoch": 4},
         ]
 
     def test_refuses_final_samples_it_cannot_render(self):

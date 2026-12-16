@@ -247,7 +247,39 @@ describe("TestPanel", () => {
     expect(screen.getByText("first try")).toBeTruthy();
     expect(screen.getByText(/^Training test · /)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Ship this version" }));
-    expect(onShip).toHaveBeenCalledWith("run-1");
+    expect(onShip).toHaveBeenCalledWith("run-1", null);
+
+    // The trainer renders its test at every checkpoint it saved. Review compares them at
+    // one weight, shows the one that ships below, and can ship an earlier one instead.
+    const atEpoch = (epoch: number) => [0.6, 0.8, 1.0].map((weight) => ({ prompt: "ava_lora, cafe", lora_weight: weight, epoch }));
+    const resultsAt = (epoch: number) => [0.6, 0.8, 1.0].map((weight) => ({ pathname: `e${epoch}-${weight}.png`, url: `/e${epoch}-${weight}.png`, seed: 7, lora_weight: weight, epoch }));
+    const checkpointTest = { id: "batch-test", targetId: "target-1", status: "succeeded", jobId: null, listed: [], ratings: [], createdAt: new Date().toISOString(), request: { run_id: "run-3", source: "training", renders: [...atEpoch(2), ...atEpoch(4)] }, results: { renders: [...resultsAt(2), ...resultsAt(4)] } };
+    previews.state.batches = [checkpointTest];
+    const withCheckpoints = (props: { shippedRunId?: string; shippedEpoch?: number }) => (
+      <ConfirmProvider><TestPanel workflowId="wf-1" triggerWord="ava_lora" target={target("sdxl")} decision={decision} versions={versions} onShip={onShip} {...props} /></ConfirmProvider>
+    );
+    rerender(withCheckpoints({}));
+    const checkpoints = await screen.findByRole("radiogroup", { name: "Checkpoints" });
+    const epochs = within(checkpoints).getAllByRole("radio");
+    expect(epochs.map((epoch) => epoch.textContent)).toEqual(["Epoch 2", "Epoch 4 · ships"]);
+    expect(epochs[1]!.getAttribute("aria-checked")).toBe("true");
+    // Each column shows the prompt at the middle weight.
+    expect(epochs[0]!.querySelector("img")!.getAttribute("src")).toBe("/e2-0.8.png");
+    const shownRow = () => screen.getByRole("group", { name: /^Renders from / });
+    expect(within(shownRow()).getByText(/^Training test · Epoch 4 · /)).toBeTruthy();
+    // Only the checkpoint on screen asks to be rated.
+    expect(within(shownRow()).getAllByText(/^Weight /)).toHaveLength(3);
+
+    await user.click(epochs[0]!);
+    expect(within(shownRow()).getByText(/^Training test · Epoch 2 · /)).toBeTruthy();
+    expect(shownRow().querySelector("img")!.getAttribute("src")).toBe("/e2-0.6.png");
+    await user.click(screen.getByRole("button", { name: "Ship epoch 2" }));
+    expect(onShip).toHaveBeenLastCalledWith("run-3", 2);
+
+    // Once it ships, Review opens on it and says so.
+    rerender(withCheckpoints({ shippedRunId: "run-3", shippedEpoch: 2 }));
+    expect(await screen.findByText("✓ Epoch 2 ships on Publish")).toBeTruthy();
+    expect(within(screen.getByRole("radiogroup", { name: "Checkpoints" })).getAllByRole("radio").map((epoch) => epoch.textContent)).toEqual(["Epoch 2 · ships", "Epoch 4"]);
   });
 
   it("deletes a settled batch behind a confirm, keeping the keyboard's place", async () => {

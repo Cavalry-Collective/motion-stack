@@ -41,6 +41,8 @@ const requestRenderSchema = z
     sampler: z.string().optional(),
     width: z.number().optional(),
     height: z.number().optional(),
+    // The checkpoint a training-test render was made with, by epoch.
+    epoch: z.number().int().optional(),
   })
   .passthrough();
 
@@ -48,6 +50,7 @@ const resultRenderSchema = z.object({
   pathname: z.string(),
   seed: z.union([z.number(), z.string()]).nullable().optional(),
   lora_weight: z.number().nullable().optional(),
+  epoch: z.number().int().optional(),
   url: z.string().transform(toBrowserFileUrl),
 });
 
@@ -87,6 +90,8 @@ const previewBatchSchema = z.object({
     source: z.string().optional(),
     // What the creator asked for in their own words.
     description: z.string().optional(),
+    // An earlier checkpoint a render on Review used; absent means the run's last.
+    epoch: z.number().int().optional(),
   }),
   results: resultsSchema,
   status: z.enum(PREVIEW_BATCH_STATUSES),

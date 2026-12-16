@@ -283,6 +283,25 @@ describe("buildSettingsPatch", () => {
     expect(patch.defaults).not.toHaveProperty("image_size");
   });
 
+  it("sends a cleared repeat count as null, so the step budget sets it, and does not call it an error", () => {
+    const loaded = settings({
+      defaults: { edit_model: "qwen-image-edit-2511-fp8", image_size: "1024", training_params_sdxl: { epochs: 10, repeats: 10 } },
+    });
+    const draft = defaultsDraftFrom(loaded);
+    const cleared = { ...draft, training_params: { ...draft.training_params, sdxl: { ...draft.training_params.sdxl, repeats: "" } } };
+    expect(trainingParamErrors(cleared.training_params.sdxl).repeats).toBeUndefined();
+    const patch = buildSettingsPatch({
+      settings: loaded,
+      defaults: cleared,
+      tokens: emptyTokensDraft(),
+      endpoints: endpointsDraftFrom(loaded),
+      clearedTokens: new Set(),
+    });
+    expect(patch.defaults?.training_params_sdxl).toEqual({ repeats: null });
+    // Already on Auto, a blank is no change.
+    expect(isDefaultsDirty(defaultsDraftFrom(settings()), settings())).toBe(false);
+  });
+
   it("PATCHes axes_catalog when coverage values change", () => {
     const loaded = settings();
     const draft = defaultsDraftFrom(loaded);

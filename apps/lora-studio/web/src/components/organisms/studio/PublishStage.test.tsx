@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -169,6 +169,24 @@ describe("PublishStage", () => {
     expect(screen.getByRole("heading", { name: "Destinations" })).toBeTruthy();
     expect(screen.getByText("<lora:ava_sdxl:0.8> ava_lora")).toBeTruthy();
     expect(screen.getByText("References").nextElementSibling?.textContent).toBe("3");
+
+    // When Review shipped an earlier checkpoint, the file says so and only that
+    // checkpoint's renders are offered.
+    const atEpoch = (id: string, epochs: number[]) => ({
+      ...batch(id, "run-1", epochs.map((epoch) => `${id}-e${epoch}.png`)),
+      request: { run_id: "run-1", source: "training", renders: epochs.map((epoch) => ({ prompt: "ava_lora, portrait", lora_weight: 0.8, epoch })) },
+      results: { renders: epochs.map((epoch) => ({ pathname: `${id}-e${epoch}.png`, url: `/${id}-e${epoch}.png`, seed: 1, lora_weight: 0.8, epoch })) },
+    });
+    deliverables.state = {
+      ...deliverables.state,
+      deliverables: { ...deliverables.state.deliverables!, targets: [{ ...TARGET, final: { ...TARGET.final!, epoch: 4, final: false } }] },
+      batches: [atEpoch("t", [2, 4, 10])],
+    };
+    cleanup();
+    renderStage();
+    expect(screen.getByText("Version 1, epoch 4 · SDXL 1.0 base · dim 16 · 10 epochs")).toBeTruthy();
+    const earlier = screen.getByRole("heading", { name: "Listing images" }).closest("[data-publish-card]") as HTMLElement;
+    expect(within(earlier).getAllByRole("button").map((button) => button.querySelector("img")?.getAttribute("src"))).toEqual(["/t-e4.png"]);
   });
 
   it("leaves References out of the summary for an uploaded dataset", () => {

@@ -156,6 +156,28 @@ test("deliverables list the shipped file, its intermediates, the prompt snippet 
   assert.equal((await ship(randomUUID())).statusCode, 404);
   assert.equal((await ship(null)).statusCode, 200);
   assert.equal(await shippedVersion(), 2);
+
+  // An earlier checkpoint of a version can ship in place of its last one, and a new test
+  // render uses the checkpoint that ships.
+  const shipEpoch = (runId, epoch) =>
+    authed({ method: "PUT", url: `/internal/v1/targets/${sdxl.targetId}/shipped-run`, payload: { run_id: runId, epoch } });
+  const shippedFileOf = async () =>
+    (await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}/deliverables` })).json().targets.find((target) => target.family === "sdxl").final;
+  assert.equal((await shipEpoch(again.id, 4)).statusCode, 200);
+  assert.equal((await shippedFileOf()).epoch, 4);
+  const render = await authed({
+    method: "POST",
+    url: `/internal/v1/workflows/${workflow.id}/previews`,
+    payload: { target_id: sdxl.targetId, renders: [{ prompt: "me1char, cafe", lora_weight: 0.8, seed: 1 }] },
+  });
+  assert.equal(render.statusCode, 201);
+  assert.equal(render.json().request.epoch, 4);
+  // An epoch the run never saved is refused, and an epoch needs its run.
+  assert.equal((await shipEpoch(again.id, 3)).statusCode, 409);
+  assert.equal((await shipEpoch(null, 4)).statusCode, 400);
+  // Picking the last checkpoint is the same as picking the version.
+  assert.equal((await shipEpoch(again.id, 10)).statusCode, 200);
+  assert.equal((await shippedFileOf()).final, true);
 });
 
 test("GPU spend reports null rather than $0.00 when nothing was measurable", () => {

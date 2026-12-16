@@ -1,4 +1,5 @@
 import { badRequest, conflict, notFound } from "../../../shared/utils/errors.js";
+import { finalFile } from "../domain/train-job.js";
 import {
   buildOutputName,
   enabledFamilies,
@@ -147,19 +148,27 @@ export function makeManageTargets({
     },
 
     /**
-     * Picks the version a target ships. Only a finished run of this target with a trained
-     * file can ship; null goes back to the newest.
+     * Picks the version a target ships, and optionally one of its earlier checkpoints.
+     * Only a finished run of this target with a trained file can ship; null goes back to
+     * the newest run's last checkpoint.
+     *
+     * @param {string} targetId
+     * @param {{ run_id: string | null, epoch?: number | null }} pick
      */
-    async shipRun(targetId, runId) {
+    async shipRun(targetId, { run_id: runId, epoch = null }) {
       await requireTarget(targetId);
-      if (runId) {
-        const run = await runsRepo.findById(runId);
-        if (!run || run.targetId !== targetId) throw notFound("RUN_NOT_FOUND", "That version is not one of this target's runs.");
-        if (run.status !== "succeeded" || !Array.isArray(run.files) || run.files.length === 0) {
-          throw conflict("RUN_NOT_SHIPPABLE", "Only a version that finished training can ship.");
-        }
+      if (!runId) return trainingTargetsRepo.setShippedRun(targetId, null, null);
+      const run = await runsRepo.findById(runId);
+      if (!run || run.targetId !== targetId) throw notFound("RUN_NOT_FOUND", "That version is not one of this target's runs.");
+      if (run.status !== "succeeded" || !Array.isArray(run.files) || run.files.length === 0) {
+        throw conflict("RUN_NOT_SHIPPABLE", "Only a version that finished training can ship.");
       }
-      return trainingTargetsRepo.setShippedRun(targetId, runId);
+      if (epoch && !run.files.some((file) => file.epoch === epoch)) {
+        throw conflict("EPOCH_NOT_SAVED", `That version saved no checkpoint at epoch ${epoch}.`);
+      }
+      // The last checkpoint is stored as null, so a pick of it reads the same either way.
+      const last = finalFile(run.files)?.epoch;
+      return trainingTargetsRepo.setShippedRun(targetId, runId, epoch && epoch !== last ? epoch : null);
     },
 
     async deleteTarget(targetId) {

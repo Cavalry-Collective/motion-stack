@@ -51,6 +51,7 @@ function target(overrides: Partial<TrainingTarget> = {}): TrainingTarget {
     id: "target-1",
     workflowId: "wf-1",
     shippedRunId: null,
+    shippedEpoch: null,
     family: "sdxl",
     checkpointId: "sdxl-1.0",
     checkpointDisplay: "SDXL 1.0 base",
@@ -70,6 +71,13 @@ describe("resolveTotalSteps", () => {
 
   it("is 0 for a workflow with no generated images yet", () => {
     expect(resolveTotalSteps(0, PARAMS)).toBe(0);
+  });
+
+  it("leaves repeats to the step budget when Settings names none, as the API does", () => {
+    const auto = { ...PARAMS, repeats: null, batch_size: 1 };
+    expect(resolveTotalSteps(16, auto)).toBe(1600);
+    expect(resolveTotalSteps(12, auto)).toBe(1560);
+    expect(resolveTotalSteps(40, auto)).toBe(2400);
   });
 
   it("ceils a batch size that doesn't divide evenly", () => {

@@ -15,15 +15,18 @@ import {
   MAX_DATASET_IMAGES,
   selectTrainableItems,
 } from "../../../src/modules/training/domain/dataset-zip.js";
-import { buildTestSweep, defaultTestPrompt, defaultTestPrompts, finalFile, newSettingPrompt, ratedPromptsToReplay, testSeedOf, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
+import { buildTestSweep, defaultTestPrompt, defaultTestPrompts, finalFile, newSettingPrompt, shippedFile, ratedPromptsToReplay, testSeedOf, toRunProgress } from "../../../src/modules/training/domain/train-job.js";
 import {
+  budgetRepeats,
   buildOutputName,
   FAMILIES,
   FAMILY_DEFAULTS,
   mergeParams,
   paramsFromSettings,
   resolveSteps,
+  STEP_BUDGET,
   TRAINING_PARAM_KEYS,
+  withBudgetRepeats,
 } from "../../../src/modules/training/domain/training-params.js";
 
 // Domain-ring unit tests: pure rules, no mocks, no I/O (apps/lora-studio/api/CLAUDE.md "Testing
@@ -112,11 +115,9 @@ test("family defaults are the ones Settings shows, and a patch keeps the rest", 
     );
   }
 
-  // ~100 optimiser steps per image at the recommended dataset size, which is the band the
-  // ai-toolkit guidance puts a character LoRA in.
-  const perImage =
-    (FAMILY_DEFAULTS.sdxl.repeats * FAMILY_DEFAULTS.sdxl.epochs) / FAMILY_DEFAULTS.sdxl.batch_size;
-  assert.ok(perImage >= 80 && perImage <= 200, `steps per image was ${perImage}`);
+  for (const family of FAMILIES) {
+    assert.equal(FAMILY_DEFAULTS[family].repeats, null, `${family}: the step budget sets repeats`);
+  }
 
   const merged = mergeParams("sdxl", { epochs: 12 }, { ...FAMILY_DEFAULTS.sdxl, lr: 2e-4 });
   assert.equal(merged.epochs, 12);
@@ -135,6 +136,9 @@ test("a target's recipe comes from Settings, falling back to the house default",
   assert.equal(edited.network_dim, 32);
   assert.equal(edited.sample_prompt, "a photo of zkx");
   assert.equal(edited.lr, FAMILY_DEFAULTS.sdxl.lr, "keys Settings does not name keep the default");
+  // A repeat count Settings names wins; one it clears leaves the step budget to set it.
+  assert.equal(paramsFromSettings("sdxl", { training_params_sdxl: { repeats: 8 } }).repeats, 8);
+  assert.equal(paramsFromSettings("sdxl", { training_params_sdxl: { repeats: null } }).repeats, null);
 
   // A blank sample prompt is "no sampling", not an empty prompt sent to the worker.
   assert.equal(
@@ -161,7 +165,7 @@ test("output names are derived from the workflow name and satisfy the contract's
 
 test("epochs become steps exactly as apps/lora-studio/workers/CONTRACTS.md documents", () => {
   // 30 images x 10 repeats / batch 1 = 300 steps per epoch.
-  assert.deepEqual(resolveSteps({ imageCount: 30, params: FAMILY_DEFAULTS.sdxl }), {
+  assert.deepEqual(resolveSteps({ imageCount: 30, params: { ...FAMILY_DEFAULTS.sdxl, repeats: 10 } }), {
     stepsPerEpoch: 300,
     totalSteps: 3000,
     saveEverySteps: 600,
@@ -171,6 +175,23 @@ test("epochs become steps exactly as apps/lora-studio/workers/CONTRACTS.md docum
     resolveSteps({ imageCount: 11, params: { ...FAMILY_DEFAULTS.sdxl, repeats: 1, batch_size: 2 } }).stepsPerEpoch,
     6,
   );
+});
+
+test("a run trains about 100 steps a photo, kept within 1,500-2,500 steps", () => {
+  const stepsFor = (imageCount, params = FAMILY_DEFAULTS.flux) => resolveSteps({ imageCount, params }).totalSteps;
+  // Inside the band: 100 a photo.
+  assert.equal(stepsFor(16), 1600);
+  assert.equal(stepsFor(24), 2400);
+  // A small set is raised to the floor, a large one held near the ceiling, never past it.
+  assert.equal(stepsFor(12), 1560);
+  assert.equal(stepsFor(40), 2400);
+  assert.ok(stepsFor(80) <= STEP_BUDGET.max);
+  // More epochs mean fewer repeats, not a longer run.
+  assert.equal(stepsFor(40, { ...FAMILY_DEFAULTS.sdxl, epochs: 12 }), 2400);
+  // A count set in Settings wins over the budget.
+  assert.equal(stepsFor(40, { ...FAMILY_DEFAULTS.flux, repeats: 10 }), 4000);
+  assert.equal(budgetRepeats({ imageCount: 1, epochs: 1, batchSize: 1 }), 100, "never past the contract's 100");
+  assert.equal(withBudgetRepeats({ ...FAMILY_DEFAULTS.flux }, 40).repeats, 6);
 });
 
 test("worker progress is projected onto the four fields the Runs screen renders", () => {
@@ -203,6 +224,10 @@ test("the shipped file is the final one, or the last save when no file was flagg
   assert.equal(finalFile(files).pathname, "a.safetensors");
   assert.equal(finalFile(files.slice(0, 1)).pathname, "a_000000600.safetensors");
   assert.equal(finalFile([]), null);
+  // An earlier checkpoint picked on Review ships in its place; one the run never saved does not.
+  assert.equal(shippedFile(files, 2).pathname, "a_000000600.safetensors");
+  assert.equal(shippedFile(files, 7).pathname, "a.safetensors");
+  assert.equal(shippedFile(files, null).pathname, "a.safetensors");
   assert.equal(finalFile(null), null);
 });
 

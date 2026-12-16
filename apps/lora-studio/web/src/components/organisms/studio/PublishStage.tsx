@@ -280,8 +280,9 @@ export function PublishStage({
                 <span className="grid min-w-0 flex-1 gap-1">
                   <span className="font-medium break-all">{target.final.pathname.split("/").pop()}</span>
                   <span className="text-caption text-muted-foreground">
-                    {t("publish.file_meta", {
+                    {t(target.final.final === false && target.final.epoch ? "publish.file_meta_epoch" : "publish.file_meta", {
                       version: String(target.runNumber),
+                      epoch: String(target.final.epoch ?? ""),
                       checkpoint: target.checkpointDisplay ?? target.checkpointId,
                       dim: String(target.params.network_dim ?? "—"),
                       epochs: String(target.params.epochs ?? "—"),
@@ -307,6 +308,7 @@ export function PublishStage({
                 workflowId={workflow.id}
                 batches={target ? batches.filter((batch) => batch.targetId === target.targetId) : batches}
                 runId={target?.runId ?? null}
+                shippedCheckpoint={target?.final ? { epoch: target.final.epoch ?? null, earlier: target.final.final === false } : null}
                 onChanged={reload}
               />
             ) : (

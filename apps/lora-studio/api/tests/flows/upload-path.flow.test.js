@@ -243,7 +243,9 @@ test("Upload path: create, upload, caption, train, deliver", async (t) => {
     assert.equal(batches.length, 2);
     for (const batch of batches) {
       assert.equal(batch.request.source, "training");
-      const renders = batch.request.renders;
+      // One round per saved checkpoint; the last checkpoint's round is the one checked here.
+      const lastEpoch = Math.max(...batch.request.renders.map((render) => render.epoch));
+      const renders = batch.request.renders.filter((render) => render.epoch === lastEpoch);
       assert.deepEqual(renders.map((render) => render.lora_weight), [0.6, 0.8, 1.0, 0.6, 0.8, 1.0]);
       assert.equal(new Set(renders.map((render) => render.seed)).size, 1);
       assert.ok(renders.slice(0, 3).every((render) => render.prompt === captionPrompt));

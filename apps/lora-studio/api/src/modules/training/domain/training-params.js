@@ -25,15 +25,18 @@ export const FAMILIES = CHECKPOINT_FAMILIES;
  *     Equal values mean the run learns at the rate the operator set.
  *   · `network_dim` 16. A single character is a low-rank concept; 32 is the high end and
  *     buys overfitting and file size rather than likeness.
- *   · ~100 optimiser steps per image. `repeats` × `epochs` ÷ `batch_size` lands a 20-image
- *     set near 2000 steps, inside ai-toolkit's documented 500–4000 band.
+ *   · A step budget, not a fixed count per photo. `repeats` is left to the app
+ *     (`budgetRepeats`), which aims for ~100 steps per photo within 1,500–2,500 steps in
+ *     all. A fixed 10 repeats gave a 40-photo set 4,000 steps, past where character
+ *     LoRAs overtrain. An operator can still set a number in Settings → Training.
  *
  * `constant` over a decaying schedule: these runs are short enough that a cosine tail
  * spends its last epochs at a learning rate too small to move the weights.
  */
 const CHARACTER_RECIPE = {
   epochs: 10,
-  repeats: 10,
+  // null: set from the photo count at submit (`budgetRepeats`).
+  repeats: null,
   network_dim: 16,
   alpha: 16,
   resolution: 1024,
@@ -157,14 +160,49 @@ export function isValidOutputName(value) {
 }
 
 /**
+ * How long a run trains when Settings leaves `repeats` to the app: about 100 steps per
+ * photo, kept within 1,500–2,500 steps in all. Guides for SDXL and Flux character LoRAs
+ * agree on roughly that band; past it, renders copy the training photos.
+ */
+export const STEP_BUDGET = { perPhoto: 100, min: 1500, max: 2500 };
+
+/** The contract's repeats bounds (CONTRACTS.md "`lora-train` → Input"). */
+const REPEATS_MAX = 100;
+
+/**
+ * The repeats that land a run inside `STEP_BUDGET` for this many photos.
+ *
+ * @param {{ imageCount: number, epochs: number, batchSize: number }} input
+ */
+export function budgetRepeats({ imageCount, epochs, batchSize }) {
+  if (imageCount <= 0) return 1;
+  const target = Math.min(STEP_BUDGET.max, Math.max(STEP_BUDGET.min, imageCount * STEP_BUDGET.perPhoto));
+  return Math.min(REPEATS_MAX, Math.max(1, Math.round((target * batchSize) / (imageCount * epochs))));
+}
+
+/**
+ * The params with `repeats` filled in, as the worker needs a number.
+ *
+ * @template {{ repeats?: number | null, epochs: number, batch_size: number }} P
+ * @param {P} params
+ * @param {number} imageCount
+ * @returns {P & { repeats: number }}
+ */
+export function withBudgetRepeats(params, imageCount) {
+  if (Number.isInteger(params.repeats) && params.repeats > 0) return /** @type {P & { repeats: number }} */ (params);
+  return { ...params, repeats: budgetRepeats({ imageCount, epochs: params.epochs, batchSize: params.batch_size }) };
+}
+
+/**
  * apps/lora-studio/workers/CONTRACTS.md "Epochs → steps": our contract counts epochs, ai-toolkit counts
  * optimiser steps. The backend never sends steps — the worker derives them — but the
  * Targets screen shows the number, and the deliverables view explains a checkpoint's
  * epoch, so the same arithmetic has to exist here too.
  *
- * @param {{ imageCount: number, params: { repeats: number, batch_size: number, epochs: number, save_every: number } }} input
+ * @param {{ imageCount: number, params: { repeats: number | null, batch_size: number, epochs: number, save_every: number } }} input
  */
-export function resolveSteps({ imageCount, params }) {
+export function resolveSteps({ imageCount, params: given }) {
+  const params = withBudgetRepeats(given, imageCount);
   const stepsPerEpoch = Math.ceil((imageCount * params.repeats) / params.batch_size);
   return {
     stepsPerEpoch,

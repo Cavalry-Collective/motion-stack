@@ -35,7 +35,8 @@ export const PRECISIONS = ["bf16", "fp16", "fp32"] as const;
  */
 const trainingParamsSchema = z.object({
   epochs: z.number().int(),
-  repeats: z.number().int(),
+  // null: the app sets it from the photo count (training-model.ts `budgetRepeats`).
+  repeats: z.number().int().nullable(),
   lr: z.number(),
   network_dim: z.number().int(),
   alpha: z.number().int(),
@@ -162,6 +163,8 @@ const targetSchema = z.object({
   outputName: z.string().nullable(),
   // The version Publish ships; null means the newest finished run.
   shippedRunId: z.string().nullable().default(null),
+  // An earlier checkpoint of the shipped run, by epoch; null ships its last.
+  shippedEpoch: z.number().int().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -207,10 +210,10 @@ export function updateTarget(targetId: string, patch: UpdateTargetInput): Promis
 }
 
 /** Picks the version a target ships; null goes back to the newest. */
-export function shipRun(targetId: string, runId: string | null): Promise<TrainingTarget> {
+export function shipRun(targetId: string, runId: string | null, epoch: number | null = null): Promise<TrainingTarget> {
   return apiRequest(`/targets/${encodeURIComponent(targetId)}/shipped-run`, {
     method: "PUT",
-    body: { run_id: runId },
+    body: { run_id: runId, epoch },
     schema: targetSchema,
   });
 }

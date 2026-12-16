@@ -4,6 +4,7 @@
 
 import { buildUploadTarget } from "../../storage/domain/upload-token-port.js";
 import { captionWithTrigger } from "./dataset-zip.js";
+import { withBudgetRepeats } from "./training-params.js";
 
 /**
  * The complete job input, field for field.
@@ -22,6 +23,8 @@ import { captionWithTrigger } from "./dataset-zip.js";
  *   params: Record<string, unknown>,
  *   prefix: string,
  *   seed?: number,
+ *   finalSamples?: object[] | null,
+ *   imageCount: number,
  *   callbacks: { tokenUrl: string, tokenHeaders: Record<string, string>, uploadToken?: string, uploadApiUrl?: string, progressUrl: string, progressSecret: string },
  * }} input
  */
@@ -35,6 +38,7 @@ export function buildTrainInput({
   prefix,
   seed,
   finalSamples = null,
+  imageCount,
   callbacks,
 }) {
   const input = {
@@ -43,7 +47,7 @@ export function buildTrainInput({
     base_checkpoint: baseCheckpoint,
     trigger_word: triggerWord,
     output_name: outputName,
-    params,
+    params: withBudgetRepeats(params, imageCount),
     upload: buildUploadTarget({
       prefix,
       tokenUrl: callbacks.tokenUrl,
@@ -58,8 +62,9 @@ export function buildTrainInput({
   };
 
   if (seed !== undefined && seed !== null) input.seed = seed;
-  // The trainer renders these after its last step (CONTRACTS.md "final_samples").
-  if (finalSamples?.length) input.final_samples = { renders: finalSamples };
+  // The trainer renders these at every checkpoint it saves (CONTRACTS.md "final_samples"),
+  // so Review can compare them and ship an earlier one that has not overtrained.
+  if (finalSamples?.length) input.final_samples = { renders: finalSamples, every_checkpoint: true };
   return input;
 }
 
@@ -241,4 +246,15 @@ export function toRunProgress(body) {
 export function finalFile(files) {
   if (!Array.isArray(files) || files.length === 0) return null;
   return files.find((file) => file.final) ?? files[files.length - 1];
+}
+
+/**
+ * The checkpoint a target ships from one run: the one saved at `epoch`, or the last when
+ * no epoch was picked or the run saved none at it.
+ *
+ * @param {{ pathname: string, epoch?: number, final?: boolean }[] | null | undefined} files
+ * @param {number | null | undefined} epoch
+ */
+export function shippedFile(files, epoch) {
+  return (epoch && files?.find((file) => file.epoch === epoch && !file.final)) || finalFile(files);
 }

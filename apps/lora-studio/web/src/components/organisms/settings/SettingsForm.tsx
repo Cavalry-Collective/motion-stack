@@ -70,6 +70,7 @@ import {
   TRAINING_CHOICE_KEYS,
   TRAINING_FAMILIES,
   TRAINING_NUMERIC_KEYS,
+  TRAINING_AUTO_KEYS,
   TRAINING_PARAM_BOUNDS,
   buildSettingsPatch,
   captionPromptKey,
@@ -1535,10 +1536,12 @@ function TrainingRecipeFields({
   const numberField = (key: TrainingNumericKey, label: MessageKey) => {
     const bounds = TRAINING_PARAM_BOUNDS[key];
     const error = errorFor(key);
+    const auto = TRAINING_AUTO_KEYS.includes(key);
     return (
-      <Field label={t(label)} error={error}>
+      <Field label={t(label)} error={error} hint={auto ? t("settings.training_repeats_hint") : undefined}>
         <Input
           type="number"
+          placeholder={auto ? t("settings.training_auto") : undefined}
           data-settings-field={trainingFieldId(family, key)}
           min={bounds.min}
           max={bounds.max}

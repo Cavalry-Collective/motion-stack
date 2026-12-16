@@ -109,6 +109,9 @@ export const TRAINING_PARAM_BOUNDS: Record<TrainingNumericKey, { min: number; ma
   save_every: { min: 1, max: 50, integer: true },
 };
 
+/** Numeric fields a blank leaves to the app: repeats then comes from the step budget. */
+export const TRAINING_AUTO_KEYS: readonly TrainingNumericKey[] = ["repeats"];
+
 /** `range`: blank, not a number, or outside the bounds. `over_epochs`: save_every > epochs. */
 export type TrainingParamError = "range" | "over_epochs";
 
@@ -117,6 +120,7 @@ export function trainingParamErrors(params: TrainingParamsDraft): Partial<Record
   const errors: Partial<Record<TrainingNumericKey, TrainingParamError>> = {};
   for (const key of TRAINING_NUMERIC_KEYS) {
     const raw = params[key].trim();
+    if (raw === "" && TRAINING_AUTO_KEYS.includes(key)) continue;
     const value = Number(raw);
     const bounds = TRAINING_PARAM_BOUNDS[key];
     if (
@@ -560,7 +564,7 @@ function hasUnreadableEdit(draft: DefaultsDraft, settings: Settings, family: Tra
   const storedParams = stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
   return TRAINING_NUMERIC_KEYS.some((key) => {
     const raw = draft.training_params[family][key].trim();
-    const unreadable = raw === "" || !Number.isFinite(Number(raw));
+    const unreadable = (raw === "" && !TRAINING_AUTO_KEYS.includes(key)) || !Number.isFinite(Number(raw));
     const storedValue = storedParams[key];
     return unreadable && raw !== (storedValue === undefined || storedValue === null ? "" : String(storedValue));
   });
@@ -575,15 +579,20 @@ function trainingParamsPatchFor(
   draft: DefaultsDraft,
   settings: Settings,
   family: TrainingFamily,
-): Record<string, number | string> | null {
+): Record<string, number | string | null> | null {
   const stored = settings.defaults[trainingParamsSettingsKey(family)];
   const storedParams =
     stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
   const edited = draft.training_params[family];
-  const patch: Record<string, number | string> = {};
+  const patch: Record<string, number | string | null> = {};
 
   for (const key of TRAINING_NUMERIC_KEYS) {
     const raw = edited[key].trim();
+    // A cleared auto field is a deliberate "let the app decide", so it travels as null.
+    if (raw === "" && TRAINING_AUTO_KEYS.includes(key)) {
+      if (storedParams[key] !== null && storedParams[key] !== undefined) patch[key] = null;
+      continue;
+    }
     if (raw === "" || !Number.isFinite(Number(raw))) continue;
     if (Number(raw) !== Number(storedParams[key])) patch[key] = Number(raw);
   }

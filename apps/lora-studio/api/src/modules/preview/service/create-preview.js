@@ -7,7 +7,7 @@ import {
 import { randomSecret } from "../../../shared/utils/secrets.js";
 import { isRunpodPoolRefusal, isRunpodSubmitOutcomeUnknown, RUNPOD_JOB_POLICIES, toJobStatus } from "../../runpod/domain/runpod-port.js";
 import { baseCheckpointOf } from "../../training/domain/checkpoints.js";
-import { finalFile } from "../../training/domain/train-job.js";
+import { shippedFile } from "../../training/domain/train-job.js";
 import { buildPreviewInput, buildPreviewUploadPrefix, SAMPLERS } from "../domain/preview-job.js";
 
 /**
@@ -51,7 +51,9 @@ export function makeCreatePreview({
       );
     }
 
-    const file = finalFile(run.files);
+    // The checkpoint the creator picked on Review, when they picked one of this run's, so
+    // a new test renders what would ship.
+    const file = shippedFile(run.files, target.shippedRunId === run.id ? target.shippedEpoch : null);
     if (!file?.pathname) {
       throw conflict(
         "NO_TRAINED_LORA",
@@ -97,7 +99,13 @@ export function makeCreatePreview({
       targetId: target.id,
       // `checkpoint_id` is recorded whether or not it was overridden, so a stored batch
       // says what it rendered on without re-deriving it from the target.
-      request: { renders, run_id: run.id, checkpoint_id: catalogEntry.id, ...(description ? { description } : {}) },
+      request: {
+        renders,
+        run_id: run.id,
+        checkpoint_id: catalogEntry.id,
+        ...(file.epoch && !file.final ? { epoch: file.epoch } : {}),
+        ...(description ? { description } : {}),
+      },
     });
     const job = await jobsRepo.insert({
       type: "preview",

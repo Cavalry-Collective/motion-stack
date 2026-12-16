@@ -34,7 +34,7 @@ vi.mock("./TestPanel", () => ({
     decision?: (notes: { notes: number; thumbsDown: number }) => ReactNode;
     onThumbsUp?: (weight: number) => void;
     versions?: { runId: string; runNumber: number }[];
-    onShip?: (runId: string | null) => Promise<void>;
+    onShip?: (runId: string | null, epoch: number | null) => Promise<void>;
     onSummary?: (summary: { notes: number; thumbsDown: number; unrated: number; total: number }) => void;
   }) => {
     useEffect(() => onSummary?.({ ...panel.notes, unrated: panel.unrated, total: panel.total }), [onSummary]);
@@ -42,7 +42,7 @@ vi.mock("./TestPanel", () => ({
     <>
       <p>test panel</p>
       <p>{`versions ${(versions ?? []).map((version) => version.runNumber).join(",")}`}</p>
-      <button type="button" onClick={() => void onShip?.("run-1")}>
+      <button type="button" onClick={() => void onShip?.("run-1", null)}>
         ship version 1
       </button>
       <button type="button" onClick={() => onThumbsUp?.(0.6)}>
@@ -153,7 +153,7 @@ describe("ReviewStage", () => {
     // Only finished runs are versions, newest first.
     expect(screen.getByText("versions 3,1")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "ship version 1" }));
-    expect(shipRun).toHaveBeenCalledWith("target-1", "run-1");
+    expect(shipRun).toHaveBeenCalledWith("target-1", "run-1", null);
 
     expect(screen.getByText("Your 1 note and 2 thumbs-down go with the retrain.")).toBeTruthy();
     // Training again spends GPU credit, so it asks first; a failed start says so beside the button.

@@ -51,7 +51,7 @@ export function trainingRoutes({ manageTargets, manageCheckpoints, startTraining
     );
 
     app.put("/targets/:id/shipped-run", async (request) =>
-      manageTargets.shipRun(request.params.id, shipRunSchema.parse(request.body).run_id),
+      manageTargets.shipRun(request.params.id, shipRunSchema.parse(request.body)),
     );
 
     app.delete("/targets/:id", async (request, reply) => {

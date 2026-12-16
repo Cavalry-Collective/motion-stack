@@ -176,8 +176,9 @@ export function ReviewStage({ workflow, applyWorkflow }: ReviewStageProps) {
           onSummary={setSummary}
           versions={versions}
           shippedRunId={target.shippedRunId}
-          onShip={async (runId) => {
-            await shipRun(target.id, runId);
+          shippedEpoch={target.shippedEpoch}
+          onShip={async (runId, epoch) => {
+            await shipRun(target.id, runId, epoch);
             reload();
           }}
           decision={({ notes, thumbsDown }) => (

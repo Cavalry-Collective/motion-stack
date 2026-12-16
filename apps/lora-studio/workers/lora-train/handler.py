@@ -133,6 +133,10 @@ def parse_input(job_input: dict) -> dict:
         "seed": require_seed(job_input),
         "params": parse_params(job_input.get("params") or {}, family),
         "final_samples": parse_final_samples(job_input.get("final_samples")),
+        "samples_every_checkpoint": bool(
+            isinstance(job_input.get("final_samples"), dict)
+            and job_input["final_samples"].get("every_checkpoint") is True
+        ),
     }
 
 
@@ -235,6 +239,7 @@ def build_config(
     image_count: int,
     seed: int,
     final_samples: list[dict] | None = None,
+    every_checkpoint: bool = False,
 ) -> dict:
     """Translate the job contract into an ostris/ai-toolkit job config.
 
@@ -304,12 +309,15 @@ def build_config(
             "sample_steps": 20,
         }
     elif final_samples:
-        # Once, after the last step: a sample interval past the end never fires mid-run,
-        # and ai-toolkit always samples when training finishes. Each entry of `samples`
+        # ai-toolkit always samples when training finishes. With `every_checkpoint` it also
+        # samples at each save, so the checkpoints can be compared on the same renders;
+        # otherwise an interval past the end never fires mid-run. Each entry of `samples`
         # (ai-toolkit's SampleItem) carries its own weight, seed and size.
         process["sample"] = {
             **FAMILY_SAMPLE[family],
-            "sample_every": schedule["total_steps"] + 1,
+            "sample_every": (
+                schedule["save_every_steps"] if every_checkpoint else schedule["total_steps"] + 1
+            ),
             "width": params["resolution"],
             "height": params["resolution"],
             "samples": [_sample_item(render, seed) for render in final_samples],
@@ -420,6 +428,7 @@ def _train(job: dict, trainer, session, progress: ProgressReporter) -> dict:
             image_count=dataset.image_count,
             seed=seed,
             final_samples=parsed["final_samples"],
+            every_checkpoint=parsed["samples_every_checkpoint"],
         )
         config_path = root / "job.yaml"
         config_path.write_text(yaml.safe_dump(config, sort_keys=False))
@@ -438,12 +447,13 @@ def _train(job: dict, trainer, session, progress: ProgressReporter) -> dict:
         files = _upload_checkpoints(uploader, save_root, parsed["output_name"], schedule)
         if not files:
             raise TrainingError("training produced no .safetensors checkpoint")
-        samples = _upload_samples(uploader, save_root)
+        uploaded_samples = _upload_samples(uploader, save_root)
+        samples = [pathname for _, pathname in uploaded_samples]
 
     return {
         "files": files,
         "samples": samples,
-        "test_renders": _test_renders(parsed, samples, seed),
+        "test_renders": _test_renders(parsed, uploaded_samples, seed, schedule),
         "metrics": {"final_loss": final_loss, "wall_s": round(time.monotonic() - started, 3)},
         "seed": seed,
         "params": {**params, "family": parsed["family"], "steps": schedule["total_steps"]},
@@ -544,28 +554,45 @@ def _epoch_for_step(step: int, schedule: dict) -> int:
     return max(1, round(step / schedule["steps_per_epoch"]))
 
 
-def _test_renders(parsed: dict, samples: list[str], seed: int) -> list[dict]:
-    """The final samples labelled the way a Test render is. ai-toolkit names the files in
-    the order of `samples`, so file i is render i."""
+# ai-toolkit names a sample `<time>__<step>_<index>.<ext>` (BaseSDTrainProcess.sample).
+_SAMPLE_NAME_PATTERN = re.compile(r"__(\d+)_(\d+)\.(?:jpe?g|png)$")
+
+
+def _test_renders(
+    parsed: dict, samples: list[tuple[str, str]], seed: int, schedule: dict
+) -> list[dict]:
+    """The samples labelled the way a Test render is, each with the epoch of the checkpoint
+    it was rendered at. ai-toolkit numbers each round's files in the order of `samples`,
+    so file index i is render i."""
     final = parsed["final_samples"]
     if not final or parsed["params"]["sample_prompt"]:
         return []
     resolution = parsed["params"]["resolution"]
-    return [
-        {"pathname": pathname, "prompt": render["prompt"],
-         "seed": render["seed"] if render["seed"] is not None else seed,
-         "lora_weight": render["lora_weight"],
-         "width": render["width"] or resolution, "height": render["height"] or resolution}
-        for pathname, render in zip(samples, final, strict=False)
-    ]
+    labelled = []
+    for position, (name, pathname) in enumerate(samples):
+        match = _SAMPLE_NAME_PATTERN.search(name)
+        index = int(match.group(2)) if match else position
+        if index >= len(final):
+            continue
+        step = int(match.group(1)) if match else schedule["total_steps"]
+        render = final[index]
+        labelled.append({
+            "pathname": pathname, "prompt": render["prompt"],
+            "seed": render["seed"] if render["seed"] is not None else seed,
+            "lora_weight": render["lora_weight"],
+            "width": render["width"] or resolution, "height": render["height"] or resolution,
+            "epoch": _epoch_for_step(step, schedule),
+        })
+    return labelled
 
 
-def _upload_samples(uploader: BlobUploader, save_root: Path):
+def _upload_samples(uploader: BlobUploader, save_root: Path) -> list[tuple[str, str]]:
+    """Each sample's local file name, which carries its step, and its uploaded pathname."""
     samples_dir = save_root / "samples"
     if not samples_dir.is_dir():
         return []
     return [
-        uploader.upload_file(path, f"samples/{path.name}")
+        (path.name, uploader.upload_file(path, f"samples/{path.name}"))
         for path in sorted(samples_dir.iterdir())
         if path.suffix.lower() in (".png", ".jpg", ".jpeg")
     ]

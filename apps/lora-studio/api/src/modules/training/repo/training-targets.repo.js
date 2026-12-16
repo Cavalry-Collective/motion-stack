@@ -1,5 +1,5 @@
 const COLUMNS = `id, workflow_id, family, checkpoint_id, checkpoint_display, params, output_name,
-                 shipped_run_id, created_at, updated_at`;
+                 shipped_run_id, shipped_epoch, created_at, updated_at`;
 
 const toTarget = (row) => ({
   id: row.id,
@@ -10,6 +10,7 @@ const toTarget = (row) => ({
   params: row.params,
   outputName: row.output_name,
   shippedRunId: row.shipped_run_id,
+  shippedEpoch: row.shipped_epoch,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -73,11 +74,11 @@ export function makeTrainingTargetsRepo({ pool }) {
       return rows[0] ? toTarget(rows[0]) : null;
     },
 
-    /** Which run's LoRA the target ships; null goes back to the newest. */
-    async setShippedRun(id, runId, client = pool) {
+    /** Which run's LoRA the target ships, and which of its checkpoints; null goes back to the newest run's last. */
+    async setShippedRun(id, runId, epoch = null, client = pool) {
       const { rows } = await client.query(
-        `UPDATE training_targets SET shipped_run_id = $2 WHERE id = $1 RETURNING ${COLUMNS}`,
-        [id, runId],
+        `UPDATE training_targets SET shipped_run_id = $2, shipped_epoch = $3 WHERE id = $1 RETURNING ${COLUMNS}`,
+        [id, runId, epoch],
       );
       return rows[0] ? toTarget(rows[0]) : null;
     },

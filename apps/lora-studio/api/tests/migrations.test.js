@@ -230,3 +230,29 @@ test("a LoRA's effort is copied from the size of its composed plan, and comes an
   }
   await assertColumnRoundTrip(migration, "workflows", "effort");
 });
+
+test("saved recipes drop their fixed repeat count for the step budget, and the shipped checkpoint comes and goes", async () => {
+  const migration = "1797292800000_budget_repeats_and_shipped_epoch";
+  const url = scratchUrl.toString();
+  await migrate(url, "up");
+  await migrate(url, "down", stepsToRevert(migration));
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const recipe = { epochs: 12, repeats: 6, lr: 0.0001 };
+    await client.query(
+      `INSERT INTO settings (singleton, defaults) VALUES (true, $1::jsonb)
+       ON CONFLICT (singleton) DO UPDATE SET defaults = EXCLUDED.defaults`,
+      [JSON.stringify({ training_params_sdxl: recipe, planner_prompt: "kept" })],
+    );
+    const defaults = async () => (await client.query(`SELECT defaults FROM settings`)).rows[0].defaults;
+    await migrate(url, "up");
+    assert.deepEqual(await defaults(), { training_params_sdxl: { epochs: 12, lr: 0.0001 }, planner_prompt: "kept" });
+    await migrate(url, "down", stepsToRevert(migration));
+    assert.deepEqual((await defaults()).training_params_sdxl, { epochs: 12, lr: 0.0001, repeats: 10 });
+    await migrate(url, "up");
+  } finally {
+    await client.end();
+  }
+  await assertColumnRoundTrip(migration, "training_targets", "shipped_epoch");
+});

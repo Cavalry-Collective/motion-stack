@@ -86,8 +86,9 @@ export function makeHandleRunpodWebhook({
   }
 
   /**
-   * The trainer renders the post-training test after its last step; those images become
-   * the run's first Review batch, so Review has results the moment the run succeeds.
+   * The trainer renders the post-training test at each checkpoint it saves; those images
+   * become the run's first Review batch, so Review has results the moment the run
+   * succeeds. Each render keeps its checkpoint's epoch, so Review can compare them.
    * They are the run's own sample files, which Deliver lists, so the batch has no job and
    * a delete leaves the files (../../preview/domain/preview-batch.js ownedRenderFiles).
    */
@@ -100,7 +101,7 @@ export function makeHandleRunpodWebhook({
         workflowId: job.workflowId,
         targetId: run.targetId,
         request: {
-          renders: testRenders.map(({ prompt, seed, lora_weight, width, height }) => ({ prompt, seed, lora_weight, width, height })),
+          renders: testRenders.map(({ prompt, seed, lora_weight, width, height, epoch }) => ({ prompt, seed, lora_weight, width, height, ...(epoch ? { epoch } : {}) })),
           run_id: run.id,
           source: "training",
         },
@@ -112,7 +113,7 @@ export function makeHandleRunpodWebhook({
       {
         status: "succeeded",
         results: {
-          renders: testRenders.map(({ pathname, seed, lora_weight }) => ({ pathname, seed, lora_weight })),
+          renders: testRenders.map(({ pathname, seed, lora_weight, epoch }) => ({ pathname, seed, lora_weight, ...(epoch ? { epoch } : {}) })),
         },
       },
       client,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 
-import { FAMILY_DEFAULTS } from "../../../src/modules/training/domain/training-params.js";
+import { FAMILY_DEFAULTS, withBudgetRepeats } from "../../../src/modules/training/domain/training-params.js";
 import {
   EXAMPLE_CIVITAI_CHECKPOINT,
   addCatalogueCheckpoint,
@@ -258,6 +258,8 @@ test("train builds the dataset zip exactly per CONTRACTS.md and fans out one job
   const { final_samples: finalSamples, ...contract } = submissions[0].input;
   assert.equal(finalSamples.renders.length, 6);
   assert.ok(finalSamples.renders.every((render) => render.width === 1024 && render.height === 1024));
+  // Rendered at every saved checkpoint, so Review can compare them.
+  assert.equal(finalSamples.every_checkpoint, true);
   assert.deepEqual(contract, {
     dataset_zip_url: signedFileUrl(app, dataset.pathname),
     family: "sdxl",
@@ -265,8 +267,9 @@ test("train builds the dataset zip exactly per CONTRACTS.md and fans out one job
     trigger_word: "me1char",
     output_name: "mei_character_v1_sdxl",
     // Queue resolves the recipe from Settings → Training rather than sending whatever the
-    // target row was born with, so this is the family default until an operator edits it.
-    params: FAMILY_DEFAULTS.sdxl,
+    // target row was born with, so this is the family default until an operator edits it,
+    // with repeats set from the photo count.
+    params: withBudgetRepeats(FAMILY_DEFAULTS.sdxl, dataset.count),
     upload: {
       kind: "vercel-blob-client-token",
       prefix: `workflows/${workflow.id}/runs/${sdxlRun.id}`,
@@ -385,22 +388,29 @@ test("a run moves queued → running → succeeded, recording progress then file
   assert.equal(test.jobId, null);
   assert.equal(test.request.run_id, run.id);
   assert.equal(test.request.source, "training");
-  assert.deepEqual(test.request.renders.map((render) => render.lora_weight), [0.6, 0.8, 1.0, 0.6, 0.8, 1.0]);
+  // The same six renders at each saved checkpoint, oldest first, each labelled with its epoch.
+  assert.deepEqual(
+    [...new Set(test.request.renders.map((render) => render.epoch))],
+    finished.files.map((file) => file.epoch),
+  );
+  assert.equal(test.results.renders.length, 30);
+  assert.ok(test.results.renders.every((render, index) => render.epoch === test.request.renders[index].epoch));
+  const lastCheckpoint = test.request.renders.filter((render) => render.epoch === 10);
+  assert.deepEqual(lastCheckpoint.map((render) => render.lora_weight), [0.6, 0.8, 1.0, 0.6, 0.8, 1.0]);
   assert.equal(new Set(test.request.renders.map((render) => render.seed)).size, 1);
-  assert.ok(test.request.renders[0].prompt.startsWith("me1char"));
-  assert.match(test.request.renders[3].prompt, /^me1char, walking through a busy night market/);
-  assert.equal(test.results.renders.length, 6);
+  assert.ok(lastCheckpoint[0].prompt.startsWith("me1char"));
+  assert.match(lastCheckpoint[3].prompt, /^me1char, walking through a busy night market/);
 
   // Training again renders the same prompts on the same test seed and training seed, so the
   // two runs differ only by what training changed. A rated prompt already among them is not repeated.
-  const rated = test.results.renders[3].pathname;
+  const rated = test.results.renders.filter((render) => render.epoch === 10)[3].pathname;
   await authed({ method: "PUT", url: `${previewsUrl}/${test.id}/ratings`, payload: { pathname: rated, rating: -1, feedback: null } });
   const again = (await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: {} })).json().runs[0];
   const input = (await cradle().jobsRepo.findById(again.jobId)).payload.input;
   // Both test prompts again, on the first test's seed; the rated one was among them.
   assert.deepEqual(
     input.final_samples.renders.map(({ prompt, lora_weight, seed }) => ({ prompt, lora_weight, seed })),
-    test.request.renders.map(({ prompt, lora_weight }) => ({ prompt, lora_weight, seed: test.request.renders[0].seed })),
+    lastCheckpoint.map(({ prompt, lora_weight }) => ({ prompt, lora_weight, seed: test.request.renders[0].seed })),
   );
   assert.equal(input.seed, finished.progress.seed);
   // A list the creator edits on Train is what the next version renders, in its order.

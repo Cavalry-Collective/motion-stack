@@ -108,6 +108,7 @@ export function TestPanel({
   onThumbsUp,
   versions = [],
   shippedRunId = null,
+  shippedEpoch = null,
   onShip,
   onSummary,
 }: {
@@ -121,7 +122,10 @@ export function TestPanel({
   versions?: readonly LoraVersion[];
   /** The version Publish ships; null means the newest. */
   shippedRunId?: string | null;
-  onShip?: (runId: string | null) => Promise<void>;
+  /** The shipped version's checkpoint, by epoch; null means its last. */
+  shippedEpoch?: number | null;
+  /** Ships a version, or one of its earlier checkpoints. */
+  onShip?: (runId: string | null, epoch: number | null) => Promise<void>;
   /** The newest version's rating counts, so Review can ask before moving on with renders unrated. */
   onSummary?: (summary: RatingSummary) => void;
 }) {
@@ -187,9 +191,26 @@ export function TestPanel({
     for (const [key, rating] of ratingOverrides) if (key.startsWith(`${batch.id}|`)) merged.set(rating.pathname, rating);
     return [...merged.values()].filter((rating) => rating.rating !== null || rating.feedback);
   };
+  // Which checkpoint each version shows, by run; unset shows the one that ships, else the last.
+  const [viewedEpochs, setViewedEpochs] = useState<ReadonlyMap<string, number>>(new Map());
+  const versionShips = (runId: string, latest: boolean) => (shippedRunId ? shippedRunId === runId : latest);
+  /** The checkpoint of this version that ships, or null when another version ships. */
+  const shippedEpochOf = (runId: string, latest: boolean, last: number | null) =>
+    versionShips(runId, latest) ? ((shippedRunId ? shippedEpoch : null) ?? last) : null;
+  const viewedEpochOf = (runId: string, latest: boolean, epochs: number[]) => {
+    const last = epochs.at(-1) ?? null;
+    const picked = viewedEpochs.get(runId) ?? shippedEpochOf(runId, latest, last) ?? last;
+    return picked !== null && epochs.includes(picked) ? picked : last;
+  };
   const sections = groupByVersion(shownBatches, versions);
   // The notes for a retrain are the newest version's: an older version's were already acted on.
-  const latestBatches = groupByVersion(targetBatches, versions)[0]?.batches ?? [];
+  // Of its training test, only the checkpoint on screen counts.
+  const latestSection = groupByVersion(targetBatches, versions)[0];
+  const latestBatches = (latestSection?.batches ?? []).map((batch) => {
+    const epochs = checkpointEpochs(batch);
+    const viewed = latestSection?.version ? viewedEpochOf(latestSection.version.runId, true, epochs) : null;
+    return viewed !== null ? atCheckpoint(batch, viewed) : batch;
+  });
   const notes = countNotes(latestBatches.flatMap(ratingsOf));
   const rated = new Set(latestBatches.flatMap((batch) => ratingsOf(batch).map((rating) => `${batch.id}|${rating.pathname}`)));
   const settled = latestBatches
@@ -202,28 +223,67 @@ export function TestPanel({
   }, [onSummary, notes.notes, notes.thumbsDown, unrated, total]); // eslint-disable-line react-hooks/exhaustive-deps -- the counts stand for `notes`.
   const [shipping, setShipping] = useState<string | null>(null);
   const [shipError, setShipError] = useState<{ cause: unknown; retry: () => void } | null>(null);
-  async function ship(runId: string | null) {
+  async function ship(runId: string | null, epoch: number | null) {
     if (!onShip) return;
-    setShipping(runId ?? "latest");
+    const key = `${runId ?? "latest"}:${epoch ?? "last"}`;
+    setShipping(key);
     setShipError(null);
     try {
-      await onShip(runId);
+      await onShip(runId, epoch);
     } catch (cause) {
-      setShipError({ cause, retry: () => void ship(runId) });
+      setShipError({ cause, retry: () => void ship(runId, epoch) });
     } finally {
       setShipping(null);
     }
   }
-  const shipControl = (version: LoraVersion, latest: boolean) => {
-    const ships = shippedRunId ? shippedRunId === version.runId : latest;
-    if (ships) return <span className="text-caption text-muted-foreground">{t("review_stage.version_ships")}</span>;
+  const shipControl = (version: LoraVersion, latest: boolean, epochs: number[]) => {
+    const last = epochs.at(-1) ?? null;
+    const viewed = viewedEpochOf(version.runId, latest, epochs);
+    const ships = shippedEpochOf(version.runId, latest, last);
+    const earlier = viewed !== null && viewed !== last;
+    if (versionShips(version.runId, latest) && ships === viewed) {
+      return (
+        <span className="text-caption text-muted-foreground">
+          {earlier ? t("review_stage.epoch_ships", { epoch: viewed }) : t("review_stage.version_ships")}
+        </span>
+      );
+    }
     if (!onShip) return null;
-    // Shipping the newest goes back to following the newest, so a later version ships by default again.
-    const runId = latest ? null : version.runId;
+    // Shipping the newest's last checkpoint goes back to following the newest, so a later
+    // version ships by default again. An earlier checkpoint always names its run.
+    const runId = latest && !earlier ? null : version.runId;
+    const epoch = earlier ? viewed : null;
+    const key = `${runId ?? "latest"}:${epoch ?? "last"}`;
     return (
-      <Button size="sm" busy={shipping === (runId ?? "latest")} disabled={shipping !== null} onClick={() => void ship(runId)}>
-        {t("review_stage.ship_version")}
+      <Button size="sm" busy={shipping === key} disabled={shipping !== null} onClick={() => void ship(runId, epoch)}>
+        {earlier ? t("review_stage.ship_epoch", { epoch: viewed }) : t("review_stage.ship_version")}
       </Button>
+    );
+  };
+  /**
+   * A version's renders: its training test compared across checkpoints, when it saved more
+   * than one, then the rows at the checkpoint picked there.
+   */
+  const versionBody = (version: LoraVersion, latest: boolean, sectionBatches: PreviewBatch[]) => {
+    const training = sectionBatches.find((batch) => checkpointEpochs(batch).length > 1);
+    const epochs = training ? checkpointEpochs(training) : [];
+    const viewed = viewedEpochOf(version.runId, latest, epochs);
+    const shown = sectionBatches.map((batch) =>
+      viewed !== null && checkpointEpochs(batch).length > 0 ? atCheckpoint(batch, viewed) : batch,
+    );
+    return (
+      <>
+        {training && viewed !== null ? (
+          <CheckpointComparison
+            batch={training}
+            epochs={epochs}
+            viewed={viewed}
+            ships={shippedEpochOf(version.runId, latest, epochs.at(-1) ?? null)}
+            onView={(epoch) => setViewedEpochs((current) => new Map(current).set(version.runId, epoch))}
+          />
+        ) : null}
+        {shown.length > 0 ? resultRows(shown) : <p className="m-[0px] text-200 text-muted-foreground">{t("test.empty")}</p>}
+      </>
     );
   };
   const resultRows = (sectionBatches: PreviewBatch[]) => (
@@ -320,15 +380,15 @@ export function TestPanel({
                       {t("review_stage.version", { number: version.runNumber })}
                       <span className="text-caption font-normal text-muted-foreground">{` · ${t("review_stage.version_latest")}`}</span>
                     </h3>
-                    {shipControl(version, true)}
+                    {shipControl(version, true, sectionEpochs(sectionBatches))}
                   </div>
-                  {sectionBatches.length > 0 ? resultRows(sectionBatches) : <p className="m-[0px] text-200 text-muted-foreground">{t("test.empty")}</p>}
+                  {versionBody(version, true, sectionBatches)}
                 </section>
               ) : (
                 <Disclosure key={version.runId} summary={t("review_stage.version", { number: version.runNumber })}>
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-2">
-                    <div className="flex justify-end">{shipControl(version, false)}</div>
-                    {resultRows(sectionBatches)}
+                    <div className="flex justify-end">{shipControl(version, false, sectionEpochs(sectionBatches))}</div>
+                    {versionBody(version, false, sectionBatches)}
                   </div>
                 </Disclosure>
               ),
@@ -549,6 +609,114 @@ function rendersByColumn(batch: PreviewBatch) {
   return SWEEP_WEIGHTS.map((weight) => renders.find((render) => render.lora_weight === weight)!);
 }
 
+/** The checkpoint a row's renders came from, when it was not simply the run's last. */
+function batchEpoch(batch: PreviewBatch): number | undefined {
+  return batch.request.epoch ?? (batch.request.source === "training" ? batch.request.renders[0]?.epoch : undefined);
+}
+
+/** The checkpoints a training test was rendered at, oldest first; empty for any other batch. */
+function checkpointEpochs(batch: PreviewBatch): number[] {
+  const epochs = batch.request.renders.flatMap((render) => (render.epoch ? [render.epoch] : []));
+  return [...new Set(epochs)].sort((a, b) => a - b);
+}
+
+/** The checkpoints a version's training test compares, or none. */
+function sectionEpochs(batches: PreviewBatch[]): number[] {
+  const training = batches.find((batch) => checkpointEpochs(batch).length > 1);
+  return training ? checkpointEpochs(training) : [];
+}
+
+/** One checkpoint's renders of a training test. Results line up with the request by position. */
+function atCheckpoint(batch: PreviewBatch, epoch: number): PreviewBatch {
+  const indices = batch.request.renders.flatMap((render, index) => (render.epoch === epoch ? [index] : []));
+  const results = batch.results?.renders;
+  return {
+    ...batch,
+    request: { ...batch.request, renders: indices.map((index) => batch.request.renders[index]!) },
+    results:
+      batch.results && results?.length === batch.request.renders.length
+        ? { ...batch.results, renders: indices.map((index) => results[index]!) }
+        : batch.results,
+  };
+}
+
+/** The weight the checkpoints are compared at: the middle of the sweep. */
+const COMPARISON_WEIGHT = SWEEP_WEIGHTS[Math.floor(SWEEP_WEIGHTS.length / 2)]!;
+
+/**
+ * The training test's prompts at each saved checkpoint, side by side at one weight. Later
+ * checkpoints look more like the photos; past a point they copy them. Picking a column
+ * shows that checkpoint's renders below, where it can be rated and shipped.
+ */
+function CheckpointComparison({
+  batch,
+  epochs,
+  viewed,
+  ships,
+  onView,
+}: {
+  batch: PreviewBatch;
+  epochs: number[];
+  viewed: number;
+  ships: number | null;
+  onView: (epoch: number) => void;
+}) {
+  const columns = epochs.map((epoch) => {
+    const checkpoint = atCheckpoint(batch, epoch);
+    const results = checkpoint.results?.renders ?? [];
+    const prompts = [...new Set(checkpoint.request.renders.map((render) => render.prompt))];
+    const images = prompts.map((prompt) => {
+      const indices = checkpoint.request.renders.flatMap((render, index) => (render.prompt === prompt ? [index] : []));
+      const index = indices.find((each) => checkpoint.request.renders[each]?.lora_weight === COMPARISON_WEIGHT) ?? indices[0]!;
+      return results[index] ?? null;
+    });
+    return { epoch, images };
+  });
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <div className="grid gap-[2px]">
+        <h4 className="m-[0px] text-200 font-semibold">{t("review_stage.checkpoints")}</h4>
+        <p className="m-[0px] text-caption text-muted-foreground">
+          {t("review_stage.checkpoints_hint", { weight: COMPARISON_WEIGHT.toFixed(1) })}
+        </p>
+      </div>
+      <div role="radiogroup" aria-label={t("review_stage.checkpoints")} className="max-w-[720px] overflow-x-auto">
+        <div className="grid auto-cols-[minmax(88px,1fr)] grid-flow-col gap-2 pb-1">
+          {columns.map(({ epoch, images }) => {
+            const selected = epoch === viewed;
+            return (
+              <button
+                key={epoch}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                className={cn(
+                  "grid cursor-pointer content-start gap-1 rounded-control border border-transparent bg-transparent p-1 text-left",
+                  "hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
+                  selected && "border-ring bg-accent",
+                )}
+                onClick={() => onView(epoch)}
+              >
+                {images.map((image, index) =>
+                  image ? (
+                    <img key={image.pathname} src={image.url} alt="" className="block aspect-square w-full rounded-control bg-muted object-cover" />
+                  ) : (
+                    <span key={index} className="block aspect-square w-full rounded-control bg-muted" />
+                  ),
+                )}
+                <span className={cn("text-caption tabular-nums", selected ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                  {t("review_stage.epoch", { epoch })}
+                  {ships === epoch ? ` · ${t("review_stage.epoch_ships_short")}` : null}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** One row of the grid: a whole batch, or one prompt of a batch that rendered several. */
 type ResultRow = { key: string; batch: PreviewBatch; source: PreviewBatch; first: boolean };
 
@@ -692,7 +860,11 @@ function ResultRows({
                       <BatchActivity batch={batch} />
                     </>
                   ) : (
-                    `${t(batch.request.source === "training" ? "test.source_training" : "test.source_own")} · ${date}`
+                    [
+                      t(batch.request.source === "training" ? "test.source_training" : "test.source_own"),
+                      ...(batchEpoch(batch) ? [t("review_stage.epoch", { epoch: batchEpoch(batch)! })] : []),
+                      date,
+                    ].join(" · ")
                   )}
                 </span>
                 <p className="m-[0px] text-200 [overflow-wrap:anywhere]">{words}</p>

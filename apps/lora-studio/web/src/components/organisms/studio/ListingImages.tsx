@@ -16,12 +16,15 @@ export function ListingImages({
   workflowId,
   batches,
   runId,
+  shippedCheckpoint = null,
   onChanged,
 }: {
   workflowId: string;
   batches: PreviewBatch[];
   /** The version that ships; null offers every version's renders. */
   runId: string | null;
+  /** The shipped file's epoch, and whether it is an earlier checkpoint than the run's last. */
+  shippedCheckpoint?: { epoch: number | null; earlier: boolean } | null;
   onChanged: () => void;
 }) {
   const [overrides, setOverrides] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
@@ -29,7 +32,15 @@ export function ListingImages({
 
   const offered = batches.filter((batch) => batch.status === "succeeded" && (!runId || batch.request.run_id === runId));
   const listedOf = (batch: PreviewBatch) => overrides.get(batch.id) ?? batch.listed;
-  const images = offered.flatMap((batch) => (batch.results?.renders ?? []).map((render) => ({ batch, render })));
+  // Only renders of the checkpoint that ships. A render with no epoch used its run's last.
+  const ofShippedCheckpoint = (batch: PreviewBatch, epoch: number | undefined) => {
+    if (!shippedCheckpoint) return true;
+    const rendered = epoch ?? batch.request.epoch;
+    return shippedCheckpoint.earlier ? rendered === shippedCheckpoint.epoch : rendered === undefined || rendered === shippedCheckpoint.epoch;
+  };
+  const images = offered.flatMap((batch) =>
+    (batch.results?.renders ?? []).filter((render) => ofShippedCheckpoint(batch, render.epoch)).map((render) => ({ batch, render })),
+  );
   const picked = offered.reduce((total, batch) => total + listedOf(batch).length, 0);
 
   async function toggle(batch: PreviewBatch, pathname: string) {

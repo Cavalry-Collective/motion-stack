@@ -61,6 +61,13 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await expect(page.getByText("e2eshot in the snow")).toBeVisible();
     // The renders sit under the version that made them, and the only version ships.
     await expect(page.getByRole("region", { name: "Version 1" }).getByText("✓ Ships on Publish")).toBeVisible();
+    // Training rendered its test at every checkpoint it saved; an earlier one can ship instead.
+    const checkpoints = page.getByRole("radiogroup", { name: "Checkpoints" });
+    await expect(checkpoints.getByRole("radio")).toHaveCount(5);
+    await checkpoints.getByRole("radio", { name: /^Epoch 4/ }).click();
+    await expect(page.getByText(/^Training test · Epoch 4 · /).first()).toBeVisible();
+    await page.getByRole("button", { name: "Ship epoch 4" }).click();
+    await expect(page.getByText("✓ Epoch 4 ships on Publish")).toBeVisible();
     // The creator says what they want in their own words; Render writes the prompt and
     // renders it at three weights.
     // Wait for the page to settle, as a person reading it would: the trainer's own
@@ -74,6 +81,8 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await completeOpenJobs(page.request, id, 1);
     const row = page.getByRole("group", { name: /^Renders from / }).first();
     await expect(row.getByText("standing in a park at dusk")).toBeVisible({ timeout: 60_000 });
+    // A new render uses the checkpoint that ships.
+    await expect(row.getByText(/^Your render · Epoch 4 · /)).toBeVisible();
     await page.getByRole("radiogroup", { name: "Recommended weight" }).getByRole("radio", { name: "0.8" }).click();
     await expect(page.getByRole("radio", { name: "0.8" })).toHaveAttribute("aria-checked", "true");
   });
@@ -84,8 +93,8 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await page.getByRole("alertdialog").getByRole("button", { name: "Continue anyway" }).click();
     await expect(page).toHaveURL(`/w/${id}/publish`);
     await expect(page.getByRole("heading", { name: "Listing", exact: true })).toBeVisible();
-    await expect(page.getByText(/^Version 1 · /)).toBeVisible();
-    // The trainer's nine test images and the three rendered on Review.
+    await expect(page.getByText(/^Version 1, epoch 4 · /)).toBeVisible();
+    // The shipped checkpoint's nine test images and the three rendered on Review.
     await expect(page.getByRole("button", { name: /^Add image \d+ to the listing$/ })).toHaveCount(12);
     const saved = page.waitForResponse((response) => response.url().includes("/listed"));
     await page.getByRole("button", { name: "Add image 2 to the listing" }).click();

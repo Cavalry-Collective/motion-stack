@@ -12,7 +12,8 @@ import { FAMILIES, isValidOutputName } from "../domain/training-params.js";
 // a second schema that would drift the first time the contract moves.
 const trainingParamsShape = {
   epochs: z.number().int().min(1).max(200),
-  repeats: z.number().int().min(1).max(100),
+  // null leaves it to the step budget (training-params.js `budgetRepeats`).
+  repeats: z.number().int().min(1).max(100).nullable(),
   lr: z.number().min(1e-7).max(1e-2),
   network_dim: z.number().int().min(1).max(256),
   alpha: z.number().int().min(1).max(256),
@@ -85,7 +86,12 @@ export const updateTargetSchema = z
   });
 
 /** PUT /targets/:id/shipped-run — the version Publish offers; null means the newest. */
-export const shipRunSchema = z.object({ run_id: z.uuid().nullable() }).strict();
+// An epoch names one run's checkpoint, so it needs the run: "epoch 6 of the newest" would
+// move to another run's file after the next training.
+export const shipRunSchema = z
+  .object({ run_id: z.uuid().nullable(), epoch: z.number().int().min(1).nullable().optional() })
+  .strict()
+  .refine((body) => !body.epoch || body.run_id, { message: "An epoch needs the run it belongs to.", path: ["epoch"] });
 
 export const startTrainingSchema = z
   .object({

@@ -150,6 +150,7 @@ export function makeStartTraining({
           workflow,
           target,
           datasetLocator: dataset.locator,
+          imageCount: dataset.count,
           seed: seed ?? test.seed,
           finalSamples: test.finalSamples,
         }),

@@ -6,13 +6,27 @@ import type { Family, Run, RunStatus, TrainingParams, TrainingTarget } from "@/s
  */
 
 /**
+ * How long a run trains when Settings leaves repeats to the app: about 100 steps a photo
+ * within 1,500–2,500 in all. Restated from the API's training-params.js `STEP_BUDGET`.
+ */
+export const STEP_BUDGET = { perPhoto: 100, min: 1500, max: 2500 } as const;
+
+/** The repeats that land a run inside `STEP_BUDGET` (training-params.js `budgetRepeats`). */
+export function budgetRepeats(imageCount: number, params: Pick<TrainingParams, "batch_size" | "epochs">): number {
+  if (imageCount <= 0) return 1;
+  const target = Math.min(STEP_BUDGET.max, Math.max(STEP_BUDGET.min, imageCount * STEP_BUDGET.perPhoto));
+  return Math.min(100, Math.max(1, Math.round((target * params.batch_size) / (imageCount * params.epochs))));
+}
+
+/**
  * `steps_per_epoch = ceil(image_count * repeats / batch_size)` (apps/lora-studio/workers/CONTRACTS.md
  * "Epochs → steps"), restated here so the read-only "Total steps" field the Targets
  * screen shows matches what the worker will actually run, without a round trip.
  */
 export function resolveTotalSteps(imageCount: number, params: Pick<TrainingParams, "repeats" | "batch_size" | "epochs">): number {
   if (imageCount <= 0) return 0;
-  const stepsPerEpoch = Math.ceil((imageCount * params.repeats) / params.batch_size);
+  const repeats = params.repeats ?? budgetRepeats(imageCount, params);
+  const stepsPerEpoch = Math.ceil((imageCount * repeats) / params.batch_size);
   return stepsPerEpoch * params.epochs;
 }
 
