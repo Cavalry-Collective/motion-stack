@@ -10,11 +10,17 @@ import {
 } from "../../../src/modules/training/domain/checkpoints.js";
 import {
   captionWithTrigger,
+  datasetFingerprint,
+  defaultReferenceRepeats,
   imageExtension,
   imageStem,
   MAX_DATASET_IMAGES,
+  referenceEntries,
+  referenceImages,
+  REFERENCE_REPEATS,
   selectTrainableItems,
 } from "../../../src/modules/training/domain/dataset-zip.js";
+import { faceBoxInPixels, faceCropBox } from "../../../src/modules/training/domain/face-crop.js";
 import { buildTestSweep, defaultTestPrompts, finalFile, shippedFile, ratedPromptsToReplay, testSeedOf, toRunProgress, writtenTestPrompts } from "../../../src/modules/training/domain/train-job.js";
 import {
   budgetRepeats,
@@ -192,6 +198,77 @@ test("a run trains about 100 steps a photo, kept within 1,500-2,500 steps", () =
   assert.equal(stepsFor(40, { ...FAMILY_DEFAULTS.flux, repeats: 10 }), 4000);
   assert.equal(budgetRepeats({ imageCount: 1, epochs: 1, batchSize: 1 }), 100, "never past the contract's 100");
   assert.equal(withBudgetRepeats({ ...FAMILY_DEFAULTS.flux }, 40).repeats, 6);
+});
+
+test("a character trains on each reference photo and its face crop, three times each, within the step budget", () => {
+  const photos = [{ pathname: "refs/front.png" }, { pathname: "refs/back.jpg" }];
+  assert.equal(defaultReferenceRepeats("character"), REFERENCE_REPEATS);
+  assert.equal(REFERENCE_REPEATS, 3);
+  // Another type's photo is not the subject: it is never added unless a retrain asks.
+  assert.equal(defaultReferenceRepeats("style"), 0);
+
+  assert.deepEqual(referenceImages({ type: "character", photos, clothingChanged: false }), [
+    { locator: "refs/front.png", faceCrop: false },
+    { locator: "refs/front.png", faceCrop: true },
+    { locator: "refs/back.jpg", faceCrop: false },
+    { locator: "refs/back.jpg", faceCrop: true },
+  ]);
+  // A clothing change leaves the whole photo out, so its clothing never trains in; the face stays.
+  assert.deepEqual(referenceImages({ type: "character", photos, clothingChanged: true }), [
+    { locator: "refs/front.png", faceCrop: true },
+    { locator: "refs/back.jpg", faceCrop: true },
+  ]);
+  assert.deepEqual(referenceImages({ type: "object", photos, clothingChanged: false }), [
+    { locator: "refs/front.png", faceCrop: false },
+    { locator: "refs/back.jpg", faceCrop: false },
+  ]);
+
+  const images = referenceImages({ type: "character", photos: photos.slice(0, 1), clothingChanged: false });
+  const prose = referenceEntries({ triggerWord: "mei_person", family: "flux", images, repeats: 3 });
+  assert.equal(prose.length, 6);
+  // Trigger first, then one neutral framing word; identity and hair stay with the trigger.
+  assert.deepEqual([...new Set(prose.map((entry) => entry.caption))], ["mei_person, a photo", "mei_person, a close-up portrait"]);
+  const tags = referenceEntries({ triggerWord: "mei_person", family: "sdxl", images, repeats: 1 });
+  assert.deepEqual(tags.map((entry) => entry.caption), ["mei_person, photo", "mei_person, close-up, portrait"]);
+  assert.deepEqual(referenceEntries({ triggerWord: "mei_person", family: "sdxl", images, repeats: 0 }), []);
+
+  // Sixteen edits and five photos, each with its face, three times: still inside 1,500-2,500 steps.
+  const many = referenceImages({ type: "character", photos: Array.from({ length: 5 }, (_, index) => ({ pathname: `p${index}.png` })), clothingChanged: false });
+  const steps = resolveSteps({ imageCount: 16 + many.length * REFERENCE_REPEATS, params: FAMILY_DEFAULTS.sdxl }).totalSteps;
+  assert.ok(steps >= STEP_BUDGET.min && steps <= STEP_BUDGET.max, `${steps} steps`);
+
+  // The fingerprint changes with the reference images, so adding a photo is a new dataset.
+  const items = [generated()];
+  assert.notEqual(
+    datasetFingerprint({ triggerWord: "mei_person", items, references: prose }),
+    datasetFingerprint({ triggerWord: "mei_person", items, references: [] }),
+  );
+});
+
+test("the face crop is twice the face around its centre, or the upper centre when no face is found", () => {
+  const photo = { width: 1000, height: 1500 };
+  const face = faceBoxInPixels({ ...photo, answer: { found: true, ymin: 100, xmin: 400, ymax: 300, xmax: 600 } });
+  assert.deepEqual(face, { left: 400, top: 150, width: 200, height: 300 });
+  assert.deepEqual(faceCropBox({ ...photo, face }), { left: 200, top: 0, width: 600, height: 600, detected: true });
+
+  // Near an edge the square slides back inside the photo rather than shrinking.
+  const corner = faceBoxInPixels({ ...photo, answer: { found: true, ymin: 900, xmin: 900, ymax: 980, xmax: 990 } });
+  const cornerCrop = faceCropBox({ ...photo, face: corner });
+  assert.equal(cornerCrop.left + cornerCrop.width, 1000);
+  assert.ok(cornerCrop.top + cornerCrop.height <= 1500);
+
+  // No face, an empty answer, a reversed or out-of-range box, or a speck: the fallback.
+  for (const answer of [
+    { found: false },
+    null,
+    { found: true, ymin: 300, xmin: 400, ymax: 100, xmax: 600 },
+    { found: true, ymin: -5, xmin: 400, ymax: 300, xmax: 600 },
+    { found: true, ymin: 100, xmin: 400, ymax: 110, xmax: 405 },
+  ]) {
+    assert.equal(faceBoxInPixels({ ...photo, answer }), null, JSON.stringify(answer));
+  }
+  assert.deepEqual(faceCropBox({ ...photo, face: null }), { left: 200, top: 150, width: 600, height: 600, detected: false });
+  assert.deepEqual(faceCropBox({ width: 1, height: 1, face: null }), { left: 0, top: 0, width: 1, height: 1, detected: false });
 });
 
 test("worker progress is projected onto the four fields the Runs screen renders", () => {

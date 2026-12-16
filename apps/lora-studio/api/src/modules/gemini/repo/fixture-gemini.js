@@ -108,6 +108,10 @@ export function makeFixtureGemini() {
           // Deterministically passing, so test-mode expand flows never trigger the
           // gate's auto-retry; failing paths are exercised with bespoke fakes.
           return { identity: 0.95, skin_texture: 0.92, physique: 0.93, style: 0.94, reasons: [] };
+        case "FaceBox":
+          // A face in the upper middle, as in a typical portrait, so test mode cuts a real
+          // crop; the no-face fallback is exercised with bespoke fakes.
+          return { found: true, ymin: 150, xmin: 350, ymax: 450, xmax: 650 };
         default:
           throw badGateway(
             "GEMINI_FIXTURE_UNKNOWN_SCHEMA",

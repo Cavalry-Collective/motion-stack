@@ -92,6 +92,7 @@ import { makeRunsRepo } from "./modules/training/repo/runs.repo.js";
 import { makeTrainingTargetsRepo } from "./modules/training/repo/training-targets.repo.js";
 import { makeAuthoriseCheckpointDownload } from "./modules/training/service/authorise-checkpoint-download.js";
 import { makeBuildDatasetZip } from "./modules/training/service/build-dataset-zip.js";
+import { makeCropReferenceFace } from "./modules/training/service/crop-reference-face.js";
 import { makeManageCheckpoints } from "./modules/training/service/manage-checkpoints.js";
 import { makeManageRuns } from "./modules/training/service/manage-runs.js";
 import { makeManageTargets } from "./modules/training/service/manage-targets.js";
@@ -323,6 +324,7 @@ export function buildContainer({ env, overrides = {} } = {}) {
     // Shared with preview: the single site that splices a Civitai token onto an outbound
     // job input, so no persisted payload ever holds one.
     authoriseCheckpointDownload: asFunction(makeAuthoriseCheckpointDownload).singleton(),
+    cropReferenceFace: asFunction(makeCropReferenceFace).singleton(),
     buildDatasetZip: asFunction(makeBuildDatasetZip).singleton(),
     trainingSubmitter: asFunction(makeTrainingSubmitter).singleton(),
     startTraining: asFunction(makeStartTraining).singleton(),

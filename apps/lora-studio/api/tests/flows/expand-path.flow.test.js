@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
+import sharp from "sharp";
+
 import { TERMINAL_JOB_STATUSES } from "../../src/modules/jobs/domain/job.js";
 import { DEFAULT_WORKER_LIMITS } from "../../src/modules/runpod/domain/pool.js";
 import { badGateway } from "../../src/shared/utils/errors.js";
@@ -22,6 +24,8 @@ const PREVIEW_ENDPOINT = "ep-preview-test";
 const IMAGE_COUNT = 10;
 // Every planned slot is an edit, so expand adds the first reference unedited.
 const DATASET_COUNT = IMAGE_COUNT + 1;
+// Training adds a face crop of each of the two reference photos, three times each.
+const TRAINED_COUNT = DATASET_COUNT + 2 * 3;
 
 const app = await buildTestApp({
   envOverrides: {
@@ -39,7 +43,8 @@ const cookie = await signIn(app);
 const authed = (options) => app.inject({ ...options, headers: { cookie, ...options.headers } });
 const cradle = () => app.container.cradle;
 
-const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+// A reference photo sharp can read, so training cuts a real face crop from it.
+const portrait = await sharp({ create: { width: 200, height: 300, channels: 3, background: "#b08060" } }).png().toBuffer();
 
 /** The job still in flight for one subject (item, run, or preview batch). */
 async function openJobFor(workflowId, subjectId) {
@@ -140,7 +145,7 @@ test("Expand path: create, plan, expand, caption, train, preview, deliver", asyn
         field: "file",
         filename: `ref_${index + 1}.png`,
         contentType: "image/png",
-        data: png,
+        data: portrait,
       });
       assert.equal(response.statusCode, 201);
       assert.equal(response.json().position, index + 1);
@@ -407,7 +412,7 @@ test("Expand path: create, plan, expand, caption, train, preview, deliver", asyn
     const response = await authed({ method: "POST", url: `/internal/v1/workflows/${workflow.id}/train`, payload: {} });
     assert.equal(response.statusCode, 201);
     const { dataset, runs } = response.json();
-    assert.equal(dataset.count, DATASET_COUNT);
+    assert.equal(dataset.count, TRAINED_COUNT);
     assert.equal(runs.length, 2);
     workflow.runs = runs;
 
@@ -418,7 +423,7 @@ test("Expand path: create, plan, expand, caption, train, preview, deliver", asyn
       Object.keys(entries).sort(),
       [
         "manifest.json",
-        ...Array.from({ length: DATASET_COUNT }, (_, index) => {
+        ...Array.from({ length: TRAINED_COUNT }, (_, index) => {
           const stem = String(index).padStart(3, "0");
           return [`images/${stem}.png`, `images/${stem}.txt`];
         }).flat(),
@@ -426,14 +431,23 @@ test("Expand path: create, plan, expand, caption, train, preview, deliver", asyn
     );
     assert.deepEqual(JSON.parse(entries["manifest.json"].toString()), {
       trigger_word: "e2echar",
-      count: DATASET_COUNT,
+      count: TRAINED_COUNT,
       resolution: 1024,
     });
-    for (let index = 0; index < DATASET_COUNT; index += 1) {
+    for (let index = 0; index < TRAINED_COUNT; index += 1) {
       const stem = String(index).padStart(3, "0");
       const caption = entries[`images/${stem}.txt`].toString();
       assert.ok(caption.startsWith("e2echar"), `caption ${stem} must lead with the trigger word`);
       assert.ok(entries[`images/${stem}.png`].length > 0);
+    }
+    // After the set, a face crop of each reference photo, three times. The clothing
+    // changes in this LoRA, so the whole photos stay out and their clothing never trains in.
+    for (let index = DATASET_COUNT; index < TRAINED_COUNT; index += 1) {
+      const stem = String(index).padStart(3, "0");
+      assert.match(entries[`images/${stem}.txt`].toString(), /^e2echar, (close-up, portrait|a close-up portrait)$/);
+      const { width, height } = await sharp(entries[`images/${stem}.png`]).metadata();
+      assert.equal(width, height, "a face crop is square");
+      assert.ok(width < 200, "and smaller than the photo it was cut from");
     }
   });
 

@@ -2,16 +2,25 @@ import { randomInt } from "node:crypto";
 
 import { badRequest, conflict, notFound } from "../../../shared/utils/errors.js";
 import { isTerminal } from "../../jobs/domain/job.js";
-import { captionWithTrigger, datasetFingerprint, isTrainableImage, selectTrainableItems } from "../domain/dataset-zip.js";
+import { clothingTarget } from "../../workflows/domain/clothing.js";
+import {
+  captionWithTrigger,
+  datasetFingerprint,
+  defaultReferenceRepeats,
+  isTrainableImage,
+  referenceEntries,
+  referenceImages,
+  selectTrainableItems,
+} from "../domain/dataset-zip.js";
 import { isSameTraining, proposeRetrain } from "../domain/retrain-change.js";
 import { buildTestSweep, defaultTestPrompts, ratedPromptsToReplay, testSeedOf, writtenTestPrompts } from "../domain/train-job.js";
 import { paramsFromSettings, withBudgetRepeats } from "../domain/training-params.js";
 
 /**
  * What the last finished version of a target trained on, read back from the job that ran
- * it: its parameters as sent, its dataset's fingerprint and size, how often the creator's
- * photo was repeated, and its seed. A run from before the record existed falls back to its
- * sent parameters and today's dataset size.
+ * it: its parameters as sent, its dataset's fingerprint and size, how many reference images
+ * it repeated and how often, and its seed. A run from before the record existed falls back
+ * to its sent parameters and today's dataset size.
  */
 function makeReadLastVersion({ runsRepo, jobsRepo }) {
   return async function readLastVersion(target, itemCount) {
@@ -31,6 +40,7 @@ function makeReadLastVersion({ runsRepo, jobsRepo }) {
         params: job?.payload?.input?.params ?? target.params,
         itemCount: record?.itemCount ?? itemCount,
         photoRepeats: record?.photoRepeats ?? 0,
+        photoCount: record?.photoCount ?? null,
         datasetFingerprint: record?.datasetFingerprint ?? null,
         seed: Number.isInteger(seed) ? seed : undefined,
       },
@@ -38,9 +48,14 @@ function makeReadLastVersion({ runsRepo, jobsRepo }) {
   };
 }
 
-/** The creator's photos the worker can train on; an uploaded dataset has none. */
-async function trainablePhotos(referencesRepo, workflowId) {
-  return (await referencesRepo.listByWorkflow(workflowId)).filter((reference) => isTrainableImage(reference.pathname));
+/**
+ * The reference images one repeat adds to the dataset (../domain/dataset-zip.js
+ * `referenceImages`): the creator's photos the worker can train on, and a face crop of each
+ * for a character. An uploaded dataset has no photos.
+ */
+async function trainableReferenceImages(referencesRepo, workflow) {
+  const photos = (await referencesRepo.listByWorkflow(workflow.id)).filter((reference) => isTrainableImage(reference.pathname));
+  return referenceImages({ type: workflow.type, photos, clothingChanged: Boolean(clothingTarget(workflow)) });
 }
 
 /**
@@ -58,8 +73,8 @@ export function makeRetrainProposal({ workflowsRepo, trainingTargetsRepo, datase
     const itemCount = items.filter((item) => item.status === "generated" && item.currentVersionId).length;
     const { previous } = await readLastVersion(target, itemCount);
     if (!previous) throw conflict("NO_TRAINED_VERSION", "Train a first version before training again.");
-    const photos = await trainablePhotos(referencesRepo, workflowId);
-    const proposal = proposeRetrain({ reason, previous, photoCount: photos.length });
+    const images = await trainableReferenceImages(referencesRepo, workflow);
+    const proposal = proposeRetrain({ reason, previous, photoCount: images.length });
     return { ...proposal, family: target.family, version: previous.run.runNumber + 1 };
   };
 }
@@ -221,7 +236,7 @@ export function makeStartTraining({
 
     const items = await datasetItemsRepo.listByWorkflow(workflowId);
     const trainable = selectTrainableItems(items);
-    const photos = await trainablePhotos(referencesRepo, workflowId);
+    const images = await trainableReferenceImages(referencesRepo, workflow);
 
     // Each target's parameters, photo repeats and seed, checked before anything is built.
     const resolved = await resolveParamsFromSettings(targets);
@@ -232,10 +247,10 @@ export function makeStartTraining({
       const retried = last.latest && last.latest !== last.previous?.run && isTerminal(last.latest.status);
       const retrainReason = reason ?? (retried ? last.latestReason : null);
       let params = target.params;
-      let photoRepeats = 0;
+      let photoRepeats = defaultReferenceRepeats(workflow.type);
       if (retrainReason) {
         if (!last.previous) throw badRequest("NO_TRAINED_VERSION", "Train a first version before training again.");
-        const proposal = proposeRetrain({ reason: retrainReason, previous: last.previous, photoCount: photos.length });
+        const proposal = proposeRetrain({ reason: retrainReason, previous: last.previous, photoCount: images.length });
         if (proposal.kind === "dataset") {
           throw badRequest(
             "RETRAIN_NEEDS_DATASET",
@@ -251,8 +266,9 @@ export function makeStartTraining({
         ({ params, photoRepeats } = proposal);
       }
       const runSeed = seed ?? last.previous?.seed;
-      const fingerprint = datasetFingerprint({ triggerWord: workflow.triggerWord, items: trainable, photos, photoRepeats });
-      const imageCount = trainable.length + photos.length * photoRepeats;
+      const references = referenceEntries({ triggerWord: workflow.triggerWord, family: workflow.family, images, repeats: photoRepeats });
+      const fingerprint = datasetFingerprint({ triggerWord: workflow.triggerWord, items: trainable, references });
+      const imageCount = trainable.length + references.length;
       if (
         last.previous &&
         isSameTraining(last.previous, { params: withBudgetRepeats(params, imageCount), datasetFingerprint: fingerprint, seed: runSeed })
@@ -262,21 +278,21 @@ export function makeStartTraining({
           "This would train exactly what the last version did: the same dataset, parameters and seed. Say what is wrong with it, or change the dataset, first.",
         );
       }
-      plans.push({ target: { ...target, params }, last, photoRepeats, runSeed, fingerprint, retrainReason });
+      plans.push({ target: { ...target, params }, last, photoRepeats, references, runSeed, fingerprint, retrainReason });
     }
 
     // Checked before the zip is built: a dataset uploaded against a missing endpoint is
     // wasted work, and the guard is free.
     await runpodEndpoints.forKind("lora_train");
 
-    // A retrain is one target, so one zip still serves every plan.
-    const photoRepeats = Math.max(...plans.map((plan) => plan.photoRepeats));
+    // A retrain is one target, so one zip still serves every plan: the plan that repeats
+    // the reference images most decides them.
+    const { references } = plans.reduce((most, plan) => (plan.photoRepeats > most.photoRepeats ? plan : most));
     const dataset = await buildDatasetZip({
       workflowId,
       triggerWord: workflow.triggerWord,
       items: trainable,
-      photos,
-      photoRepeats,
+      references,
       // One zip, N targets — the manifest records the largest resolution any target will
       // train at, so it never understates what the images are expected to support.
       resolution: Math.max(...plans.map((plan) => plan.target.params.resolution ?? 1024)),
@@ -301,6 +317,7 @@ export function makeStartTraining({
             datasetFingerprint: plan.fingerprint,
             itemCount: trainable.length,
             photoRepeats: plan.photoRepeats,
+            photoCount: images.length,
             reason: plan.retrainReason,
             testPrompts: test.testPrompts,
           },

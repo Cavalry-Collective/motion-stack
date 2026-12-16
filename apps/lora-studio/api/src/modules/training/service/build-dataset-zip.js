@@ -11,7 +11,6 @@ import {
   imageExtension,
   imageStem,
   MANIFEST_NAME,
-  photoEntries,
 } from "../domain/dataset-zip.js";
 
 /**
@@ -28,18 +27,31 @@ import {
  * `archiver` is used rather than a hand-rolled ZIP writer per apps/lora-studio/api/CLAUDE.md
  * "Don't reinvent libraries".
  */
-export function makeBuildDatasetZip({ itemVersionsRepo, storagePort }) {
+export function makeBuildDatasetZip({ itemVersionsRepo, storagePort, cropReferenceFace }) {
+  /**
+   * Each reference photo's face crop, cut once however often it repeats. A photo that
+   * cannot be read or cut has no crop, and its face entries are left out.
+   */
+  async function faceCropsOf(references) {
+    const crops = new Map();
+    for (const { locator } of references.filter((entry) => entry.faceCrop)) {
+      if (crops.has(locator)) continue;
+      const photo = await readOrFail(storagePort, locator);
+      crops.set(locator, (await cropReferenceFace(photo))?.buffer ?? null);
+    }
+    return crops;
+  }
+
   /**
    * @param {{
    *   workflowId: string,
    *   triggerWord: string,
    *   items: { id: string, caption: string, currentVersionId: string }[],
    *   resolution: number,
-   *   photos?: { pathname: string }[],
-   *   photoRepeats?: number,
+   *   references?: { locator: string, faceCrop: boolean, caption: string }[],
    * }} input
    */
-  return async function buildDatasetZip({ workflowId, triggerWord, items, resolution, photos = [], photoRepeats = 0 }) {
+  return async function buildDatasetZip({ workflowId, triggerWord, items, resolution, references = [] }) {
     // Resolved before the archive is opened so a missing version fails cleanly rather
     // than half way through a stream.
     const entries = [];
@@ -59,12 +71,16 @@ export function makeBuildDatasetZip({ itemVersionsRepo, storagePort }) {
       });
     }
 
-    for (const photo of photoEntries({ triggerWord, photos, repeats: photoRepeats })) {
+    const faceCrops = await faceCropsOf(references);
+    for (const reference of references) {
+      const crop = reference.faceCrop ? faceCrops.get(reference.locator) : null;
+      if (reference.faceCrop && !crop) continue;
       entries.push({
         stem: imageStem(entries.length),
-        extension: imageExtension(photo.locator),
-        locator: photo.locator,
-        caption: photo.caption,
+        extension: crop ? ".png" : imageExtension(reference.locator),
+        locator: reference.locator,
+        buffer: crop,
+        caption: reference.caption,
       });
     }
 
@@ -83,7 +99,7 @@ export function makeBuildDatasetZip({ itemVersionsRepo, storagePort }) {
 
     archive.append(`${JSON.stringify(manifest, null, 2)}\n`, { name: MANIFEST_NAME });
     for (const entry of entries) {
-      const file = await readOrFail(storagePort, entry.locator);
+      const file = entry.buffer ?? (await readOrFail(storagePort, entry.locator)).buffer;
       archive.append(file, { name: `${IMAGES_DIR}/${entry.stem}${entry.extension}` });
       archive.append(entry.caption, { name: `${IMAGES_DIR}/${entry.stem}.txt` });
     }
@@ -110,5 +126,5 @@ async function readOrFail(storagePort, locator) {
       `A dataset image could not be read back from storage (${locator}).`,
     );
   }
-  return file.buffer;
+  return file;
 }

@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 
 import { badRequest } from "../../../shared/utils/errors.js";
+import { CAPTION_FAMILY_FORM } from "../../dataset/domain/captions.js";
 
 export const MANIFEST_NAME = "manifest.json";
 export const IMAGES_DIR = "images";
@@ -55,28 +56,76 @@ export function isTrainableImage(locator) {
 }
 
 /**
- * The creator's own photos, added to the dataset `repeats` times each when a retrain asks
- * for more likeness. A photo has no written caption, so it carries the trigger word alone:
- * everything in it is the subject.
- *
- * @param {{ triggerWord: string, photos: { pathname: string }[], repeats: number }} input
+ * How many times each reference image goes into a character LoRA's dataset by default.
+ * The edits soften the face, so the real photo is weighted about three times an edit to
+ * pull the LoRA back toward the real person.
  */
-export function photoEntries({ triggerWord, photos, repeats }) {
+export const REFERENCE_REPEATS = 3;
+
+/**
+ * Captions for the reference images: the trigger word plus a neutral framing word in the
+ * family's caption form. Identity and hair stay out, as in every character caption, so
+ * the trigger word owns them (dataset/domain/captions.js).
+ */
+const REFERENCE_CAPTIONS = {
+  photo: { tags: "photo", prose: "a photo" },
+  face: { tags: "close-up, portrait", prose: "a close-up portrait" },
+};
+
+/**
+ * How many times a run adds each reference image when no retrain asks for more: three
+ * times for a character, and never for another type, whose photo is not the subject.
+ *
+ * @param {string} type
+ */
+export function defaultReferenceRepeats(type) {
+  return type === "character" ? REFERENCE_REPEATS : 0;
+}
+
+/**
+ * The reference images one repeat adds. A character adds each photo whole and a face crop
+ * of it. When the dataset changes the clothing, the whole photo is left out, since it
+ * would train the old clothing into the trigger word; the face crop stays. Another type
+ * adds each photo whole.
+ *
+ * @param {{ type: string, photos: { pathname: string }[], clothingChanged: boolean }} input
+ * @returns {{ locator: string, faceCrop: boolean }[]}
+ */
+export function referenceImages({ type, photos, clothingChanged }) {
+  if (type !== "character") return photos.map((photo) => ({ locator: photo.pathname, faceCrop: false }));
+  return photos.flatMap((photo) => [
+    ...(clothingChanged ? [] : [{ locator: photo.pathname, faceCrop: false }]),
+    { locator: photo.pathname, faceCrop: true },
+  ]);
+}
+
+/**
+ * The dataset entries for the reference images, each repeated `repeats` times, with
+ * trigger-first captions.
+ *
+ * @param {{ triggerWord: string, family: string, images: { locator: string, faceCrop: boolean }[], repeats: number }} input
+ * @returns {{ locator: string, faceCrop: boolean, caption: string }[]}
+ */
+export function referenceEntries({ triggerWord, family, images, repeats }) {
+  const form = CAPTION_FAMILY_FORM[family] ?? "prose";
   return Array.from({ length: repeats }, () =>
-    photos.map((photo) => ({ locator: photo.pathname, caption: String(triggerWord ?? "").trim() })),
+    images.map((image) => ({
+      ...image,
+      caption: captionWithTrigger({ triggerWord, caption: REFERENCE_CAPTIONS[image.faceCrop ? "face" : "photo"][form] }),
+    })),
   ).flat();
 }
 
 /**
  * One hash of what a run trains on: every image version and its caption as sent, then the
- * repeated photos. Two runs with the same hash trained on the same dataset.
+ * repeated reference images. Two runs with the same hash trained on the same dataset.
  *
- * @param {{ triggerWord: string, items: { currentVersionId: string, caption: string | null }[], photos?: { pathname: string }[], photoRepeats?: number }} input
+ * @param {{ triggerWord: string, items: { currentVersionId: string, caption: string | null }[], references?: { locator: string, faceCrop: boolean }[] }} input
  */
-export function datasetFingerprint({ triggerWord, items, photos = [], photoRepeats = 0 }) {
+export function datasetFingerprint({ triggerWord, items, references = [] }) {
   const lines = [
     ...items.map((item) => `${item.currentVersionId}\t${captionWithTrigger({ triggerWord, caption: item.caption })}`),
-    ...photoEntries({ triggerWord, photos, repeats: photoRepeats }).map((entry) => `photo\t${entry.locator}`),
+    ...references.map((entry) => `${entry.faceCrop ? "face" : "photo"}\t${entry.locator}`),
   ];
   return createHash("sha256").update(lines.join("\n")).digest("hex");
 }

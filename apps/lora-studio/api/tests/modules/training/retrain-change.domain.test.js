@@ -11,7 +11,7 @@ const firstRun = (overrides = {}) => ({
   photoRepeats: overrides.photoRepeats ?? 0,
 });
 
-describe("weak likeness (underfit) trains longer and repeats the creator's photo", () => {
+describe("weak likeness (underfit) trains longer and repeats the reference images more", () => {
   test("20% more steps and the photo three times", () => {
     const proposal = proposeRetrain({ reason: "likeness", previous: firstRun(), photoCount: 1 });
     assert.equal(proposal.kind, "retrain");
@@ -41,14 +41,30 @@ describe("weak likeness (underfit) trains longer and repeats the creator's photo
     assert.deepEqual(proposal.lr, { from: 1e-4, to: 1.5e-4 });
   });
 
-  test("a photo already repeated is not counted as a change again", () => {
+  test("reference images a first run already repeated three times are repeated five times", () => {
+    const proposal = proposeRetrain({ reason: "likeness", previous: firstRun({ photoRepeats: 3 }), photoCount: 2 });
+    assert.equal(proposal.kind, "retrain");
+    assert.equal(proposal.photoRepeats, 5);
+    assert.ok(proposal.steps.to > proposal.steps.from);
+  });
+
+  test("at seven repeats the reference images are not counted as a change again", () => {
     const proposal = proposeRetrain({
       reason: "likeness",
-      previous: firstRun({ itemCount: 25, photoRepeats: 3 }),
+      previous: firstRun({ itemCount: 25, photoRepeats: 7 }),
       photoCount: 1,
     });
-    assert.equal(proposal.photoRepeats, 3);
+    assert.equal(proposal.photoRepeats, 7);
     assert.equal(proposal.lr.to, 1.5e-4);
+  });
+
+  test("the steps a run trained are counted from the reference images it recorded", () => {
+    const proposal = proposeRetrain({
+      reason: "likeness",
+      previous: { ...firstRun({ photoRepeats: 3 }), photoCount: 1 },
+      photoCount: 2,
+    });
+    assert.equal(proposal.steps.from, 1900);
   });
 
   test("with the rate at its ceiling as well, nothing is left to change", () => {

@@ -326,7 +326,7 @@ describe("TrainStage", () => {
       steps: { from: 1600, to: 1920 }, lr: { from: 1e-4, to: 1e-4 }, capped: false, suggestsDatasetFix: false,
     });
     await user.click(screen.getByRole("button", { name: "Not better, train again" }));
-    expect(await screen.findByText("Train Version 2: 20% more steps (1,600 → 1,920), your photo repeated 3×")).toBeTruthy();
+    expect(await screen.findByText("Train Version 2: 20% more steps (1,600 → 1,920), your photos and face crops repeated 3×")).toBeTruthy();
     expect(screen.getByText(/Version 1 stays, so you can keep it\./)).toBeTruthy();
     vi.mocked(startTraining).mockResolvedValue(undefined as never);
     await user.click(screen.getByRole("button", { name: "Train Version 2" }));

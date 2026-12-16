@@ -612,7 +612,7 @@ function PaidFixOffer({
   );
 }
 
-/** The change in words, technical terms kept: "20% more steps (1,600 → 1,920), your photo repeated 3×". */
+/** The change in words, technical terms kept: "20% more steps (1,600 → 1,920), your photos and face crops repeated 5×". */
 function describeChange(proposal: RetrainProposal, currentRun: Run | null): string {
   const parts: string[] = [];
   const { from, to } = proposal.steps;
