@@ -653,6 +653,7 @@ export function buildPlannerPrompt({
 
   const clothing = clothingRule(workflow);
   const owner = ownerGuidanceRule(guidance);
+  const shots = composedShotRule(slotSkeleton);
 
   return body
     .replaceAll("{{type_guidance}}", typeBlock)
@@ -667,7 +668,27 @@ export function buildPlannerPrompt({
     // Templates saved before guidance moved out of the shell still carry this placeholder.
     .replaceAll("{{tweak}}", "")
     .trim()
-    .concat("\n", pruneRule, clothing ? `\n\n${clothing}` : "", owner ? `\n\n${owner}` : "");
+    .concat("\n", pruneRule, shots ? `\n\n${shots}` : "", clothing ? `\n\n${clothing}` : "", owner ? `\n\n${owner}` : "");
+}
+
+/**
+ * How to read a composed slot (composition.js). Appended after substitution, like the
+ * prune rule, so a customised template cannot drop it. Every composed slot names its own
+ * background, close-ups included: the edit model keeps the reference background unless
+ * told otherwise, and a background every image shares is learned as part of the subject.
+ *
+ * @param {{ label: string }[]} slotSkeleton
+ * @returns {string | null}
+ */
+export function composedShotRule(slotSkeleton) {
+  if (!slotSkeleton.some((slot) => slot.label.startsWith("shot distance:"))) return null;
+  return [
+    "SHOTS. Each slot names its framing (shot distance), viewpoint and context.",
+    "For every slot that names a context, close-ups included, write a Change sentence that sets the background to that context and the light it implies.",
+    "\"over the shoulder\": the camera is behind one of the subject's shoulders and the subject turns their head back towards it, so part of the face shows.",
+    "\"back\": the camera sees the subject from behind. Show hair and clothing from behind; do not invent a face.",
+    "\"high angle\" looks down at the subject from above eye level; \"low angle\" looks up from below it.",
+  ].join("\n");
 }
 
 /**

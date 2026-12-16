@@ -1,6 +1,5 @@
 import { badRequest, conflict, notFound } from "../../../shared/utils/errors.js";
 import {
-  DEFAULT_FOCUS,
   composeSlots,
   derivedAxes,
   plannedCount,
@@ -38,7 +37,7 @@ export function makeUpdatePlanSettings({ workflowsRepo, plansRepo, datasetItemsR
     }
 
     if (recipe !== undefined || resetTunedSlots) {
-      return recompose(workflow, { recipe, resetTunedSlots });
+      return recompose(workflow, { resetTunedSlots });
     }
 
     if (axes) assertDatasetSizeWithinLimit(axes);
@@ -50,7 +49,8 @@ export function makeUpdatePlanSettings({ workflowsRepo, plansRepo, datasetItemsR
     });
   };
 
-  async function recompose(workflow, { recipe, resetTunedSlots }) {
+  // A recipe from a client that still sends Focus is accepted and ignored: the mix is fixed.
+  async function recompose(workflow, { resetTunedSlots }) {
     if (workflow.type !== COMPOSED_TYPE) {
       throw badRequest(
         "PLAN_COMPOSITION_UNSUPPORTED",
@@ -60,19 +60,17 @@ export function makeUpdatePlanSettings({ workflowsRepo, plansRepo, datasetItemsR
     await assertNotExpanded(workflow.id);
 
     const existing = await plansRepo.findByWorkflow(workflow.id);
-    const focus = recipe?.focus ?? existing?.recipe?.focus ?? DEFAULT_FOCUS;
     const size = workflow.effort ?? (existing?.recipe ? sizeOfRecipe(existing.recipe, workflow.family) : env.DEFAULT_DATASET_SIZE);
     const held = existing?.recipe ? existing.slots : [];
     const slots = composeSlots({
       family: workflow.family,
       size,
-      focus,
       slots: resetTunedSlots ? resetTuned(held) : held,
     });
 
     return plansRepo.upsert({
       workflowId: workflow.id,
-      recipe: { focus, size },
+      recipe: { size },
       axes: derivedAxes(slots),
       imageCount: plannedCount(slots),
       slots,

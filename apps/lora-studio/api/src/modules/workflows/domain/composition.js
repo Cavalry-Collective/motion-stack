@@ -1,5 +1,5 @@
-// A character dataset planned by composition: a fixed number
-// of images for the training family, split across three framings by one Focus position,
+// A character dataset planned by composition: a fixed number of images for the LoRA's
+// effort, split across three framings and a set of camera angles by one researched mix,
 // each image a slot with structured attributes the operator can tune. Pure — no I/O.
 //
 // This sits beside the axis planner (planner.js), which every other workflow type still
@@ -27,10 +27,56 @@ export function sizeOfRecipe(recipe, family) {
 
 export const BAND_ORDER = ["close", "bust", "body"];
 
-/** Every value a tunable attribute can take. The DTO and the figure art both key off these. */
+/**
+ * The backgrounds a composed set moves through, one per image. Each names its light, so a
+ * set of 12 or more covers at least three lighting types. A repeated background is learned
+ * as part of the subject, so no two images in a set share one.
+ */
+const BACKGROUNDS = [
+  "plain studio backdrop",
+  "city street in daylight",
+  "café interior",
+  "park under trees",
+  "living room with lamp light",
+  "beach at golden hour",
+  "office with window light",
+  "rooftop at dusk",
+  "kitchen in morning light",
+  "forest trail",
+  "library",
+  "train station",
+  "garden in soft shade",
+  "art gallery",
+  "street at night with shop lights",
+  "coloured studio backdrop",
+  "bookshop",
+  "lakeside on an overcast day",
+  "hotel lobby",
+  "snowy street",
+  "market",
+  "bedroom by a window",
+  "mountain lookout",
+  "rainy sidewalk",
+];
+
+/**
+ * Every value a tunable attribute can take. The DTO and the figure art both key off these.
+ * `studio`, `outdoor` and `indoor` are the contexts plans composed before the fixed mix
+ * carry, so their slots still validate and can still be tuned.
+ */
 export const ATTRIBUTE_VALUES = {
-  viewpoint: ["front", "3/4 left", "3/4 right", "profile left", "profile right", "high angle", "low angle", "back"],
-  context: ["studio", "outdoor", "indoor"],
+  viewpoint: [
+    "front",
+    "3/4 left",
+    "3/4 right",
+    "profile left",
+    "profile right",
+    "high angle",
+    "low angle",
+    "back",
+    "over the shoulder",
+  ],
+  context: [...BACKGROUNDS, "studio", "outdoor", "indoor"],
   pose: ["standing", "walking", "sitting", "arms crossed", "hands in pockets"],
   expression: ["neutral", "smile", "laugh", "serious", "surprised", "sad"],
 };
@@ -39,104 +85,126 @@ export const ATTRIBUTE_VALUES = {
 const ATTRIBUTE_ORDER = ["viewpoint", "context", "pose", "expression"];
 
 /**
- * The three framings. `fields` is what a slot in the band can vary; `defaults` is the
- * cycle a fresh slot takes its attributes from, by its position in the band. The cycles
- * are the mockup's: viewpoint always moves, scene moves on bust and body, pose only on
- * body. Expression starts neutral except where a cycle names one — the research thins it
- * into instructions.
+ * The three framings. `fields` is what a slot in the band can vary; `excluded` names values
+ * the band refuses. A close-up of the back of a head carries no identity and makes the
+ * editor invent it, so a close-up never takes the back view.
  */
 export const BANDS = {
-  close: {
-    shotDistance: "face",
-    fields: ["viewpoint", "expression"],
-    defaults: [
-      { viewpoint: "front" },
-      { viewpoint: "3/4 left" },
-      { viewpoint: "3/4 right" },
-      { viewpoint: "profile left" },
-      { viewpoint: "profile right" },
-      { viewpoint: "high angle" },
-      { viewpoint: "low angle" },
-      // Not "back": a back-of-head close-up carries no identity and makes the editor
-      // invent it. A second front view earns its slot with a different expression.
-      { viewpoint: "front", expression: "smile" },
-    ].map((entry) => ({ expression: "neutral", ...entry })),
+  close: { shotDistance: "face", fields: ["viewpoint", "context", "expression"], excluded: { viewpoint: ["back"] } },
+  bust: { shotDistance: "bust", fields: ["viewpoint", "context", "expression"], excluded: {} },
+  body: { shotDistance: "full-body", fields: ["pose", "viewpoint", "context"], excluded: {} },
+};
+
+/**
+ * The shot mix for each effort: per band, the viewpoint and expression (or pose) of each
+ * image, in slot order. Research: reports/Character LoRA shot mix.md, adjusted by the owner.
+ *
+ * | Size     | Close | Bust | Body | Front | 3/4 | Profile | High | Low | Back | Over the shoulder |
+ * |----------|-------|------|------|-------|-----|---------|------|-----|------|-------------------|
+ * | Low      | 4     | 5    | 3    | 3     | 4   | 2       | 1    | 1   | 1    | 0                 |
+ * | Standard | 6     | 6    | 4    | 3     | 6   | 3       | 1    | 1   | 1    | 1                 |
+ * | Max      | 9     | 9    | 6    | 5     | 9   | 4       | 2    | 1   | 2    | 1                 |
+ *
+ * The trainer does not flip images, so three-quarter and profile views are split between
+ * left and right. Expressions are about half neutral, with nothing extreme.
+ */
+const MIX = {
+  low: {
+    close: [
+      ["front", "neutral"],
+      ["3/4 left", "smile"],
+      ["3/4 right", "neutral"],
+      ["high angle", "serious"],
+    ],
+    bust: [
+      ["front", "smile"],
+      ["3/4 right", "neutral"],
+      ["profile left", "neutral"],
+      ["low angle", "laugh"],
+      ["profile right", "neutral"],
+    ],
+    body: [
+      ["front", "standing"],
+      ["3/4 left", "walking"],
+      ["back", "standing"],
+    ],
   },
-  bust: {
-    shotDistance: "bust",
-    fields: ["viewpoint", "context", "expression"],
-    defaults: [
-      { viewpoint: "front", context: "studio" },
-      { viewpoint: "3/4 left", context: "outdoor" },
-      { viewpoint: "profile left", context: "indoor" },
-      { viewpoint: "3/4 right", context: "studio" },
-      { viewpoint: "front", context: "outdoor" },
-      { viewpoint: "3/4 left", context: "indoor" },
-      { viewpoint: "profile right", context: "outdoor" },
-      { viewpoint: "3/4 right", context: "indoor" },
-    ].map((entry) => ({ ...entry, expression: "neutral" })),
+  standard: {
+    close: [
+      ["front", "neutral"],
+      ["3/4 left", "smile"],
+      ["3/4 right", "neutral"],
+      ["profile left", "neutral"],
+      ["high angle", "smile"],
+      ["3/4 left", "serious"],
+    ],
+    bust: [
+      ["front", "smile"],
+      ["3/4 right", "neutral"],
+      ["profile right", "neutral"],
+      ["low angle", "laugh"],
+      ["over the shoulder", "neutral"],
+      ["3/4 right", "serious"],
+    ],
+    body: [
+      ["front", "standing"],
+      ["3/4 left", "walking"],
+      ["back", "standing"],
+      ["profile left", "sitting"],
+    ],
   },
-  body: {
-    shotDistance: "full-body",
-    fields: ["pose", "viewpoint", "context"],
-    defaults: [
-      { pose: "standing", viewpoint: "front", context: "studio" },
-      { pose: "standing", viewpoint: "3/4 left", context: "outdoor" },
-      { pose: "walking", viewpoint: "3/4 right", context: "studio" },
-      { pose: "sitting", viewpoint: "front", context: "indoor" },
-      { pose: "standing", viewpoint: "profile left", context: "studio" },
-      { pose: "arms crossed", viewpoint: "front", context: "outdoor" },
-      { pose: "hands in pockets", viewpoint: "front", context: "studio" },
-      { pose: "walking", viewpoint: "3/4 left", context: "outdoor" },
-      { pose: "sitting", viewpoint: "3/4 left", context: "studio" },
-      { pose: "standing", viewpoint: "back", context: "outdoor" },
-      { pose: "standing", viewpoint: "3/4 right", context: "indoor" },
-      { pose: "standing", viewpoint: "profile right", context: "indoor" },
+  max: {
+    close: [
+      ["front", "neutral"],
+      ["3/4 left", "smile"],
+      ["3/4 right", "neutral"],
+      ["profile left", "neutral"],
+      ["high angle", "smile"],
+      ["front", "serious"],
+      ["3/4 left", "laugh"],
+      ["profile right", "neutral"],
+      ["3/4 right", "smile"],
+    ],
+    bust: [
+      ["front", "smile"],
+      ["3/4 right", "neutral"],
+      ["profile right", "neutral"],
+      ["low angle", "laugh"],
+      ["over the shoulder", "neutral"],
+      ["3/4 left", "serious"],
+      ["high angle", "neutral"],
+      ["front", "smile"],
+      ["back", "neutral"],
+    ],
+    body: [
+      ["front", "standing"],
+      ["3/4 left", "walking"],
+      ["back", "standing"],
+      ["profile left", "sitting"],
+      ["3/4 right", "hands in pockets"],
+      ["3/4 left", "arms crossed"],
     ],
   },
 };
 
 /**
- * Focus runs 0 (Face) to 100 (Body) through 50 (Balanced). Equal thirds is the safe
- * default: the research found framing variety matters more than a face-heavy split.
- * Shares between stops are interpolated, so every position is a valid mix.
+ * The attributes of every image the mix plans for a size, per band, in slot order. Each
+ * image takes the next background, so no two share one.
+ *
+ * @param {"low" | "standard" | "max"} size
+ * @returns {Record<"close" | "bust" | "body", Record<string, string>[]>}
  */
-export const DEFAULT_FOCUS = 50;
-const FOCUS_STOPS = [
-  { at: 0, shares: { close: 0.55, bust: 0.25, body: 0.2 } },
-  { at: 50, shares: { close: 1 / 3, bust: 1 / 3, body: 1 / 3 } },
-  { at: 100, shares: { close: 0.2, bust: 0.3, body: 0.5 } },
-];
-
-/** @param {number} focus 0–100 */
-export function sharesAt(focus) {
-  const upper = FOCUS_STOPS.find((stop) => stop.at >= focus) ?? FOCUS_STOPS.at(-1);
-  const lower = [...FOCUS_STOPS].reverse().find((stop) => stop.at <= focus) ?? FOCUS_STOPS[0];
-  const t = upper.at === lower.at ? 0 : (focus - lower.at) / (upper.at - lower.at);
-  return Object.fromEntries(
-    BAND_ORDER.map((band) => [band, lower.shares[band] + (upper.shares[band] - lower.shares[band]) * t]),
-  );
-}
-
-/**
- * Largest remainder, so the band counts always add up to the total.
- * @returns {Record<"close" | "bust" | "body", number>}
- */
-export function allocate(total, shares) {
-  const exact = BAND_ORDER.map((band) => total * shares[band]);
-  const counts = exact.map(Math.floor);
-  let left = total - counts.reduce((sum, count) => sum + count, 0);
-  const byRemainder = exact
-    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))
-    .sort((a, b) => b.remainder - a.remainder);
-  for (let i = 0; left > 0; i += 1, left -= 1) counts[byRemainder[i % byRemainder.length].index] += 1;
-  return Object.fromEntries(BAND_ORDER.map((band, index) => [band, counts[index]]));
-}
-
-/** The attributes a fresh slot at `position` in `band` starts with. */
-export function defaultAttributes(band, position) {
-  const { defaults } = BANDS[band];
-  return { ...defaults[position % defaults.length] };
+export function shotMix(size) {
+  const mix = MIX[size];
+  let next = 0;
+  const shots = {};
+  for (const band of BAND_ORDER) {
+    shots[band] = mix[band].map(([viewpoint, variant]) => {
+      const context = BACKGROUNDS[next++];
+      return band === "body" ? { pose: variant, viewpoint, context } : { viewpoint, context, expression: variant };
+    });
+  }
+  return shots;
 }
 
 /**
@@ -161,11 +229,14 @@ export function assertAttributes(band, attributes) {
     if (!ATTRIBUTE_VALUES[field].includes(value)) {
       throw badRequest("PLAN_ATTRIBUTE_INVALID", `"${value}" is not a ${field} this plan knows.`);
     }
+    if (BANDS[band].excluded[field]?.includes(value)) {
+      throw badRequest("PLAN_ATTRIBUTE_INVALID", `A ${band} slot cannot take the ${value} ${field}.`);
+    }
   }
 }
 
-function freshSlot(band, position) {
-  const attributes = defaultAttributes(band, position);
+function freshSlot(band, shot) {
+  const attributes = { ...shot };
   return {
     slot_id: "",
     label: labelFor(band, attributes),
@@ -188,22 +259,48 @@ export function renumber(slots) {
   return ordered.map((slot, index) => ({ ...slot, slot_id: `S${String(index + 1).padStart(2, "0")}` }));
 }
 
+const sameShot = (left, right) =>
+  Boolean(left && right) &&
+  Object.keys(left).length === Object.keys(right).length &&
+  Object.entries(left).every(([field, value]) => right[field] === value);
+
 /**
- * Fits the slots to the recipe. A band over its count loses untouched slots from the
- * end, never a tuned one — the operator's edits outrank the slider, so a band can hold
- * more than its share. A band under its count gains fresh default slots.
+ * Fits the slots to the shot mix for the size. A slot already planned keeps its place,
+ * and its instruction, when the mix still holds the shot it was created as; a tuned slot
+ * always stays, since the operator's edits outrank the mix. Every shot of the mix that no
+ * slot covers is added as a fresh slot, in the mix's order. A band can then hold more than the mix only when
+ * tuned slots fill it, and untouched slots leave from the end first.
  *
- * @param {{ family: string | null, size?: "low" | "standard" | "max", focus: number, slots?: object[] }} input
+ * Plans composed before the fixed mix carry `recipe.focus`; it is ignored, and their slots
+ * are matched against the mix like any other.
+ *
+ * @param {{ family: string | null, size?: "low" | "standard" | "max", slots?: object[] }} input
  */
-export function composeSlots({ family, size, focus, slots = [] }) {
-  const counts = allocate(DATASET_SIZES[size ?? sizeOfRecipe(null, family)], sharesAt(focus));
+export function composeSlots({ family, size, slots = [] }) {
+  const mix = shotMix(size ?? sizeOfRecipe(null, family));
   const composed = [];
   for (const band of BAND_ORDER) {
-    const kept = slots.filter((slot) => slot.band === band);
-    while (kept.length > counts[band] && kept.some((slot) => !slot.tuned)) {
+    const open = [...mix[band]];
+    const claim = (shot) => {
+      const index = open.findIndex((candidate) => sameShot(candidate, shot));
+      if (index < 0) return false;
+      open.splice(index, 1);
+      return true;
+    };
+    const inBand = slots.filter((slot) => slot.band === band);
+    for (const slot of inBand) if (slot.tuned) claim(slot.defaults);
+    const kept = inBand.filter((slot) => slot.tuned || claim(slot.defaults));
+    kept.push(...open.map((shot) => freshSlot(band, shot)));
+    // In the mix's order, so a refilled shot goes back to its place; a tuned slot the mix
+    // no longer holds goes last.
+    const place = (slot) => {
+      const index = mix[band].findIndex((shot) => sameShot(shot, slot.defaults));
+      return index < 0 ? mix[band].length : index;
+    };
+    kept.sort((left, right) => place(left) - place(right));
+    while (kept.length > mix[band].length && kept.some((slot) => !slot.tuned)) {
       kept.splice(kept.findLastIndex((slot) => !slot.tuned), 1);
     }
-    while (kept.length < counts[band]) kept.push(freshSlot(band, kept.length));
     composed.push(...kept);
   }
   return renumber(composed);

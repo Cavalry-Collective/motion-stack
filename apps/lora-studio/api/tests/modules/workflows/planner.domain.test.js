@@ -321,6 +321,18 @@ test("the prune rule reaches the model even when Settings replaced the whole tem
 
   assert.match(prompt, /PRUNING\./);
   assert.match(prompt, /"skip": true/);
+  // An axis plan gets no shot rule; a composed one does, under any template, and it
+  // asks for every slot's background, close-ups included, and defines the new angles.
+  assert.doesNotMatch(prompt, /SHOTS\./);
+  const composed = buildPlannerPrompt({
+    workflow: { type: "character", name: "x", triggerWord: "t", description: null },
+    axes: [{ name: "viewpoint", values: ["over the shoulder"] }],
+    slotSkeleton: [{ slotId: "S01", label: "shot distance: face · viewpoint: front · context: library · expression: neutral" }],
+    template: "a totally custom prompt",
+  });
+  assert.match(composed, /SHOTS\./);
+  assert.match(composed, /close-ups included/);
+  assert.match(composed, /"over the shoulder"/);
 });
 
 test("a response missing the slots array is rejected as a bad gateway", () => {

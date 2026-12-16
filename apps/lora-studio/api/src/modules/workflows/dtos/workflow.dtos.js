@@ -70,9 +70,11 @@ const axisSchema = z.object({
 });
 
 /**
- * A composed plan is steered by Focus, 0 for faces to 100 for bodies. Its size follows the
- * LoRA's effort, set on the workflow. `reset_tuned` hands every hand-tuned slot back to
- * the recipe. Both are character-only; the service says so (update-plan-settings.js).
+ * A composed plan follows one fixed shot mix; its size follows the LoRA's effort, set on
+ * the workflow. An empty recipe composes it. `focus` is the slider the mix replaced: still
+ * accepted so an older client composes, and ignored. `reset_tuned` hands every hand-tuned
+ * slot back to the mix. Both are character-only; the service says so
+ * (update-plan-settings.js).
  */
 const recipeSchema = z.object({ focus: z.number().int().min(0).max(100).optional() }).strict();
 
