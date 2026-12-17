@@ -684,10 +684,10 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     focusAfterRemove.current = { key: focusAfterRemoval(order, keys) };
   }
   useEffect(() => {
-    // Waits for a sheet that held the removed image to go, since its focus trap would
-    // take the focus back.
+    // Waits for the drawer that held the removed image to close, since a sheet's focus
+    // trap would take the focus back.
     const pending = focusAfterRemove.current;
-    if (!pending || drawerEntry) return;
+    if (!pending || selected) return;
     focusAfterRemove.current = null;
     const tile = pending.key ? document.getElementById(tileOpenId(pending.key)) : null;
     (tile ?? gallerySection.current)?.focus();

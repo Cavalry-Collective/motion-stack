@@ -137,7 +137,9 @@ export function SelectionActions({
     <div
       role="group"
       aria-label={t("dataset.selection_label")}
-      className="flex flex-wrap items-center gap-2 text-200 max-lg:basis-full"
+      // A row of its own above Continue on a phone; the bar's `flex-1` on every child
+      // would otherwise squeeze it into a column beside the button.
+      className="flex flex-wrap items-center gap-2 text-200 max-lg:basis-full!"
     >
       <span className="tabular-nums">{tCount("dataset.selected_count", count)}</span>
       <Button size="sm" disabled={disabled} onClick={onRegenerate}>
