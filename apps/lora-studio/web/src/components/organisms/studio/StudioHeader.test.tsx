@@ -6,7 +6,7 @@ import { updateWorkflow } from "@/services/workflows";
 import type { Workflow } from "@/services/workflows";
 import { renderRouted as render } from "@/test-utils";
 
-import { StudioHeader } from "./StudioHeader";
+import { RailContext, StudioHeader } from "./StudioHeader";
 
 vi.mock("@/services/workflows", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/workflows")>()),
@@ -38,8 +38,16 @@ describe("StudioHeader", () => {
     expect(screen.getByText("Saved")).toBeTruthy();
   });
 
-  it("holds the same line on a LoRA not created yet, with nothing to edit", () => {
-    render(<StudioHeader workflow={null} saveState="saving" setSaveState={vi.fn()} applyWorkflow={vi.fn()} />);
+  it("holds the same line on a LoRA not created yet, with nothing to edit, in the row and in the rail", () => {
+    const { unmount } = render(
+      <StudioHeader workflow={null} saveState="saving" setSaveState={vi.fn()} applyWorkflow={vi.fn()} />,
+    );
+    expect(screen.getByText("New LoRA")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBe(null);
+    expect(screen.getByText("Saving…")).toBeTruthy();
+    unmount();
+
+    render(<RailContext workflow={null} checkpoint={null} saveState="saving" setSaveState={vi.fn()} applyWorkflow={vi.fn()} />);
     expect(screen.getByText("New LoRA")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBe(null);
     expect(screen.getByText("Saving…")).toBeTruthy();

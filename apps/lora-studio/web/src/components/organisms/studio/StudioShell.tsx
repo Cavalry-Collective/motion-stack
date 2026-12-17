@@ -15,6 +15,7 @@ import { readCached, writeCached } from "@/lib/resource-cache";
 import { routes } from "@/lib/routes";
 import type { StudioStage, WizardSegment } from "@/lib/routes";
 import { StaleHoldArea } from "@/lib/stale-hold";
+import { useDocumentTitle } from "@/lib/use-document-title";
 import { ApiError } from "@/services/api-error";
 import { getWorkflow } from "@/services/workflows";
 import type { Workflow, WorkflowDetail } from "@/services/workflows";
@@ -173,6 +174,7 @@ export function StudioShell({
 
   const current = workflow && workflow.id === workflowId ? workflow : null;
   const segment = current ? resolveStageSegment(stage, requestedStep, current) : null;
+  useDocumentTitle([current?.name, stageLabel(stage), t("app.name")].filter(Boolean).join(" · "));
 
   // A stage the LoRA has not reached sends the address to the one it has. Only fresh
   // data may redirect: a workflow fetched for another view could be stale.

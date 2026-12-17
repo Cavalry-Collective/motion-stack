@@ -31,15 +31,17 @@ export function StudioLayout({
       </div>
       <div className="min-w-0">
         {/* Below `lg` a stage's main action pins to the bottom of the screen
-            (StageMainAction); the content keeps room for it so the last row clears it. */}
-        <div
+            (StageMainAction); the content keeps room for it so the last row clears it.
+            The stage is the page's main content, and the skip link's target. */}
+        <main
+          id="main"
           className={cn(
             "mx-auto grid w-full max-w-content grid-cols-[minmax(0,1fr)] content-start gap-(--page-title-gap) px-(--gutter-screen) pt-5 pb-6 lg:px-5",
             "max-lg:has-[[data-stage-main-action]]:pb-[calc(var(--spacing-6)+var(--control-height)+var(--spacing-3)*2+env(safe-area-inset-bottom,0px))]",
           )}
         >
           {children}
-        </div>
+        </main>
       </div>
     </div>
   );

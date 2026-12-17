@@ -7,6 +7,7 @@ import { Page, PageHeader } from "@/components/templates/Page";
 import { t } from "@/i18n";
 import { Link } from "@/lib/navigation";
 import { routes } from "@/lib/routes";
+import { useDocumentTitle } from "@/lib/use-document-title";
 
 /**
  * Home: every LoRA, and New LoRA. With no LoRAs yet the empty
@@ -14,6 +15,7 @@ import { routes } from "@/lib/routes";
  */
 export function WorkflowsPage() {
   const [firstRun, setFirstRun] = useState(false);
+  useDocumentTitle(`${t("home.title")} · ${t("app.name")}`);
   return (
     <Page>
       <PageHeader

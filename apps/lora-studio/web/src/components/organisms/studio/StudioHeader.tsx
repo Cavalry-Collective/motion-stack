@@ -71,7 +71,9 @@ export function StudioHeader({
         {workflow ? (
           <NameField workflow={workflow} setSaveState={setSaveState} applyWorkflow={applyWorkflow} />
         ) : (
-          <span className="border border-transparent px-1 font-medium text-muted-foreground">{t("studio.new_lora")}</span>
+          <span className={cn("border border-transparent px-1 font-medium text-muted-foreground", NAME_BOX)}>
+            {t("studio.new_lora")}
+          </span>
         )}
       </nav>
       {workflow ? <Badge>{workflowTypeLabel(workflow.type)}</Badge> : null}
@@ -94,9 +96,22 @@ export function StudioHeader({
 }
 
 /**
+ * The name's box, shared by the field and the "New LoRA" placeholder so they are the
+ * same height: 44 px on a touch screen, like every other control.
+ */
+const NAME_BOX = "inline-flex items-center pointer-coarse:min-h-(--touch-target-min)";
+
+/** One caption line, so the save state can come and go without moving what is under it. */
+const SAVE_LINE = "min-h-[calc(var(--text-caption)*var(--leading-base))]";
+
+/**
  * The same context at `lg` and up, where the stage rail is a column: the name, the
  * badges and the save state sit once under "Your LoRAs", so no stage starts with a line
  * repeating them above its title.
+ *
+ * On the new-LoRA screen (`workflow` null) it draws "New LoRA" at the same size, with
+ * the badge row and the save line kept empty, so neither the rail nor the stage moves
+ * when the first save creates the LoRA.
  */
 export function RailContext({
   workflow,
@@ -105,7 +120,7 @@ export function RailContext({
   setSaveState,
   applyWorkflow,
 }: {
-  workflow: HeaderWorkflow;
+  workflow: HeaderWorkflow | null;
   checkpoint: string | null;
   saveState: SaveState;
   setSaveState: (state: SaveState) => void;
@@ -113,13 +128,19 @@ export function RailContext({
 }) {
   return (
     <div className="grid gap-2 px-2 pt-3">
-      <NameField workflow={workflow} setSaveState={setSaveState} applyWorkflow={applyWorkflow} className="text-300 font-semibold" />
-      <div className="flex flex-wrap gap-1">
-        <Badge>{workflowTypeLabel(workflow.type)}</Badge>
-        {workflow.family ? <Badge>{workflowFamilyLabel(workflow.family)}</Badge> : null}
+      {workflow ? (
+        <NameField workflow={workflow} setSaveState={setSaveState} applyWorkflow={applyWorkflow} className="text-300 font-semibold" />
+      ) : (
+        <span className={cn("border border-transparent px-1 text-300 font-semibold text-muted-foreground", NAME_BOX)}>
+          {t("studio.new_lora")}
+        </span>
+      )}
+      <div className={cn("flex flex-wrap gap-1", CONTEXT_ROW_MIN_HEIGHT)}>
+        {workflow ? <Badge>{workflowTypeLabel(workflow.type)}</Badge> : null}
+        {workflow?.family ? <Badge>{workflowFamilyLabel(workflow.family)}</Badge> : null}
         {checkpoint ? <Badge className="max-w-full truncate">{checkpoint}</Badge> : null}
       </div>
-      <span className="text-caption empty:hidden">
+      <span className={cn("text-caption", SAVE_LINE)}>
         <SavedIndicator state={saveState} />
       </span>
     </div>
@@ -165,7 +186,9 @@ function NameField({
   const editing = draft !== workflow.name;
   const cancel = () => setDraft(workflow.name);
   return (
-    <span className="inline-flex max-w-full min-w-[0px] items-center gap-1">
+    // flex-wrap: while the tick and cross show, they drop under a long name instead of
+    // squeezing it, so the whole name stays readable as it is edited.
+    <span className="inline-flex max-w-full min-w-[0px] flex-wrap items-center gap-1">
       <input
         aria-label={t("studio.name_label")}
         value={draft}
@@ -179,7 +202,7 @@ function NameField({
         // Named so the LoRA's name carries across from Home and between stages. A long
         // name ends in an ellipsis instead of widening the page.
         className={cn(
-          "field-sizing-content max-w-full min-w-[0px] rounded-1 border border-transparent bg-transparent px-1 font-medium text-ellipsis text-foreground [view-transition-name:lora-name] hover:border-border-strong focus-visible:border-transparent",
+          "field-sizing-content max-w-full min-w-[0px] rounded-1 border pointer-coarse:min-h-(--touch-target-min) border-transparent bg-transparent px-1 font-medium text-ellipsis text-foreground [view-transition-name:lora-name] hover:border-border-strong focus-visible:border-transparent",
           editing && "border-border-strong",
           className,
         )}

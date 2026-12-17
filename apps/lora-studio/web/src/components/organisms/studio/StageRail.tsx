@@ -61,7 +61,7 @@ export function StageRail({
     >
       <Link
         href={routes.workflows()}
-        className="inline-flex shrink-0 items-center gap-2 rounded-2 px-2 py-1 text-200 whitespace-nowrap text-muted-foreground no-underline hover:bg-accent hover:text-foreground"
+        className="inline-flex shrink-0 items-center gap-2 rounded-2 px-2 py-1 text-200 pointer-coarse:min-h-(--touch-target-min) whitespace-nowrap text-muted-foreground no-underline hover:bg-accent hover:text-foreground"
       >
         <ArrowLeft aria-hidden className="size-(--icon-size-sm)" />
         {t("studio.back_home")}

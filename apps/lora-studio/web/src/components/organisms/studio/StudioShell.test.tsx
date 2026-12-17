@@ -90,6 +90,9 @@ describe("StudioShell", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Subject" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Loading…");
     expect(screen.queryByText(/board:/)).toBe(null);
+    // The stage is the page's main landmark, and the tab names it before the LoRA is known.
+    expect(screen.getByRole("main").contains(screen.getByRole("heading", { level: 1 }))).toBe(true);
+    expect(document.title).toBe("Subject · LoRA Studio");
   });
 
   it("shows the furthest step reached in the stage, editable", async () => {
@@ -115,6 +118,7 @@ describe("StudioShell", () => {
     expect((rail.getByRole("textbox", { name: "LoRA name" }) as HTMLInputElement).value).toBe("Ava");
     expect(rail.getByText("Character")).toBeTruthy();
     expect(rail.getByText("SDXL 1.0 base")).toBeTruthy();
+    expect(document.title).toBe("Ava · Publish · LoRA Studio");
   });
 
   it("never locks Train as a whole step, since its checkpoint locks on its own", async () => {
