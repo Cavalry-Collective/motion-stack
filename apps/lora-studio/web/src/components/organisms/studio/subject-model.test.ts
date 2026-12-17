@@ -6,8 +6,8 @@ import {
   continueBlocker,
   isTriggerFollowing,
   isTriggerWordValid,
-  sortReferenceFiles,
   nextStepFor,
+  screenImageFiles,
   subjectLocks,
   suggestedTrigger,
   triggerFor,
@@ -27,13 +27,13 @@ describe("continueBlocker", () => {
   });
 
   it("asks for the name first", () => {
-    expect(continueBlocker({ ...draft, name: "  ", referenceCount: 0 })).toEqual({ field: "name", message: "Needs a name" });
+    expect(continueBlocker({ ...draft, name: "  ", referenceCount: 0 })).toEqual({ field: "name", message: "Add a name" });
   });
 
   it("asks for a one-word trigger word before the photos", () => {
     expect(continueBlocker({ ...draft, trigger: "my trigger word!", referenceCount: 0 })).toEqual({
       field: "trigger",
-      message: "Needs a one-word trigger word",
+      message: "Use a one-word trigger word",
     });
     // No trigger word at all is allowed: the LoRA trains without one.
     expect(continueBlocker({ ...draft, trigger: "" })).toBe(null);
@@ -42,13 +42,13 @@ describe("continueBlocker", () => {
   it("asks for a reference photo on the reference path", () => {
     expect(continueBlocker({ ...draft, referenceCount: 0 })).toEqual({
       field: "images",
-      message: "Needs at least one reference photo",
+      message: "Add at least one reference photo",
     });
   });
 
   it("counts down to ten images on the uploaded-dataset path", () => {
     const upload = { ...draft, sourceMode: "upload_dataset" as const, referenceCount: 0 };
-    expect(continueBlocker({ ...upload, uploadedCount: 3 })).toEqual({ field: "images", message: "Needs 7 more images" });
+    expect(continueBlocker({ ...upload, uploadedCount: 3 })).toEqual({ field: "images", message: "Add 7 more images" });
     expect(continueBlocker({ ...upload, uploadedCount: 10 })).toBe(null);
   });
 
@@ -128,19 +128,44 @@ describe("subjectLocks", () => {
   });
 });
 
-describe("sortReferenceFiles", () => {
-  it("keeps PNG and JPEG and names every other file by the kind its creator sees", () => {
+describe("screenImageFiles", () => {
+  const references = { types: ["image/png", "image/jpeg"], label: "PNG or JPEG" };
+  const decodes = async () => true;
+
+  it("keeps the accepted types and names every other file by the kind its creator sees", async () => {
     const png = new File(["a"], "front.png", { type: "image/png" });
     const jpeg = new File(["b"], "side.jpg", { type: "image/jpeg" });
     const gif = new File(["c"], "anim.gif", { type: "image/gif" });
     const svg = new File(["d"], "logo", { type: "image/svg+xml" });
 
-    expect(sortReferenceFiles([png, gif, jpeg, svg])).toEqual({
+    expect(await screenImageFiles([png, gif, jpeg, svg], references, decodes)).toEqual({
       accepted: [png, jpeg],
       refusals: [
-        "anim.gif was not added: GIF files are not accepted. Choose a PNG or JPEG photo.",
-        "logo was not added: SVG files are not accepted. Choose a PNG or JPEG photo.",
+        "anim.gif was not added: GIF files are not accepted. Choose a PNG or JPEG image.",
+        "logo was not added: SVG files are not accepted. Choose a PNG or JPEG image.",
       ],
+    });
+  });
+
+  it("words a refused file the same way for an uploaded dataset, with its own types", async () => {
+    const notes = new File(["n"], "notes.txt", { type: "text/plain" });
+    const webp = new File(["w"], "side.webp", { type: "image/webp" });
+
+    expect(
+      await screenImageFiles([notes, webp], { types: ["image/png", "image/jpeg", "image/webp"], label: "PNG, JPEG or WebP" }, decodes),
+    ).toEqual({
+      accepted: [webp],
+      refusals: ["notes.txt was not added: TXT files are not accepted. Choose a PNG, JPEG or WebP image."],
+    });
+  });
+
+  it("refuses a file of an accepted type that does not decode as an image", async () => {
+    const real = new File(["a"], "front.png", { type: "image/png" });
+    const broken = new File(["not an image"], "broken.png", { type: "image/png" });
+
+    expect(await screenImageFiles([real, broken], references, async (file) => file !== broken)).toEqual({
+      accepted: [real],
+      refusals: ["broken.png was not added: it could not be read as an image."],
     });
   });
 });

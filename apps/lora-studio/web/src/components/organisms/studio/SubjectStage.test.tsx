@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/services/api-error";
 import { runCaptions, uploadItems } from "@/services/dataset";
 import type { DatasetItem } from "@/services/dataset";
-import { addReference, createWorkflow, updateWorkflow } from "@/services/workflows";
+import { addReference, createWorkflow, removeReference, updateWorkflow } from "@/services/workflows";
 import type { Reference, Workflow, WorkflowDetail } from "@/services/workflows";
 import { renderRouted as render } from "@/test-utils";
 
@@ -42,6 +42,7 @@ vi.mock("../wizard/use-dataset-items", () => ({
 const createMock = vi.mocked(createWorkflow);
 const updateMock = vi.mocked(updateWorkflow);
 const addReferenceMock = vi.mocked(addReference);
+const removeReferenceMock = vi.mocked(removeReference);
 const uploadMock = vi.mocked(uploadItems);
 const captionsMock = vi.mocked(runCaptions);
 
@@ -125,11 +126,13 @@ beforeEach(() => {
 });
 
 describe("SubjectStage on a new LoRA", () => {
-  it("collects everything the dataset needs on one screen", () => {
+  it("collects everything the dataset needs on one screen, and names a gap at its field on Continue", async () => {
+    const user = userEvent.setup();
     renderStage(null);
 
     expect(screen.getByRole("heading", { level: 1, name: "Subject" })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Name" })).toBeTruthy();
+    // A LoRA's name, not a person's: the browser offers no autofill.
+    expect(screen.getByRole("textbox", { name: "Name" }).getAttribute("autocomplete")).toBe("off");
     expect(screen.getByRole("textbox", { name: "Trigger word" })).toBeTruthy();
     const types = within(screen.getByRole("group", { name: "Type" })).getAllByRole("radio");
     expect(types).toHaveLength(7);
@@ -155,23 +158,43 @@ describe("SubjectStage on a new LoRA", () => {
       "Back",
     ]);
     // Continue stays the action; what it still needs is its description, not a visible note.
-    expect(primary().textContent).toBe("Continue to dataset");
+    expect(screen.getByRole("button", { name: "Continue to dataset" })).toBe(primary());
     expect(primary().matches(":disabled")).toBe(false);
     const missing = document.getElementById(primary().getAttribute("aria-describedby")!)!;
-    expect(missing.textContent).toBe("Needs a name");
+    expect(missing.textContent).toBe("Add a name");
     expect(missing.className).toBe("sr-only");
+    expect(screen.queryByRole("alert")).toBe(null);
     // A photo can come before the name.
     expect(screen.getByText("PNG or JPEG · 5 slots left")).toBeTruthy();
     expect(screen.getByLabelText("Add a reference").matches(":disabled")).toBe(false);
+
+    // Pressed with no name, Continue takes the creator to the field and says what to do there.
+    await user.click(primary());
+    const name = screen.getByRole("textbox", { name: "Name" });
+    expect(document.activeElement).toBe(name);
+    const nameError = screen.getByRole("alert");
+    expect(nameError.textContent).toBe("Add a name");
+    expect(name.getAttribute("aria-describedby")).toContain(nameError.id);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    // Filled in, the message goes; the next gap waits for the next press.
+    await user.type(name, "M");
+    expect(screen.queryByRole("alert")).toBe(null);
   });
 
   it("takes a photo before the name, creating the LoRA as Untitled LoRA", async () => {
     const user = userEvent.setup();
-    createMock.mockResolvedValue({ ...lora({ id: "wf-untitled", name: "Untitled LoRA" }) } as Workflow);
+    let finishCreate: (created: Workflow) => void = () => undefined;
+    createMock.mockReturnValue(new Promise((resolve) => (finishCreate = resolve)));
     addReferenceMock.mockResolvedValue(reference(1));
     renderStage(null);
 
     await user.upload(screen.getByLabelText("Add a reference"), new File(["x"], "front.png", { type: "image/png" }));
+    // The photo shows as a pending tile from the pick, while the create is still out,
+    // and the drop area goes rather than spinning first.
+    expect(await screen.findByText("front.png")).toBeTruthy();
+    expect(screen.getByText("Uploading")).toBeTruthy();
+    expect(screen.queryByText("Drop photos here")).toBe(null);
+    finishCreate({ ...lora({ id: "wf-untitled", name: "Untitled LoRA" }) } as Workflow);
 
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-untitled/subject"));
     expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ name: "Untitled LoRA" }));
@@ -188,7 +211,7 @@ describe("SubjectStage on a new LoRA", () => {
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Mei");
     // Still in the name field: nothing is saved yet, but the screen has moved on.
     expect(createMock).not.toHaveBeenCalled();
-    expect(screen.getByText("Needs at least one reference photo")).toBeTruthy();
+    expect(screen.getByText("Add at least one reference photo")).toBeTruthy();
     await user.upload(browse, new File(["x"], "front.png", { type: "image/png" }));
 
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-new/subject"));
@@ -235,6 +258,21 @@ describe("SubjectStage on a new LoRA", () => {
     const handoff = JSON.parse(screen.getByTestId("handoff").textContent ?? "null");
     expect(handoff.workflow.id).toBe("wf-new");
     expect(handoff.focus).toBe("lora-trigger");
+  });
+
+  it("still creates the LoRA when the creator leaves by a link, but does not pull them back", async () => {
+    const user = userEvent.setup();
+    let finishCreate: (created: Workflow) => void = () => undefined;
+    createMock.mockReturnValue(new Promise((resolve) => (finishCreate = resolve)));
+    const { router } = renderStage(null);
+
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Mei");
+    await user.tab();
+    expect(createMock).toHaveBeenCalledTimes(1);
+    await act(async () => router.navigate("/"));
+    await act(async () => finishCreate({ ...lora({ id: "wf-new", name: "Mei" }) } as Workflow));
+
+    expect(screen.getByTestId("address").textContent).toBe("/");
   });
 
   it("saves a choice made while the create was out before moving on", async () => {
@@ -302,13 +340,14 @@ describe("SubjectStage on a saved LoRA", () => {
       </Routes>,
       { route: "/w/wf-1/subject" },
     );
-    expect(primary().textContent).toBe("Continue to dataset");
-    expect(screen.getByText("Needs at least one reference photo")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue to dataset" })).toBe(primary());
+    expect(screen.getByText("Add at least one reference photo").className).toBe("sr-only");
 
     await user.click(primary());
 
     expect(document.activeElement).toBe(screen.getByLabelText("Add a reference"));
-    expect(screen.getByRole("status").textContent).toBe("Needs at least one reference photo");
+    // Named under the photos, where the creator now is, not only to a screen reader.
+    expect(screen.getByRole("alert").textContent).toBe("Add at least one reference photo");
     expect(updateMock).not.toHaveBeenCalled();
 
     // Pressed while a photo is still uploading, Continue waits for it in place.
@@ -317,13 +356,16 @@ describe("SubjectStage on a saved LoRA", () => {
     await user.upload(screen.getByLabelText("Add a reference"), new File(["x"], "front.png", { type: "image/png" }));
     scrollIntoView.mockClear();
     await user.click(primary());
-    expect(screen.getByRole("button", { name: "Waiting for upload…" })).toBe(primary());
+    // The label stays; the spinner and the status line say it is waiting.
+    expect(screen.getByRole("button", { name: "Continue to dataset" })).toBe(primary());
     expect(primary().getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole("status").textContent).toBe("Waiting for upload…");
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(updateMock).not.toHaveBeenCalled();
 
     finishUpload(reference(1));
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/dataset"));
+    expect(screen.queryByText("Add at least one reference photo")).toBe(null);
     expect(updateMock).toHaveBeenCalledWith("wf-1", { current_step: "plan", trigger_word: "ava_lora" });
   });
 
@@ -357,16 +399,32 @@ describe("SubjectStage on a saved LoRA", () => {
     expect(screen.getByText("4 slots left", { exact: false })).toBeTruthy();
     // Under three photos, the hint says how many more would help.
     expect(screen.getByText(/2 more photos would help\.$/)).toBeTruthy();
+    // A file named .png that the browser cannot decode is refused too, before it can
+    // become a broken tile.
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async (file: File) => {
+        if (file.name === "broken.png") throw new DOMException("not an image", "InvalidStateError");
+        return { close: () => undefined };
+      }),
+    );
     fireEvent.drop(screen.getByText("Add photo").closest("label")!, {
-      dataTransfer: { files: [new File(["g"], "anim.gif", { type: "image/gif" })] },
+      dataTransfer: {
+        files: [
+          new File(["g"], "anim.gif", { type: "image/gif" }),
+          new File(["not an image"], "broken.png", { type: "image/png" }),
+        ],
+      },
     });
     expect(
-      await screen.findByText("anim.gif was not added: GIF files are not accepted. Choose a PNG or JPEG photo."),
+      await screen.findByText("anim.gif was not added: GIF files are not accepted. Choose a PNG or JPEG image."),
     ).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe(
-      "anim.gif was not added: GIF files are not accepted. Choose a PNG or JPEG photo.",
+      "anim.gif was not added: GIF files are not accepted. Choose a PNG or JPEG image." +
+        "broken.png was not added: it could not be read as an image.",
     );
     expect(addReferenceMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
     unmountDrop();
 
     renderStage(lora({ references: [1, 2, 3, 4, 5].map(reference) }));
@@ -375,16 +433,52 @@ describe("SubjectStage on a saved LoRA", () => {
     expect(screen.queryByLabelText("Add a reference")).toBe(null);
   });
 
+  it("removes a photo behind a confirm that names the action, then hands focus to the next one", async () => {
+    const user = userEvent.setup();
+    removeReferenceMock.mockResolvedValue(undefined as Awaited<ReturnType<typeof removeReference>>);
+    function RefreshingStage() {
+      const [workflow, setWorkflow] = useState(lora({ references: [1, 2, 3].map(reference) }));
+      return (
+        <SubjectStage
+          workflow={workflow}
+          {...shell}
+          refresh={async () => {
+            const removed = new Set(removeReferenceMock.mock.calls.map(([id]) => id));
+            setWorkflow((previous) => ({ ...previous, references: previous.references.filter((ref) => !removed.has(ref.id)) }));
+          }}
+        />
+      );
+    }
+    render(<RefreshingStage />, { route: "/w/wf-1/subject" });
+    const removeButtons = () => screen.getAllByRole("button", { name: "Remove" });
+
+    await user.click(removeButtons()[1]);
+    const dialog = screen.getByRole("alertdialog", { name: "Remove this reference?" });
+    expect(within(dialog).getByText("This can't be undone.")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+
+    await waitFor(() => expect(screen.getAllByRole("img")).toHaveLength(2));
+    expect(removeReferenceMock).toHaveBeenCalledWith("ref-2");
+    // Focus moves to the Remove button now in the removed photo's place.
+    await waitFor(() => expect(document.activeElement).toBe(removeButtons()[1]));
+
+    // With no photo after it, focus goes to the tile that adds one.
+    await user.click(removeButtons()[1]);
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Add a reference")));
+  });
+
   it("continues to the plan once a reference is in, with a retry beside it if that fails", async () => {
     const user = userEvent.setup();
     let failContinue: (cause: unknown) => void = () => undefined;
     updateMock.mockReturnValueOnce(new Promise((_, reject) => (failContinue = reject)));
     renderStage(lora({ references: [reference(1)] }));
 
-    expect(primary().textContent).toBe("Continue to dataset");
+    expect(screen.getByRole("button", { name: "Continue to dataset" })).toBe(primary());
     await user.click(primary());
-    // Busy, not greyed out: the button keeps its colour and ignores a second press.
+    // Busy, not greyed out: the button keeps its colour and label, and ignores a second press.
     expect(primary().getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole("button", { name: "Continue to dataset" })).toBe(primary());
     await user.click(primary());
     expect(updateMock).toHaveBeenCalledTimes(1);
 
@@ -422,7 +516,7 @@ describe("SubjectStage on a saved LoRA", () => {
     expect(screen.getByText("Use one word: letters, digits and _ only, no spaces.")).toBeTruthy();
     expect(trigger.getAttribute("aria-invalid")).toBe("true");
     expect(updateMock).not.toHaveBeenCalled();
-    expect(screen.getByText("Needs a one-word trigger word")).toBeTruthy();
+    expect(screen.getByText("Use a one-word trigger word")).toBeTruthy();
 
     await user.clear(trigger);
     await user.type(trigger, "mytrigger");
@@ -463,7 +557,7 @@ describe("SubjectStage with the creator's own dataset", () => {
     datasetItems.state.items = [1, 2, 3].map(item);
     renderStage(ownDataset(3));
     expect(screen.getByRole("heading", { level: 2, name: "Your dataset" })).toBeTruthy();
-    expect(screen.getByText("Needs 7 more images")).toBeTruthy();
+    expect(screen.getByText("Add 7 more images")).toBeTruthy();
   });
 
   it("captions the images and opens Dataset on them", async () => {
@@ -485,17 +579,24 @@ describe("SubjectStage with the creator's own dataset", () => {
     expect(updateMock.mock.invocationCallOrder[0]).toBeLessThan(captionsMock.mock.invocationCallOrder[0]);
   });
 
-  it("uploads each image in its own request", async () => {
-    const user = userEvent.setup();
+  it("uploads each image in its own request, and refuses any other file before sending it", async () => {
+    const user = userEvent.setup({ applyAccept: false });
     uploadMock.mockResolvedValue({} as Awaited<ReturnType<typeof uploadItems>>);
     renderStage(ownDataset(0));
 
     await user.upload(screen.getByLabelText("Browse files"), [
       new File(["a"], "a.png", { type: "image/png" }),
+      new File(["n"], "notes.txt", { type: "text/plain" }),
       new File(["b"], "b.png", { type: "image/png" }),
     ]);
 
     await waitFor(() => expect(uploadMock).toHaveBeenCalledTimes(2));
+    // Worded as the reference photos word it, and with no error reference.
+    expect(screen.getByRole("alert").textContent).toBe(
+      "notes.txt was not added: TXT files are not accepted. Choose a PNG, JPEG or WebP image.",
+    );
+    // The browse button keeps its label while the batch is out.
+    expect(screen.getByText("Browse files")).toBeTruthy();
     expect(datasetItems.reload).toHaveBeenCalled();
     expect(shell.refresh).toHaveBeenCalled();
   });

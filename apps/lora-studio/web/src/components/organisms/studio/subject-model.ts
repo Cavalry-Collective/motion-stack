@@ -1,5 +1,4 @@
 import { t } from "@/i18n";
-import { REFERENCE_CONTENT_TYPES } from "@/services/workflows";
 import type { ItemSummary, Plan, SourceMode, WorkflowStep } from "@/services/workflows";
 
 import type { WizardProgress } from "../wizard/wizard-model";
@@ -52,17 +51,49 @@ export function isTriggerWordValid(word: string): boolean {
   return /^[A-Za-z0-9_]+$/.test(word);
 }
 
+/** The content types an uploaded dataset accepts (backend dataset/domain/uploads.js `ALLOWED_UPLOAD_CONTENT_TYPES`). */
+export const UPLOAD_CONTENT_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp"];
+
+/** Reports whether the browser can decode a file as an image. */
+export type ImageDecoder = (file: File) => Promise<boolean>;
+
 /**
- * Splits a drop into the reference photos the route accepts and one message per file it
- * would refuse. A drop skips the file picker's `accept`, so a GIF or WebP gets this far;
- * refusing it here names the file instead of failing after the upload.
+ * Decodes the file the way the tile will. A file named `.png` that holds something else
+ * passes the type check and would otherwise be stored as a broken tile. Where the
+ * browser has no `createImageBitmap` (jsdom), every file passes and the route decides.
  */
-export function sortReferenceFiles(files: File[]): { accepted: File[]; refusals: string[] } {
+export const decodesAsImage: ImageDecoder = async (file) => {
+  if (typeof createImageBitmap !== "function") return true;
+  try {
+    const bitmap = await createImageBitmap(file);
+    bitmap.close();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Splits picked or dropped files into the images the route accepts and one message per
+ * file it would refuse. A drop skips the file picker's `accept`, so a GIF or a text file
+ * gets this far; refusing it here names the file instead of failing after the upload.
+ * Both photo sources use it, so a refused file reads the same in each.
+ */
+export async function screenImageFiles(
+  files: File[],
+  accepts: { types: readonly string[]; label: string },
+  decode: ImageDecoder = decodesAsImage,
+): Promise<{ accepted: File[]; refusals: string[] }> {
   const accepted: File[] = [];
   const refusals: string[] = [];
   for (const file of files) {
-    if (REFERENCE_CONTENT_TYPES.includes(file.type)) accepted.push(file);
-    else refusals.push(t("references.rejected_type", { file: file.name, type: fileKind(file) }));
+    if (!accepts.types.includes(file.type)) {
+      refusals.push(t("upload.rejected_type", { file: file.name, type: fileKind(file), allowed: accepts.label }));
+    } else if (!(await decode(file))) {
+      refusals.push(t("upload.rejected_unreadable", { file: file.name }));
+    } else {
+      accepted.push(file);
+    }
   }
   return { accepted, refusals };
 }

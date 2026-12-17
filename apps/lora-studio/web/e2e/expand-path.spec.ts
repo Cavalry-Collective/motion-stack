@@ -20,7 +20,14 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
   await test.step("Subject — one reference, then continue", async () => {
     // Real views beat invented ones, so a character is asked for 3 to 5 photos and the views that help.
     await expect(page.getByText("3 to 5 photos help most: a front view, a profile and a back view.", { exact: false })).toBeVisible();
+    // The tab names the LoRA and the stage.
+    await expect(page).toHaveTitle(/^Expand \d+ · Subject · LoRA Studio$/);
+    // Continue with no photo says what to do, visibly, under the photos.
+    await page.getByRole("button", { name: "Continue to dataset" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Add at least one reference photo" })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/w/${id}/subject`));
     await page.getByLabel("Add a reference").setInputFiles([pngFile("ref.png")]);
+    await expect(page.getByRole("alert").filter({ hasText: "Add at least one reference photo" })).toHaveCount(0);
     // Continue stays pressable during an upload and names what is missing, so wait for it to land.
     await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(1);
     await page.getByRole("button", { name: "Continue to dataset" }).click();

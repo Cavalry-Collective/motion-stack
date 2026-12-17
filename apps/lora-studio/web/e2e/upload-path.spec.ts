@@ -20,6 +20,11 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
 
   await test.step("Subject — choose the dataset source and upload ten images", async () => {
     await page.getByRole("radio", { name: "I have a dataset" }).click();
+    // A file that is not an image is refused before it is sent, in the reference photos' words.
+    await page.getByLabel("Browse files").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("notes") });
+    await expect(page.getByRole("alert")).toHaveText(
+      "notes.txt was not added: TXT files are not accepted. Choose a PNG, JPEG or WebP image.",
+    );
     await page.getByLabel("Browse files").setInputFiles(pngFiles(10, "shoot"));
     // Continue stays pressable during an upload and names what is missing, so wait for it to land.
     await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(10);
