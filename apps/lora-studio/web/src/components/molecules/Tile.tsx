@@ -120,6 +120,8 @@ export type TileProps = {
   /** Makes the tile a button — the drawer-opening grids use it. */
   onSelect?: () => void;
   selectLabel?: string;
+  /** An id for the tile's button, so a screen can move focus to it. */
+  selectId?: string;
   /**
    * A `view-transition-name`, for a grid that re-lays its tiles inside
    * `document.startViewTransition`: a tile that keeps its name is animated to its new
@@ -151,6 +153,7 @@ export function Tile({
   selected = false,
   onSelect,
   selectLabel,
+  selectId,
   transitionName,
   arrived = false,
   className,
@@ -304,6 +307,7 @@ export function Tile({
       {onSelect ? (
         <button
           type="button"
+          id={selectId}
           onClick={onSelect}
           aria-label={selectLabel ?? imageAlt}
           aria-current={selected || undefined}

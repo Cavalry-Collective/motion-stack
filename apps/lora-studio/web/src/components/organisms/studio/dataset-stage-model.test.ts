@@ -7,6 +7,7 @@ import type { PlanSlot } from "@/services/workflows";
 import {
   bandProgress,
   displayLabel,
+  focusAfterRemoval,
   galleryEntries,
   generationProgress,
   generationRampUp,
@@ -152,6 +153,10 @@ it("tells waiting for a GPU, loading the model and making images apart", () => {
   ] as Job[];
   expect(generationRampUp(jobs, now)).toEqual({ waiting: 2, loading: 1, working: 1, waitingForMs: 180_000 });
   expect(generationRampUp(jobs.slice(2), now)).toMatchObject({ waiting: 0, waitingForMs: null });
+  // A job only seconds into its queue is waiting, but the time is not worth saying yet.
+  const justQueued = [{ ...jobs[0], createdAt: "2026-12-05T10:02:57Z" }];
+  expect(generationRampUp(justQueued, now)).toMatchObject({ waiting: 1, waitingForMs: null });
+  expect(generationRampUp([{ ...jobs[0], createdAt: "2026-12-05T10:02:55Z" }], now)).toMatchObject({ waitingForMs: 5_000 });
 });
 
 it("plans one image per combination of the chosen axis values", () => {
@@ -194,20 +199,42 @@ describe("reviewBlocker", () => {
   const counts = (overrides: Partial<Parameters<typeof reviewBlocker>[0]["counts"]> = {}) => ({
     total: 12, generating: 0, generated: 12, failed: 0, captioned: 12, missingCaption: 0, ...overrides,
   });
-  const progress = { done: 12, failed: 0, total: 12, remaining: 0 };
+  const stopped = 0;
 
   it("names the first thing training would refuse, in the order it checks", () => {
-    expect(reviewBlocker({ loadFailed: true, counts: counts(), progress })).toBe("Images didn't load");
-    expect(reviewBlocker({ loadFailed: false, counts: counts({ failed: 15, generating: 1 }), progress })).toBe("Retry or remove 15 failed images");
-    expect(reviewBlocker({ loadFailed: false, counts: counts({ failed: 1 }), progress })).toBe("Retry or remove 1 failed image");
-    expect(reviewBlocker({ loadFailed: false, counts: counts({ generating: 1, generated: 11 }), progress: { ...progress, done: 11 } })).toBe(
-      "Generating 11 of 12…",
-    );
-    expect(reviewBlocker({ loadFailed: false, counts: counts({ generated: 9, missingCaption: 9 }), progress })).toBe("At least 10 images");
-    expect(reviewBlocker({ loadFailed: false, counts: counts({ missingCaption: 3 }), progress })).toBe("Write 3 captions first");
+    expect(reviewBlocker({ loadFailed: true, counts: counts(), stopped })).toBe("Images didn't load");
+    expect(reviewBlocker({ loadFailed: false, counts: counts({ failed: 15, generating: 1 }), stopped })).toBe("Retry or remove 15 failed images");
+    expect(reviewBlocker({ loadFailed: false, counts: counts({ failed: 1 }), stopped })).toBe("Retry or remove 1 failed image");
+    expect(reviewBlocker({ loadFailed: false, counts: counts({ generating: 1, generated: 11 }), stopped })).toBe("Regenerating 1 image…");
+    expect(reviewBlocker({ loadFailed: false, counts: counts({ generated: 9, missingCaption: 9 }), stopped })).toBe("At least 10 images");
+    expect(reviewBlocker({ loadFailed: false, counts: counts({ missingCaption: 3 }), stopped })).toBe("Write 3 captions first");
+  });
+
+  it("names images the creator stopped as stopped, unless some really failed", () => {
+    expect(reviewBlocker({ loadFailed: false, counts: counts({ failed: 8 }), stopped: 8 })).toBe("Generate or remove 8 stopped images");
+    expect(reviewBlocker({ loadFailed: false, counts: counts({ failed: 8 }), stopped: 7 })).toBe("Retry or remove 8 failed images");
   });
 
   it("lets a complete, captioned dataset continue", () => {
-    expect(reviewBlocker({ loadFailed: false, counts: counts(), progress })).toBe(null);
+    expect(reviewBlocker({ loadFailed: false, counts: counts(), stopped })).toBe(null);
+  });
+});
+
+describe("focusAfterRemoval", () => {
+  const order = ["S01", "S02", "S03", "S04"];
+
+  it("moves to the tile that takes the removed one's place", () => {
+    expect(focusAfterRemoval(order, new Set(["S02"]))).toBe("S03");
+    expect(focusAfterRemoval(order, new Set(["S02", "S03"]))).toBe("S04");
+  });
+
+  it("moves back to the tile before when the last ones go", () => {
+    expect(focusAfterRemoval(order, new Set(["S04"]))).toBe("S03");
+    expect(focusAfterRemoval(order, new Set(["S01", "S03", "S04"]))).toBe("S02");
+  });
+
+  it("names nothing when no tile is left, and the first tile for a removal outside the gallery", () => {
+    expect(focusAfterRemoval(order, new Set(order))).toBe(null);
+    expect(focusAfterRemoval(order, new Set(["R01"]))).toBe("S01");
   });
 });

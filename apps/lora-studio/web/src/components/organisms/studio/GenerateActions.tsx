@@ -51,7 +51,14 @@ export function GenerateActions({
         </Button>
       )}
       {onEditFirst ? (
-        <Button variant="link" busy={writingToEdit} disabled={writingToEdit ? false : disabled} onClick={onEditFirst}>
+        // The bar is a recessed surface, where the plain link red falls short of 4.5:1.
+        <Button
+          variant="link"
+          className="text-link-on-muted hover:text-link-on-muted"
+          busy={writingToEdit}
+          disabled={writingToEdit ? false : disabled}
+          onClick={onEditFirst}
+        >
           {t("dataset.edit_prompts_first")}
         </Button>
       ) : null}

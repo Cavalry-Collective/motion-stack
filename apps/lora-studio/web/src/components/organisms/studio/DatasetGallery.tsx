@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { BAND_RATIO, BAND_TITLE_KEY, captionFor, groupSlotsByBand } from "../wizard/composition-model";
 import { PlanFigure } from "../wizard/PlanFigure";
 import type { GalleryEntry } from "./dataset-stage-model";
-import { displayLabel, formatScore, isWaiting, likenessCheck } from "./dataset-stage-model";
+import { displayLabel, formatScore, isStopped, isWaiting, likenessCheck } from "./dataset-stage-model";
 import type { DatasetPhase } from "./stage-model";
 
 /**
@@ -34,6 +34,11 @@ export type ReviewTileActions = {
   onRemove: (entry: GalleryEntry) => void;
   disabled: boolean;
 };
+
+/** The id of a tile's Open button, so focus can be handed to a tile from outside the gallery. */
+export function tileOpenId(key: string): string {
+  return `dataset-tile-${key}`;
+}
 
 export function DatasetGallery({
   entries,
@@ -140,9 +145,9 @@ function GalleryTile({
 
   const below =
     phase === "instructions" && slot?.instruction ? (
-      <p className="m-0 line-clamp-4 text-caption text-foreground">{slot.instruction}</p>
+      <p className="m-0 line-clamp-4 text-200 leading-base text-foreground">{slot.instruction}</p>
     ) : likeness && likeness.status !== "unavailable" ? (
-      <p className="m-0 flex flex-wrap items-center gap-1 text-caption text-muted-foreground tabular-nums" title={t("dataset.likeness_hint")}>
+      <p className="m-0 flex flex-wrap items-center gap-1 text-caption text-muted-foreground tabular-nums">
         {drifted ? <Badge intent="warn">{t("dataset.drifted")}</Badge> : null}
         {t("dataset.likeness_score", { score: formatScore(likeness.likeness) })}
       </p>
@@ -161,7 +166,10 @@ function GalleryTile({
       busy={busy || waiting}
       statusOverlay={
         failed ? (
-          <span className="font-medium text-destructive">{t("dataset.status_failed")}</span>
+          // The tile's quiet surface needs the stronger red to reach 4.5:1.
+          <span className="font-medium text-destructive-strong">
+            {t(isStopped(item ?? null) ? "dataset.status_stopped" : "dataset.status_failed")}
+          </span>
         ) : waiting && phase === "generating" ? (
           <span className="font-medium">{t("dataset.status_waiting")}</span>
         ) : null
@@ -169,6 +177,7 @@ function GalleryTile({
       selected={selected}
       onSelect={onSelect}
       selectLabel={t("dataset.tile_open", { label })}
+      selectId={tileOpenId(entry.key)}
       transitionName={transitionName}
       overlay={
         review ? (
@@ -208,7 +217,9 @@ function GalleryTile({
           {review ? (
             <label
               htmlFor={tickId}
-              className="inline-grid flex-none cursor-pointer place-items-center pointer-coarse:min-h-(--touch-target-min) pointer-coarse:min-w-(--touch-target-min)">
+                            // The touch target centres the box, so it reaches back by its spare width to
+              // keep the box level with the tile's edge and the likeness line.
+              className="inline-grid flex-none cursor-pointer place-items-center pointer-coarse:-ml-[calc((var(--touch-target-min)-var(--icon-size-md))/2)] pointer-coarse:min-h-(--touch-target-min) pointer-coarse:min-w-(--touch-target-min)">
               <Checkbox
                 id={tickId}
                 aria-label={t("dataset.tile_select", { label })}

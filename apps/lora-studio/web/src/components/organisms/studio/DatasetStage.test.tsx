@@ -10,6 +10,7 @@ import { terminateJob } from "@/services/jobs";
 import type { Job } from "@/services/jobs";
 import {
   generatePlan,
+  removePlanSlot,
   updatePlanComposition,
   updatePlannerPrompt,
   updatePlanSettings,
@@ -227,6 +228,38 @@ describe("Compose", () => {
     // Effort is set on Subject, so Advanced no longer offers it.
     fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
     expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull();
+
+    // A planned image leaves at once with Undo, as a generated one does, and focus moves
+    // to the tile that takes its place. The plan changes only once Undo has passed.
+    const user = userEvent.setup();
+    await user.click(within(band("Bust")).getByRole("button"));
+    await user.click(await screen.findByRole("button", { name: "Remove image" }));
+    expect(within(band("Bust")).queryAllByRole("button")).toHaveLength(0);
+    await waitFor(() => expect(document.activeElement?.id).toBe("dataset-tile-S03"));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(within(band("Bust")).getAllByRole("button")).toHaveLength(1);
+    expect(removePlanSlot).not.toHaveBeenCalled();
+
+    // Opening another tile sends a pending removal first, since the slots renumber, and
+    // the drawer follows the picked tile to its new number.
+    vi.mocked(removePlanSlot).mockResolvedValueOnce(plan([slot("S01", "close"), slot("S02", "body")]));
+    await user.click(within(band("Bust")).getByRole("button"));
+    await user.click(await screen.findByRole("button", { name: "Remove image" }));
+    await user.click(within(band("Full body")).getByRole("button"));
+    expect(removePlanSlot).toHaveBeenCalledWith("wf-1", "S02");
+    await waitFor(() => expect(screen.getByTestId("address").textContent).toContain("image=S02"));
+    expect(screen.queryByRole("button", { name: "Undo" })).toBe(null);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    // So does any other change to the plan.
+    vi.mocked(removePlanSlot).mockResolvedValueOnce(plan([slot("S01", "body")]));
+    vi.mocked(generatePlan).mockResolvedValue(written(plan([slot("S01", "body")])));
+    await user.click(within(band("Close-up")).getByRole("button"));
+    await user.click(await screen.findByRole("button", { name: "Remove image" }));
+    await user.click(screen.getByRole("button", { name: "Edit shot prompts first" }));
+    await waitFor(() => expect(generatePlan).toHaveBeenCalled());
+    expect(removePlanSlot).toHaveBeenLastCalledWith("wf-1", "S01");
+    expect(vi.mocked(removePlanSlot).mock.invocationCallOrder[1]).toBeLessThan(vi.mocked(generatePlan).mock.invocationCallOrder[0]);
   });
 
   it("keeps Continue to train in the header, off with its reason, until there are images", () => {
@@ -488,16 +521,16 @@ describe("Generating", () => {
 
     // The estimate knows nothing of the GPU queue, so it is not given while the batch waits.
     datasetItems.state.items = [item("S01"), item("S02", { status: "pending", url: null })];
-    datasetItems.state.jobs = [{ ...batch, status: "queued", progress: null, createdAt: new Date().toISOString() } as Job];
+    datasetItems.state.jobs = [{ ...batch, status: "queued", progress: null, createdAt: new Date(Date.now() - 90_000).toISOString() } as Job];
     renderStage(lora({ plan: WRITTEN, itemSummary: { total: 2, captioned: 0, byStatus: {} } }));
 
-    expect(screen.getByText(/^Waiting for GPU \(/)).toBeTruthy();
+    expect(screen.getByText("Waiting for GPU (1 min)")).toBeTruthy();
     expect(screen.queryByText(/min left/)).toBe(null);
   });
 });
 
 describe("Generating, after a retry", () => {
-  it("stays in Review while one image is redone, and says where it is", () => {
+  it("stays in Review while one image is redone, and says where it is without counting a wait of seconds", () => {
     datasetItems.state.items = [item("S01", { status: "generating" }), item("S02")];
     datasetItems.state.jobs = [
       { id: "job-item", type: "dataset_item", status: "queued", progress: null, createdAt: new Date().toISOString() } as Job,
@@ -506,7 +539,8 @@ describe("Generating, after a retry", () => {
 
     expect(screen.queryByRole("button", { name: "Stop generating" })).toBe(null);
     expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(2);
-    expect(screen.getByText(/^Waiting for GPU \(/)).toBeTruthy();
+    expect(screen.getByText("Waiting for GPU")).toBeTruthy();
+    expect(document.getElementById(primary().getAttribute("aria-describedby")!)!.textContent).toBe("Regenerating 1 image…");
   });
 
   it("does not offer Continue while the images are still loading and some are generating", () => {
@@ -523,15 +557,18 @@ describe("Review", () => {
     return lora({ plan: WRITTEN, currentStep: "review", itemSummary: { total: items.length, captioned: items.length, byStatus: {} } });
   };
 
-  it("retries only the failed images, with Continue off and the reason beside it until they are fixed", async () => {
+  it("generates the stopped images again, with Continue off and the reason beside it until they are fixed", async () => {
     const user = userEvent.setup();
     vi.mocked(regenerateItem).mockResolvedValue({} as DatasetItem);
     renderStage(reviewing([...trainableItems(11), item("S02", { status: "failed", url: null, error: "stopped" })]));
 
+    // The creator stopped it, so it reads as stopped rather than failed.
+    expect(within(band("Bust")).getByText("Stopped")).toBeTruthy();
+    expect(screen.queryByText("Failed")).toBe(null);
     expect(primary().textContent).toBe("Continue to train");
     expect(primary().matches(":disabled")).toBe(true);
-    expect(document.getElementById(primary().getAttribute("aria-describedby")!)!.textContent).toBe("Retry or remove 1 failed image");
-    await user.click(screen.getByRole("button", { name: "Retry failed" }));
+    expect(document.getElementById(primary().getAttribute("aria-describedby")!)!.textContent).toBe("Generate or remove 1 stopped image");
+    await user.click(screen.getByRole("button", { name: "Generate stopped" }));
 
     expect(regenerateItem).toHaveBeenCalledTimes(1);
     expect(regenerateItem).toHaveBeenCalledWith("item-S02", { instruction: "Turn S02 to the light." });
@@ -547,14 +584,19 @@ describe("Review", () => {
     await user.click(screen.getAllByRole("button", { name: /^Regenerate / })[0]);
     expect(regenerateItem).toHaveBeenCalledWith("item-S01", { instruction: "Turn S01 to the light." });
 
-    // Remove takes the image out at once, with Undo in place of a confirm.
+    // Remove takes the image out at once, with Undo in place of a confirm, and focus
+    // moves to the tile that takes its place.
     await user.click(screen.getAllByRole("button", { name: /^Remove / })[1]);
     expect(screen.queryByRole("alertdialog")).toBe(null);
     expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(12);
+    await waitFor(() => expect(document.activeElement?.id).toBe("dataset-tile-S03"));
     // Counts show only for a problem: the set is now under its plan.
     expect(screen.getByText("2 of 3 images. Training works best with all 3.")).toBeTruthy();
-    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    // Undo is a key press away, without travelling to the toast.
+    expect((await screen.findByRole("button", { name: "Undo" })).getAttribute("aria-keyshortcuts")).toBe("Control+Z Meta+Z");
+    await user.keyboard("{Control>}z{/Control}");
     expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(13);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBe(null));
     expect(screen.queryByText(/Training works best/)).toBe(null);
     expect(deleteItem).not.toHaveBeenCalled();
 
@@ -563,6 +605,8 @@ describe("Review", () => {
     await user.click(boxes[0]);
     await user.click(boxes[1]);
     expect(screen.getByText("2 selected")).toBeTruthy();
+    // The selection's actions ride with the stage's main action, so they stay in reach.
+    expect(screen.getByRole("group", { name: "Selected images" }).closest("[data-stage-main-action]")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Regenerate selected" }));
     expect(regenerateItem).toHaveBeenCalledWith("item-S02", { instruction: "Turn S02 to the light." });
     expect(screen.queryByText("2 selected")).toBe(null);
@@ -582,6 +626,7 @@ describe("Review", () => {
 
   it("says what went wrong with a failed image in words the creator can act on", async () => {
     renderStage(reviewing([item("S01", { status: "failed", url: null, error: "invalid_output: The worker returned no output pathname" })]));
+    expect(within(band("Close-up")).getByText("Failed")).toBeTruthy();
     await userEvent.setup().click(screen.getAllByRole("button", { name: /^Open / })[0]);
     expect(screen.getByText(/lost this request/)).toBeTruthy();
     expect(screen.queryByText(/invalid_output/)).toBe(null);
@@ -739,6 +784,9 @@ describe("Review", () => {
     // The likeness check's score sits under each checked image; one still drifted after
     // its automatic re-roll says so, and its drawer names the criterion it fails.
     expect(screen.getByText("Likeness 0.91")).toBeTruthy();
+    // What the score means is said once, in words, not in a hover-only title.
+    expect(screen.getAllByText(/^How closely this image keeps the person/)).toHaveLength(1);
+    expect(document.querySelector('[title^="How closely"]')).toBe(null);
     expect(screen.getByText("Drifted")).toBeTruthy();
     expect(screen.getByText("Likeness 0.64")).toBeTruthy();
     await user.click(screen.getAllByRole("button", { name: /^Open / })[1]);
@@ -753,9 +801,14 @@ describe("Review", () => {
     expect(screen.getByText("Rewritten automatically with the image")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: /Caption/ })).toBe(null);
 
-    // The photo trains with the set; the bar shows it, and it opens like a tile.
+    // The photo trains with the set; the bar shows it, and it opens like a tile, named the
+    // same way and without the shot prompt and Regenerate only a generated image has.
     await user.click(screen.getByRole("button", { name: /^Your photo/ }));
     await waitFor(() => expect(screen.getByTestId("address").textContent).toContain("image=item-R01"));
+    const photoDrawer = await screen.findByRole("region", { name: "Your photo" });
+    expect(within(photoDrawer).getByRole("heading", { name: "Your photo" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Shot prompt" })).toBe(null);
+    expect(screen.queryByRole("button", { name: /^Regenerate image/ })).toBe(null);
   });
 
   it("does not continue to training with fewer images than training needs, and says why", () => {

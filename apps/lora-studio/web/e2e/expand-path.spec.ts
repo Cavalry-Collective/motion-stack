@@ -5,7 +5,7 @@ import { completeAllJobs, pngFile, primary, signIn, startLora } from "./helpers"
 /**
  * Flow: expand path (specs/test-flows.md, flow 1), in the browser: one reference to a
  * reviewed dataset, with the shot prompts read before generating and one image removed
- * and brought back. Runs on desktop and at phone width (playwright.config.ts projects).
+ * and brought back by keyboard. Runs on desktop and at phone width (playwright.config.ts projects).
  *
  * Needs the isolated test-mode stack in apps/lora-studio/RUNNING.md § 5: the real buttons submit RunPod
  * jobs, and only the stub keeps them free. Job completion is the one step played over
@@ -79,9 +79,18 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
     await first.hover();
     await page.getByRole("button", { name: /^Remove / }).first().click();
     await expect(tiles).toHaveCount(before - 1);
+    // Focus moves to the tile that took the removed one's place, not to the top of the page.
+    await expect(tiles.first()).toBeFocused();
     await expect(page.getByText(/^15 of 16 images\. Training works best with all 16\./)).toBeVisible();
-    await page.getByRole("button", { name: "Undo" }).click();
+    // The toast rises clear of the bottom action bar on a phone.
+    const undo = page.getByRole("button", { name: "Undo" });
+    const toastBox = (await undo.locator("xpath=ancestor::li[1]").boundingBox())!;
+    const continueBox = (await page.getByRole("button", { name: "Continue to train" }).boundingBox())!;
+    expect(toastBox.y + toastBox.height <= continueBox.y || continueBox.y + continueBox.height <= toastBox.y).toBe(true);
+    // Undo is a key press away while the toast is open.
+    await page.keyboard.press("ControlOrMeta+z");
     await expect(tiles).toHaveCount(before);
     await expect(page.getByText(/Training works best/)).toHaveCount(0);
+    await expect(undo).toHaveCount(0);
   });
 });

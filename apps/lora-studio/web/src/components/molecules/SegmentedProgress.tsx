@@ -46,7 +46,9 @@ export function SegmentedProgress({
             <span
               aria-hidden
               className={cn(
-                "truncate font-mono text-caption tracking-caps uppercase tabular-nums",
+                // A phone's segment can be narrower than its caption, so the caption wraps
+                // there rather than losing the count at its end.
+                "font-mono text-caption tracking-caps uppercase tabular-nums max-sm:leading-tight sm:truncate",
                 complete ? "text-foreground" : "text-muted-foreground",
               )}
             >

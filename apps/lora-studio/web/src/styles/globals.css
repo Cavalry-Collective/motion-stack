@@ -162,6 +162,8 @@
   --primary-foreground: var(--white);
   --link: var(--red-400);
   --link-hover: var(--red-500);
+  /* --link measures 4.24:1 on --muted; a link on a recessed surface steps darker. */
+  --link-on-muted: var(--red-500);
 
   /* Secondary & accent — quiet interactive surfaces (accent = the
      hover/selected surface in shadcn's vocabulary, never the CTA) */
@@ -234,6 +236,7 @@
   --primary-foreground: var(--white);
   --link: var(--red-300);
   --link-hover: var(--red-250);
+  --link-on-muted: var(--red-300);
 
   /* The quiet hover/selected surface lifts off the card rather than recessing */
   --secondary: var(--gray-700);
@@ -305,6 +308,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-link: var(--link);
   --color-link-hover: var(--link-hover);
+  --color-link-on-muted: var(--link-on-muted);
 
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);

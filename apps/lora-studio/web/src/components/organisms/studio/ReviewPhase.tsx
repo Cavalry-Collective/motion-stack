@@ -16,13 +16,16 @@ import { RampUpLine } from "./GenerationPhase";
  * progress here only, so the rest of the screen stays usable. Images being redone
  * report their ramp-up below.
  *
- * Ticked images get Regenerate selected and Remove selected. Counts appear only for a
- * problem: when the set holds fewer images than were planned, the bar says so.
+ * Counts appear only for a problem: when the set holds fewer images than were planned,
+ * the bar says so. Images the creator stopped are named as stopped, not failed, unless
+ * some really failed. What the likeness score under each image means is said once here.
  */
 export function ReviewPhase({
   yourPhoto,
   rampUp,
   failedCount,
+  stoppedCount,
+  likenessShown,
   missingCaptions,
   captionProgress,
   disabled,
@@ -30,15 +33,15 @@ export function ReviewPhase({
   onRetryFailed,
   onWriteCaptions,
   shortfall,
-  selectedCount,
-  onRegenerateSelected,
-  onRemoveSelected,
-  onClearSelection,
 }: {
   /** The creator's photo, added to the set unedited; null for an uploaded dataset. */
   yourPhoto: { url: string; onOpen: () => void } | null;
   rampUp: RampUp;
   failedCount: number;
+  /** How many of `failedCount` the creator stopped. */
+  stoppedCount: number;
+  /** Some image shows a likeness score, so the bar explains it. */
+  likenessShown: boolean;
   /** Finished images with no caption yet. */
   missingCaptions: number;
   /** Set while captions are being written. */
@@ -49,12 +52,9 @@ export function ReviewPhase({
   onWriteCaptions: () => void;
   /** Set when the set holds fewer images than the plan; `belowMinimum` when training would refuse it. */
   shortfall: { count: number; planned: number; belowMinimum: boolean } | null;
-  selectedCount: number;
-  onRegenerateSelected: () => void;
-  onRemoveSelected: () => void;
-  onClearSelection: () => void;
 }) {
   const writeMissing = missingCaptions > 0 && !captionProgress;
+  const allStopped = failedCount > 0 && stoppedCount === failedCount;
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-200">
@@ -63,7 +63,7 @@ export function ReviewPhase({
             type="button"
             onClick={yourPhoto.onOpen}
             title={t("dataset.reference_note")}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-2 border-0 bg-transparent p-0 text-left text-muted-foreground hover:text-foreground"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-2 border-0 bg-transparent p-[0px] text-left text-muted-foreground hover:text-foreground pointer-coarse:min-h-(--touch-target-min)"
           >
             <img src={yourPhoto.url} alt="" className="size-(--control-height) rounded-1 border border-border object-cover" />
             <span className="grid leading-tight">
@@ -80,14 +80,15 @@ export function ReviewPhase({
         <span className="ml-auto flex flex-wrap items-center gap-3 empty:hidden">
           {failedCount > 0 ? (
             <>
-              <Badge intent="bad">{t("dataset.failed_count", { count: failedCount })}</Badge>
+              <Badge intent="bad">{t(allStopped ? "dataset.stopped_count" : "dataset.failed_count", { count: failedCount })}</Badge>
               <Button
                 size="sm"
                 busy={retrying}
+                reserveSpinner
                 disabled={disabled && !retrying}
                 onClick={onRetryFailed}
               >
-                {t("dataset.retry_failed")}
+                {t(allStopped ? "dataset.retry_stopped" : "dataset.retry_failed")}
               </Button>
             </>
           ) : null}
@@ -98,20 +99,7 @@ export function ReviewPhase({
           ) : null}
         </span>
       </div>
-      {selectedCount > 0 ? (
-        <div role="group" aria-label={t("dataset.selection_label")} className="flex flex-wrap items-center gap-2 text-200">
-          <span className="tabular-nums">{tCount("dataset.selected_count", selectedCount)}</span>
-          <Button size="sm" disabled={disabled} onClick={onRegenerateSelected}>
-            {t("dataset.regenerate_selected")}
-          </Button>
-          <Button size="sm" variant="danger" disabled={disabled} onClick={onRemoveSelected}>
-            {t("dataset.remove_selected")}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onClearSelection}>
-            {t("dataset.clear_selection")}
-          </Button>
-        </div>
-      ) : null}
+      {likenessShown ? <p className="m-0 text-caption text-muted-foreground">{t("dataset.likeness_hint")}</p> : null}
       {shortfall ? (
         <Banner intent="warn">
           {[
@@ -123,6 +111,44 @@ export function ReviewPhase({
         </Banner>
       ) : null}
       <RampUpLine rampUp={rampUp} />
+    </div>
+  );
+}
+
+/**
+ * What to do with the ticked images. It rides with the stage's main action rather than in
+ * the Review bar, so it stays in reach while the creator ticks images far down the
+ * gallery: in the sticky header on a desktop, in the bottom bar on a phone.
+ */
+export function SelectionActions({
+  count,
+  disabled,
+  onRegenerate,
+  onRemove,
+  onClear,
+}: {
+  count: number;
+  disabled: boolean;
+  onRegenerate: () => void;
+  onRemove: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={t("dataset.selection_label")}
+      className="flex flex-wrap items-center gap-2 text-200 max-lg:basis-full"
+    >
+      <span className="tabular-nums">{tCount("dataset.selected_count", count)}</span>
+      <Button size="sm" disabled={disabled} onClick={onRegenerate}>
+        {t("dataset.regenerate_selected")}
+      </Button>
+      <Button size="sm" variant="danger" disabled={disabled} onClick={onRemove}>
+        {t("dataset.remove_selected")}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onClear}>
+        {t("dataset.clear_selection")}
+      </Button>
     </div>
   );
 }

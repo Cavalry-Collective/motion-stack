@@ -73,18 +73,28 @@ export function runningBatch(jobs: Job[]): boolean {
  * until its worker's first progress post (record-job-progress.js), and the worker posts
  * `load:<component>` while it loads the model (apps/lora-studio/workers/CONTRACTS.md "Progress").
  */
-export type RampUp = { waiting: number; loading: number; working: number; waitingForMs: number | null };
+export type RampUp = {
+  waiting: number;
+  loading: number;
+  working: number;
+  /** How long the oldest job has waited, once that is long enough to be worth saying. */
+  waitingForMs: number | null;
+};
+
+/** A wait shorter than this is normal queueing, so the screen does not count it ("0 s"). */
+export const WAIT_SHOWN_FROM_MS = 5000;
 
 export function generationRampUp(jobs: Job[], now: number): RampUp {
   const running = runningGeneration(jobs);
   const waiting = running.filter((job) => job.status === "queued");
   const loading = running.filter((job) => job.status === "running" && /^load/.test(job.progress?.phase ?? ""));
   const oldest = Math.min(...waiting.map((job) => Date.parse(job.createdAt)));
+  const waitedMs = waiting.length > 0 ? Math.max(0, now - oldest) : 0;
   return {
     waiting: waiting.length,
     loading: loading.length,
     working: running.length - waiting.length - loading.length,
-    waitingForMs: waiting.length > 0 ? Math.max(0, now - oldest) : null,
+    waitingForMs: waitedMs >= WAIT_SHOWN_FROM_MS ? waitedMs : null,
   };
 }
 
@@ -120,6 +130,26 @@ const REFERENCE_SLOT_ID = "R01";
 /** True for the creator's own photo in the set, which belongs to no plan slot. */
 export function isReferencePhoto(entry: GalleryEntry): boolean {
   return !entry.slot && entry.item?.slotId === REFERENCE_SLOT_ID;
+}
+
+/** What a batch item the creator stopped carries as its error (terminate-jobs.js `STOPPED_REASON`). */
+const STOPPED_REASON = "stopped";
+
+/** A failed image the creator stopped, rather than one the worker could not make. */
+export function isStopped(item: Pick<DatasetItem, "status" | "error"> | null): boolean {
+  return item?.status === "failed" && item.error === STOPPED_REASON;
+}
+
+/**
+ * Where focus goes once tiles are removed: the first tile left after the first one
+ * removed, else the last one left before it, else nowhere (null). A removal from outside
+ * the gallery, such as the creator's own photo, hands focus to the first tile.
+ */
+export function focusAfterRemoval(order: readonly string[], removed: ReadonlySet<string>): string | null {
+  const first = order.findIndex((key) => removed.has(key));
+  const left = order.filter((key) => !removed.has(key));
+  if (first < 0) return left[0] ?? null;
+  return order.slice(first).find((key) => !removed.has(key)) ?? left.at(-1) ?? null;
 }
 
 /** The instruction an image is (re)generated from: the plan's, unless it only has its own. */
@@ -254,20 +284,23 @@ export function displayLabel(label: string): string {
  * What still stops Review moving on to training, as the words the disabled Continue
  * shows, or null when nothing does (the Subject stage's `continueBlocker` pattern).
  * Checked in the order training checks them (dataset-zip.js): every image made, enough
- * of them, and a caption on each, so the first gap is the one named.
+ * of them, and a caption on each, so the first gap is the one named. Images the creator
+ * stopped are named as stopped, unless some really failed. Images still being made here
+ * are ones redone one by one, so they are counted on their own.
  */
 export function reviewBlocker({
   loadFailed,
   counts,
-  progress,
+  stopped,
 }: {
   loadFailed: boolean;
   counts: ItemCounts;
-  progress: GenerationProgress;
+  /** How many of `counts.failed` the creator stopped. */
+  stopped: number;
 }): string | null {
   if (loadFailed) return t("dataset.blocker_not_loaded");
-  if (counts.failed > 0) return tCount("dataset.fix_failed", counts.failed);
-  if (counts.generating > 0) return t("dataset.generating", { done: progress.done, total: progress.total });
+  if (counts.failed > 0) return tCount(stopped === counts.failed ? "dataset.fix_stopped" : "dataset.fix_failed", counts.failed);
+  if (counts.generating > 0) return tCount("dataset.regenerating", counts.generating);
   if (counts.generated < MIN_TRAINING_IMAGES) return t("dataset.too_few", { minimum: MIN_TRAINING_IMAGES });
   if (counts.missingCaption > 0) return tCount("dataset.caption_first", counts.missingCaption);
   return null;

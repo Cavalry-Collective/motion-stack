@@ -19,7 +19,15 @@ import { workerFailureMessage } from "@/lib/error-message";
 import { BAND_RATIO, BAND_TITLE_KEY, captionFor } from "../wizard/composition-model";
 import { PlanFigure } from "../wizard/PlanFigure";
 import type { GalleryEntry, LikenessCriterion } from "./dataset-stage-model";
-import { displayLabel, formatScore, instructionFor, isWaiting, likenessCheck } from "./dataset-stage-model";
+import {
+  displayLabel,
+  formatScore,
+  instructionFor,
+  isReferencePhoto,
+  isStopped,
+  isWaiting,
+  likenessCheck,
+} from "./dataset-stage-model";
 import type { DatasetPhase } from "./stage-model";
 
 const CRITERION_KEY: Record<LikenessCriterion, MessageKey> = {
@@ -28,9 +36,6 @@ const CRITERION_KEY: Record<LikenessCriterion, MessageKey> = {
   physique: "likeness.physique",
   style: "likeness.style",
 };
-
-/** What a batch item the creator stopped says (terminate-jobs.js `STOPPED_REASON`). */
-const STOPPED_REASON = "stopped";
 
 /** How long a write may run before the drawer says it is slow (services/http.ts READ_TIMEOUT_MS). */
 export const SLOW_WRITE_MS = 10_000;
@@ -118,7 +123,12 @@ export function ImageDrawer({
     return () => clearTimeout(timer);
   }, [busy]);
 
-  const label = displayLabel(slot ? (slot.band ? captionFor(slot) : slot.label) : (item?.label ?? entry.key));
+  // The creator's own photo has no shot prompt and is never redrawn, so the drawer names
+  // it the way the Review bar does and leaves out what only a generated image has.
+  const yourPhoto = isReferencePhoto(entry);
+  const label = yourPhoto
+    ? t("dataset.reference_badge")
+    : displayLabel(slot ? (slot.band ? captionFor(slot) : slot.label) : (item?.label ?? entry.key));
   const rendered = phase === "generating" || phase === "review";
   const waiting = rendered && (!item || isWaiting(item));
   const failed = item?.status === "failed";
@@ -176,7 +186,7 @@ export function ImageDrawer({
         ) : null}
       </a>
     ) : (
-      <Thumb ratio={slot?.band ? BAND_RATIO[slot.band] : "square"} tone="plain" caption={rendered ? (waiting ? t("dataset.status_waiting") : failed ? t("dataset.status_failed") : t("dataset.not_generated")) : undefined} className="mx-auto w-(--slot-min)">
+      <Thumb ratio={slot?.band ? BAND_RATIO[slot.band] : "square"} tone="plain" caption={rendered ? (waiting ? t("dataset.status_waiting") : failed ? t(isStopped(item) ? "dataset.status_stopped" : "dataset.status_failed") : t("dataset.not_generated")) : undefined} className="mx-auto w-(--slot-min)">
         {!rendered && slot?.band && slot.attributes ? (
           <span className="absolute h-full w-full">
             <PlanFigure band={slot.band} attributes={slot.attributes} label={label} />
@@ -250,14 +260,15 @@ export function ImageDrawer({
     ) : null;
   const feedbackFor = (place: typeof feedbackAt) => (feedbackAt === place ? feedback : null);
 
-  const hasActions = phase === "instructions" || (phase === "review" && Boolean(item)) || canRemove;
+  const regenerateShown = phase === "review" && Boolean(item) && !yourPhoto;
+  const hasActions = phase === "instructions" || regenerateShown || canRemove;
 
   const body = (
     <>
       {slot?.band ? <p className="m-0 text-caption text-muted-foreground">{t(BAND_TITLE_KEY[slot.band])}</p> : null}
       {failed && item?.error ? (
         <p className="m-0 text-caption text-destructive">
-          {item.error === STOPPED_REASON ? t("dataset.status_stopped") : workerFailureMessage(item.error, "image")}
+          {isStopped(item) ? t("dataset.status_stopped") : workerFailureMessage(item.error, "image")}
         </p>
       ) : null}
 
@@ -308,7 +319,7 @@ export function ImageDrawer({
         </div>
       ) : null}
 
-      {phase !== "compose" ? (
+      {phase !== "compose" && !yourPhoto ? (
         <div className="grid gap-1">
           <Field label={t("dataset.instruction")}>
             <Textarea
@@ -362,7 +373,7 @@ export function ImageDrawer({
                   </Button>
                 </>
               ) : null}
-              {phase === "review" && item ? (
+              {regenerateShown ? (
                 <Button
                   size="sm"
                   busy={busyOn("regenerate-image")}
@@ -449,7 +460,7 @@ function LikenessDetail({ entry }: { entry: GalleryEntry }) {
         {check.criteria.map(({ criterion, score, threshold, passed }) => (
           <div key={criterion} className="contents">
             <dt className="text-muted-foreground">{t(CRITERION_KEY[criterion])}</dt>
-            <dd className={cn("m-0", !passed && "font-medium text-destructive")}>{formatScore(score)}</dd>
+            <dd className={cn("m-0", !passed && "font-medium text-warning")}>{formatScore(score)}</dd>
             <dd className="m-0 text-caption text-muted-foreground">
               {t(passed ? "likeness.passes" : "likeness.below", { threshold: formatScore(threshold) })}
             </dd>

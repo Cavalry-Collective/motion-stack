@@ -61,7 +61,7 @@ import type { SaveState } from "../wizard/WizardShell";
 import { CLOTHING_LABEL_KEY, ClothingChoice } from "./ClothingChoice";
 import { CompositionPhase } from "./CompositionPhase";
 import { ConnectAction } from "./ConnectAction";
-import { DatasetGallery } from "./DatasetGallery";
+import { DatasetGallery, tileOpenId } from "./DatasetGallery";
 import {
   MIN_TRAINING_IMAGES,
   bandProgress,
@@ -69,11 +69,14 @@ import {
   generationProgress,
   generationRampUp,
   addsReferencePhoto,
+  focusAfterRemoval,
   imagesToGenerate,
   runningBatch,
   instructionFor,
   isReferencePhoto,
+  isStopped,
   isWaiting,
+  likenessCheck,
   plannedFromAxes,
   resolvePhase,
   reviewBlocker,
@@ -87,7 +90,7 @@ import { drawerImage, tileImage, travelImage } from "./image-travel";
 import { InstructionsPhase } from "./InstructionsPhase";
 import { STICKY_STAGE_HEADER, StageMainAction } from "./StageMainAction";
 import { PlannerAdvanced } from "./PlannerAdvanced";
-import { ReviewPhase } from "./ReviewPhase";
+import { ReviewPhase, SelectionActions } from "./ReviewPhase";
 import { derivePhase } from "./stage-model";
 import type { DatasetPhase } from "./stage-model";
 import { useComposition } from "./use-composition";
@@ -186,8 +189,19 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     const opener = drawerOpener.current;
     setTimeout(() => opener?.isConnected && opener.focus(), 0);
   }
-  async function selectTile(key: string) {
-    if (key !== imageKey && imageKey && !(await mayLeaveDrawer())) return;
+  async function selectTile(picked: string) {
+    if (picked !== imageKey && imageKey && !(await mayLeaveDrawer())) return;
+    // A slot removal still open to Undo is sent first, since it renumbers the slots, and
+    // the picked tile is followed to its new id.
+    let key = picked;
+    if (pendingSlotRemovals.current.size > 0) {
+      try {
+        key = (await commitSlotRemovals())(picked);
+      } catch (cause) {
+        setError({ cause, fallback: "dataset.save_error", place: "bar" });
+        return;
+      }
+    }
     if (key === imageKey) {
       hideDrawer();
       return;
@@ -240,6 +254,16 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   const pendingRemovals = useRef(new Map<number, string[]>());
   const nextRemoval = useRef(0);
+  /**
+   * Planned images removed before anything is generated wait on Undo the same way. Slot
+   * ids renumber when one is deleted, so every pending batch is deleted together, and
+   * before any other change to the plan is sent.
+   */
+  const [hiddenSlotIds, setHiddenSlotIds] = useState<ReadonlySet<string>>(new Set());
+  const pendingSlotRemovals = useRef(new Map<number, { slotIds: string[]; dismiss: () => void }>());
+  /** A tile whose Open button takes focus once a removal has been drawn; null for the gallery itself. */
+  const focusAfterRemove = useRef<{ key: string | null } | null>(null);
+  const gallerySection = useRef<HTMLElement>(null);
   const showToast = useToast();
 
   const composed = workflow.type === COMPOSED_TYPE;
@@ -262,6 +286,14 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const items = useMemo(() => listedItems.filter((item) => !hiddenIds.has(item.id)), [listedItems, hiddenIds]);
   // The header's jobs menu reloads after each submit below, so new work is listed at once.
   const { reload: reloadJobs } = useJobsInFlight();
+  // The header's list polls slowly, so when jobs this screen follows end, it is asked
+  // again at once rather than reporting them as queued until its next poll.
+  const runningJobCount = runningGeneration(jobs).length;
+  const lastRunningJobCount = useRef(runningJobCount);
+  useEffect(() => {
+    if (runningJobCount < lastRunningJobCount.current) reloadJobs();
+    lastRunningJobCount.current = runningJobCount;
+  }, [runningJobCount, reloadJobs]);
   const captionJob = runningCaptionJob(jobs);
   if (Boolean(captionJob) !== captionJobSeen) setCaptionJobSeen(Boolean(captionJob));
   const captioning = captionRequest || Boolean(captionJob);
@@ -354,7 +386,8 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     // eslint-disable-next-line react-hooks/exhaustive-deps -- first-visit side effect
   }, [storedOnScreen, plan, hasItems, noReferences, uploaded]);
 
-  const plannedSlots = plan?.slots ?? [];
+  // A slot removed and still open to Undo is drawn and counted as gone.
+  const plannedSlots = (plan?.slots ?? []).filter((slot) => !hiddenSlotIds.has(slot.slotId));
   const slots = phase === "compose" && !composed ? plannedFromAxes(axesDraft) : plannedSlots;
   // A resubmitted image is settled once the list shows it waiting or on a new version.
   const settled = [...resubmitted].filter(([, { itemId, versionId }]) => {
@@ -395,6 +428,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const planPending = phase === "compose" && composed && !plan;
   const editedCount = plannedSlots.filter((slot) => slot.handEdited).length;
   const counts = countItems(items);
+  const stoppedCount = items.filter(isStopped).length;
   const progress = generationProgress(items);
   const now = useNow(RAMP_UP_CLOCK_MS);
   const rampUp = generationRampUp(jobs, now);
@@ -404,6 +438,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     setSaveState("saving");
     setError(null);
     try {
+      await commitSlotRemovals();
       applyWorkflow(await updateWorkflow(workflow.id, patch));
       setSaveState("saved");
       return true;
@@ -417,7 +452,10 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   function handleAxes(next: PlanAxis[]) {
     setAxesDraft(next);
     setSaveState("saving");
-    void composition.saveAxes(next);
+    void commitSlotRemovals().then(
+      () => composition.saveAxes(next),
+      (cause: unknown) => failSave("dataset.save_error", "bar")(cause),
+    );
   }
 
   /**
@@ -437,6 +475,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     setError(null);
     if (saves) setSaveState("saving");
     try {
+      await commitSlotRemovals();
       await action();
       if (saves) setSaveState("saved");
     } catch (cause) {
@@ -491,6 +530,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
       setError(null);
       let written: Plan;
       try {
+        await commitSlotRemovals();
         written = await writePrompts(true);
       } catch (cause) {
         setBusy(null);
@@ -587,6 +627,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     setError(null);
     if (saves) setSaveState("saving");
     try {
+      await commitSlotRemovals();
       await action();
       if (saves) setSaveState("saved");
     } catch (cause) {
@@ -628,6 +669,30 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     setHiddenIds((current) => new Set([...current].filter((id) => !ids.includes(id))));
   }
 
+  /**
+   * The removed tiles leave the gallery, so focus moves to the tile that takes their place,
+   * the one before them when they were last, or the gallery when none is left, rather than
+   * dropping to the top of the page.
+   */
+  function handOffFocus(removed: GalleryEntry[]) {
+    const keys = new Set(removed.map((entry) => entry.key));
+    if (imageKey && keys.has(imageKey)) {
+      drawerDirty.current = false;
+      hideDrawer();
+    }
+    const order = entries.filter((entry) => entry !== referencePhoto).map((entry) => entry.key);
+    focusAfterRemove.current = { key: focusAfterRemoval(order, keys) };
+  }
+  useEffect(() => {
+    // Waits for a sheet that held the removed image to go, since its focus trap would
+    // take the focus back.
+    const pending = focusAfterRemove.current;
+    if (!pending || drawerEntry) return;
+    focusAfterRemove.current = null;
+    const tile = pending.key ? document.getElementById(tileOpenId(pending.key)) : null;
+    (tile ?? gallerySection.current)?.focus();
+  });
+
   /** Takes images out of the set at once, with Undo in a toast instead of a confirm. */
   function removeImages(removed: GalleryEntry[]) {
     const ids = removed.flatMap((entry) => (entry.item ? [entry.item.id] : []));
@@ -637,23 +702,84 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     setHiddenIds((current) => new Set([...current, ...ids]));
     const keys = new Set(removed.map((entry) => entry.key));
     setTicked((current) => new Set([...current].filter((key) => !keys.has(key))));
-    if (imageKey && keys.has(imageKey)) {
-      drawerDirty.current = false;
-      hideDrawer();
-    }
+    handOffFocus(removed);
     showToast(tCount("dataset.removed", ids.length), {
-      action: { label: t("dataset.undo"), onAction: () => undoRemoval(batch) },
+      action: { label: t("dataset.undo"), onAction: () => undoRemoval(batch), undo: true },
       onClose: () => void deleteRemoval(batch),
     });
+  }
+
+  /**
+   * Sends every slot removal still open to Undo, latest slot first: ids are positional, so
+   * deleting a later slot leaves the earlier ids as they were. Their toasts close, since
+   * there is nothing left to undo. The renumbered plan and the end of the hiding land in
+   * one update, so a hidden id never hides the slot that took its number. Answers how an
+   * id from before maps to the same slot's id now.
+   */
+  async function commitSlotRemovals(): Promise<(slotId: string) => string> {
+    const unchanged = (slotId: string) => slotId;
+    const batches = [...pendingSlotRemovals.current.values()];
+    if (batches.length === 0) return unchanged;
+    pendingSlotRemovals.current.clear();
+    for (const { dismiss } of batches) dismiss();
+    const removed = new Set(batches.flatMap(({ slotIds: ids }) => ids));
+    const kept = (plan?.slots ?? []).filter((slot) => !removed.has(slot.slotId)).map((slot) => slot.slotId);
+    let next: Plan | null = null;
+    try {
+      for (const slotId of [...removed].sort().reverse()) {
+        next = composed ? await removePlanSlot(workflow.id, slotId) : await setPlanSlotSkipped(workflow.id, slotId, true);
+      }
+    } finally {
+      if (next) setPlan(next);
+      setHiddenSlotIds(new Set());
+    }
+    // A composed plan closes up in the same order; a skipped slot keeps its id.
+    const renumbered = composed && next ? new Map(kept.map((slotId, index) => [slotId, next.slots[index]?.slotId ?? slotId])) : null;
+    return (slotId) => renumbered?.get(slotId) ?? slotId;
+  }
+
+  function undoSlotRemoval(batch: number) {
+    const pending = pendingSlotRemovals.current.get(batch);
+    if (!pending) return;
+    pendingSlotRemovals.current.delete(batch);
+    setHiddenSlotIds((current) => new Set([...current].filter((id) => !pending.slotIds.includes(id))));
+  }
+
+  /** Takes a planned image out of the plan at once, with the same Undo as a generated one. */
+  function removeSlot(entry: GalleryEntry) {
+    if (!entry.slot) return;
+    const slotIds = [entry.slot.slotId];
+    const batch = nextRemoval.current++;
+    setHiddenSlotIds((current) => new Set([...current, ...slotIds]));
+    handOffFocus([entry]);
+    const dismiss = showToast(tCount("dataset.removed", 1), {
+      action: { label: t("dataset.undo"), onAction: () => undoSlotRemoval(batch), undo: true },
+      onClose: () =>
+        void commitSlotRemovals().catch((cause: unknown) => setError({ cause, fallback: "dataset.save_error", place: "bar" })),
+    });
+    pendingSlotRemovals.current.set(batch, { slotIds, dismiss });
   }
 
   // Leaving the stage ends every Undo window: what was removed is deleted then.
   useEffect(() => {
     const pending = pendingRemovals.current;
+    const pendingSlots = pendingSlotRemovals.current;
     return () => {
       for (const ids of pending.values()) for (const id of ids) void deleteItem(id).catch(() => undefined);
       pending.clear();
+      const slotIds = [...pendingSlots.values()].flatMap(({ slotIds: ids }) => ids).sort().reverse();
+      pendingSlots.clear();
+      void slotIds
+        .reduce(
+          (previous, slotId) =>
+            previous.then(() =>
+              composed ? removePlanSlot(workflow.id, slotId) : setPlanSlotSkipped(workflow.id, slotId, true),
+            ),
+          Promise.resolve<unknown>(null),
+        )
+        .catch(() => undefined);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, on leaving the stage
   }, []);
 
   function regenerateImages(chosen: GalleryEntry[]) {
@@ -683,19 +809,10 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     });
   }
 
-  async function removeEntry(entry: GalleryEntry) {
-    if (entry.item) {
-      removeImages([entry]);
-      return;
-    }
-    if (!entry.slot) return;
-    const slotId = entry.slot.slotId;
-    await withTile(entry.key, "dataset.save_error", async () => {
-      // A composed slot can be dropped; an axis plan's combination is skipped instead.
-      applyPlan(composed ? await removePlanSlot(workflow.id, slotId) : await setPlanSlotSkipped(workflow.id, slotId, true));
-      drawerDirty.current = false;
-      hideDrawer();
-    });
+  // A composed slot is dropped; an axis plan's combination is skipped instead.
+  function removeEntry(entry: GalleryEntry) {
+    if (entry.item) removeImages([entry]);
+    else removeSlot(entry);
   }
 
   /**
@@ -725,10 +842,23 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     : generating
       ? t("dataset.generating", loaded ? progress : { done: byStatus.generated ?? 0, total: workflow.itemSummary.total })
       : status === "ready" || status === "error"
-        ? reviewBlocker({ loadFailed: status === "error", counts, progress })
+        ? reviewBlocker({ loadFailed: status === "error", counts, stopped: stoppedCount })
         : null;
+  const tickedEntries = entries.filter((entry) => entry.item && ticked.has(entry.key));
   const primary = (
     <>
+      {phase === "review" && tickedEntries.length > 0 ? (
+        <SelectionActions
+          count={tickedEntries.length}
+          disabled={busy !== null || counts.generating > 0}
+          onRegenerate={() => {
+            regenerateImages(tickedEntries);
+            setTicked(new Set());
+          }}
+          onRemove={() => removeImages(tickedEntries)}
+          onClear={() => setTicked(new Set())}
+        />
+      ) : null}
       {continueBlocker ? (
         <span
           id={CONTINUE_BLOCKER_ID}
@@ -785,7 +915,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     />
   );
 
-  const tickedEntries = entries.filter((entry) => entry.item && ticked.has(entry.key));
   // Counts show only for a problem: a set that holds fewer images than were planned.
   const plannedImages = plan ? plannedCount(plannedSlots) : 0;
   const keptImages = entries.filter((entry) => entry.slot && entry.item).length;
@@ -835,6 +964,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         <div>
           <Button
             busy={busy === "stopping"}
+            reserveSpinner
             disabled={busy !== "stopping" && runningGeneration(jobs).length === 0}
             onClick={() => void stop()}
           >
@@ -857,6 +987,11 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         }
         rampUp={rampUp}
         failedCount={counts.failed}
+        stoppedCount={stoppedCount}
+        likenessShown={entries.some((entry) => {
+          const check = likenessCheck(entry.item);
+          return check !== null && check.status !== "unavailable";
+        })}
         missingCaptions={counts.missingCaption}
         captionProgress={captioning ? { done: counts.captioned, total: counts.generated } : null}
         disabled={busy !== null || counts.generating > 0}
@@ -864,13 +999,6 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
         onRetryFailed={() => void retryFailed()}
         onWriteCaptions={() => void writeCaptions()}
         shortfall={shortfall}
-        selectedCount={tickedEntries.length}
-        onRegenerateSelected={() => {
-          regenerateImages(tickedEntries);
-          setTicked(new Set());
-        }}
-        onRemoveSelected={() => removeImages(tickedEntries)}
-        onClearSelection={() => setTicked(new Set())}
       />
       </>
     );
@@ -936,7 +1064,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
           { saves: false },
         )
       }
-      onRemove={() => void removeEntry(drawerEntry)}
+      onRemove={() => removeEntry(drawerEntry)}
     />
   ) : null;
 
@@ -1010,11 +1138,20 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
       ) : (
         <SplitWithDrawer drawer={drawer} overlay>
           <Card asChild>
-            <section className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-busy={busy !== null || undefined}>
+            <section
+              ref={gallerySection}
+              tabIndex={-1}
+              // While the drawer floats over the card's right side, the bar and the gallery
+              // keep clear of it: the tiles reflow into fewer columns rather than sit,
+              // still focusable, under the panel.
+              className={cn(
+                "grid grid-cols-[minmax(0,1fr)] gap-3 outline-none",
+                drawer && "lg:pr-[calc(var(--drawer-width)+var(--spacing-3))]",
+              )}
+              aria-busy={busy !== null || undefined}
+            >
               {showBar ? (
-                // While the drawer floats over the card's right side, the bar keeps its
-                // controls clear of it.
-                <Inset className={cn("grid gap-3 py-(--box-padding)", drawer && "lg:pr-[calc(var(--drawer-width)+var(--spacing-3))]")}>
+                <Inset className="grid gap-3 py-(--box-padding)">
                   {bar}
                   {phase === "compose" || phase === "instructions" ? (
                     <Disclosure

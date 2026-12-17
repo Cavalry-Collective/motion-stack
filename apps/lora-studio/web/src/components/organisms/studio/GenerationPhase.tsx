@@ -74,7 +74,11 @@ export function RampUpLine({ rampUp }: { rampUp: RampUp }) {
   const parts = [
     working > 0 ? tCount("dataset.ramp_working", working) : null,
     loading > 0 ? tCount("dataset.ramp_loading", loading) : null,
-    waiting > 0 ? tCount("dataset.ramp_waiting", waiting, { wait: formatWait(waitingForMs ?? 0) }) : null,
+    waiting > 0
+      ? waitingForMs === null
+        ? t("dataset.ramp_waiting_brief")
+        : tCount("dataset.ramp_waiting", waiting, { wait: formatWait(waitingForMs) })
+      : null,
   ].filter((part): part is string => part !== null);
   if (parts.length === 0) return null;
   return (
