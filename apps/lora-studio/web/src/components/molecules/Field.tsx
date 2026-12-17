@@ -118,7 +118,9 @@ export function Field({
         </Label>
         {help ? (
           <>
-            <Tooltip content={help} open={helpOpen} onOpenChange={setHelpOpen}>
+            {/* Beside the mark, top-aligned with it: above, the tip would cover the field
+                before this one, and to the left it could cross into a side rail. */}
+            <Tooltip content={help} side="right" align="start" open={helpOpen} onOpenChange={setHelpOpen}>
               <button
                 type="button"
                 aria-label={t("field.help_aria")}
