@@ -107,6 +107,66 @@ describe("Toast", () => {
     expect(onAction).toHaveBeenCalledTimes(1);
   });
 
+  it("presses an Undo action on Ctrl+Z or ⌘Z while it is open, outside a text field, and holds its time while focused", async () => {
+    vi.useFakeTimers();
+    const onAction = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ToastProvider label="Notification">
+        <input aria-label="Name" />
+        <Trigger message="Removed" options={{ action: { label: "Undo", onAction, undo: true }, onClose }} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Show Removed" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    // In a text field the key undoes typing, not the removal.
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Name" }), { key: "z", ctrlKey: true });
+    expect(onAction).not.toHaveBeenCalled();
+
+    // Focus on the action holds the toast open past its time.
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(undo.getAttribute("aria-keyshortcuts")).toBe("Control+Z Meta+Z");
+    act(() => undo.focus());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(TOAST_WITH_ACTION_DURATION_MS + 1000);
+    });
+    expect(toastList()).toHaveLength(1);
+
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toastList()).toHaveLength(0);
+  });
+
+  it("closes from the caller without running the close step", async () => {
+    const onClose = vi.fn();
+    let dismiss = () => {};
+    function Caller() {
+      const showToast = useToast();
+      return (
+        <button type="button" onClick={() => (dismiss = showToast("Removed", { onClose }))}>
+          Show
+        </button>
+      );
+    }
+    render(
+      <ToastProvider label="Notification">
+        <Caller />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    await waitFor(() => expect(toastList()).toHaveLength(1));
+    act(() => dismiss());
+    await waitFor(() => expect(toastList()).toHaveLength(0));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("refuses to run outside its provider, so a missing mount fails loudly", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() => render(<Trigger message="Orphan" />)).toThrow(/ToastProvider/);

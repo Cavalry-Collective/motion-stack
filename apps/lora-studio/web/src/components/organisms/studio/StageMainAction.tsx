@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
@@ -18,8 +19,27 @@ export const STICKY_STAGE_HEADER =
   "lg:sticky lg:top-[0px] lg:z-chrome lg:-mt-3 lg:border-b lg:border-border lg:bg-muted lg:py-3";
 
 export function StageMainAction({ children, className }: { children: ReactNode; className?: string }) {
+  // While the bar floats over the bottom of the screen, its height is published as
+  // `--stage-action-clearance`, so toasts rise clear of it. It is measured rather than
+  // derived from tokens, because a reason line or the selection actions make it taller.
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      const floating = getComputedStyle(bar).position === "fixed";
+      root.style.setProperty("--stage-action-clearance", floating ? `${bar.offsetHeight}px` : "0px");
+    });
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--stage-action-clearance");
+    };
+  }, []);
   return (
     <div
+      ref={barRef}
       data-stage-main-action
       className={cn(
         "max-lg:fixed max-lg:inset-x-[0px] max-lg:bottom-[0px] max-lg:z-chrome",
