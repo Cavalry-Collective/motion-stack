@@ -15,7 +15,7 @@ import { cn } from "@/lib/cn";
  * `lg` the action is already pinned to the bottom (StageMainAction), so the header scrolls.
  */
 export const STICKY_STAGE_HEADER =
-  "lg:sticky lg:top-[0px] lg:z-chrome lg:-mt-3 lg:border-b lg:border-border lg:bg-background lg:py-3";
+  "lg:sticky lg:top-[0px] lg:z-chrome lg:-mt-3 lg:border-b lg:border-border lg:bg-muted lg:py-3";
 
 export function StageMainAction({ children, className }: { children: ReactNode; className?: string }) {
   return (

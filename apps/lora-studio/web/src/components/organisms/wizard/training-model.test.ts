@@ -6,6 +6,7 @@ import {
   availableCheckpointIds,
   estimatePreview,
   estimateTraining,
+  formatLearningRate,
   formatMinutes,
   formatUsd,
   hasSucceededRun,
@@ -100,7 +101,7 @@ describe("estimateTraining / estimatePreview", () => {
   });
 });
 
-describe("formatMinutes / formatUsd", () => {
+describe("formatMinutes / formatUsd / formatLearningRate", () => {
   it("renders sub-minute durations in seconds", () => {
     expect(formatMinutes(45)).toBe("45s");
   });
@@ -111,6 +112,12 @@ describe("formatMinutes / formatUsd", () => {
 
   it("formats a dollar amount to two decimals", () => {
     expect(formatUsd(1.2)).toBe("$1.20");
+  });
+
+  it("writes a learning rate in exponent form, as trainer configs do", () => {
+    expect(formatLearningRate(0.0001)).toBe("1e-4");
+    expect(formatLearningRate(5e-5)).toBe("5e-5");
+    expect(formatLearningRate(0.00015)).toBe("1.5e-4");
   });
 });
 

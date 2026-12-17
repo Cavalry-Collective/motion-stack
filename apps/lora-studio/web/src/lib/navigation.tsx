@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from "react";
-import type { AnchorHTMLAttributes } from "react";
+import type { AnchorHTMLAttributes, Ref } from "react";
 import { Link as RouterLink, useBlocker, useLocation, useNavigate, useViewTransitionState } from "react-router";
 import type { Blocker } from "react-router";
 
@@ -19,7 +19,12 @@ export function Link({
   replace,
   viewTransition,
   ...props
-}: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { href: string; replace?: boolean; viewTransition?: boolean }) {
+}: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
+  href: string;
+  replace?: boolean;
+  viewTransition?: boolean;
+  ref?: Ref<HTMLAnchorElement>;
+}) {
   return <RouterLink to={href} replace={replace} viewTransition={viewTransition} {...props} />;
 }
 

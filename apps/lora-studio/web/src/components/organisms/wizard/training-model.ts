@@ -78,6 +78,11 @@ export function formatUsd(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
+/** A learning rate the way trainer configs write it: 1e-4, 5e-5, 1.5e-4. */
+export function formatLearningRate(lr: number): string {
+  return lr.toExponential();
+}
+
 export function totalEstimate(estimates: Estimate[]): Estimate {
   return estimates.reduce(
     (total, estimate) => ({ seconds: total.seconds + estimate.seconds, usd: total.usd + estimate.usd }),

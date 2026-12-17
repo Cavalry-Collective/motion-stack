@@ -1,6 +1,6 @@
 import { Slot } from "@radix-ui/react-slot";
 import { type VariantProps, cva } from "class-variance-authority";
-import type { HTMLAttributes } from "react";
+import type { HTMLAttributes, Ref } from "react";
 
 import { cn } from "@/lib/cn";
 
@@ -25,6 +25,7 @@ export type CardProps = HTMLAttributes<HTMLDivElement> &
   VariantProps<typeof card> & {
     /** Lets the card *be* the form/article it contains, as the mockups do. */
     asChild?: boolean;
+    ref?: Ref<HTMLDivElement>;
   };
 
 export function Card({ className, padding, asChild = false, ...props }: CardProps) {

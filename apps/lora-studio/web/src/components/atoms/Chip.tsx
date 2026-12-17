@@ -2,8 +2,8 @@ import type { ButtonHTMLAttributes } from "react";
 
 import { cn } from "@/lib/cn";
 
-/** The one chip shape — design/app.css `.chip`. Both chips below wear it. */
-const chipClassName = [
+/** The one chip shape — design/app.css `.chip`. Both chips below wear it, and so does ChoiceChips. */
+export const chipClassName = [
   "inline-flex items-center gap-1 whitespace-nowrap",
   "rounded-round border border-border bg-muted px-2 py-1",
   "text-caption font-medium text-foreground no-underline",
