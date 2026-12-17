@@ -46,9 +46,11 @@ const button = cva(
           "border-transparent bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted",
           boxlessDisabled,
         ],
-        /** Quiet red text: a destructive action that is not the point of the view. */
+        /** A destructive action that is not the point of the view. It reads neutral until
+            hovered or focused and only then turns red, so a row of them does not repeat
+            the brand red that marks the view's one primary action. */
         danger: [
-          "border-transparent bg-transparent text-destructive hover:bg-destructive-subtle hover:text-destructive active:bg-destructive-subtle",
+          "border-transparent bg-transparent text-muted-foreground hover:bg-destructive-subtle hover:text-destructive focus-visible:text-destructive active:bg-destructive-subtle",
           boxlessDisabled,
         ],
         /** Filled red: the action that confirms a destructive step, as in ConfirmDialog.
