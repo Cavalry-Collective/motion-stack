@@ -20,7 +20,9 @@ export function SectionHead({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-baseline gap-3", className)}>
+    // justify-between rather than an auto margin on the trail: when the trail wraps
+    // under the title on a phone, it starts at the left edge instead of floating right.
+    <div className={cn("flex flex-wrap items-baseline justify-between gap-3", className)}>
       {typeof title === "string" ? (
         <Heading className="m-0 font-display text-300 leading-tight font-bold tracking-tight">
           {title}
@@ -29,7 +31,7 @@ export function SectionHead({
         title
       )}
       {trail ? (
-        <span className="ml-auto flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+        <span className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
           {trail}
         </span>
       ) : null}
