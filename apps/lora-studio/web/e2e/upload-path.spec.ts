@@ -66,17 +66,27 @@ test("Upload path: images to a trained, tested LoRA", async ({ page }) => {
     await expect(matrix.getByRole("rowheader", { name: "e2eshot in the snow" })).toBeVisible();
     await expect(matrix.getByRole("img")).toHaveCount(9);
     // Training rendered its test at every checkpoint it saved.
-    await expect(page.getByRole("button", { name: /^E\d+/ })).toHaveCount(5);
+    await expect(page.getByRole("radio", { name: /^E\d+/ })).toHaveCount(5);
     await expect(page.getByRole("link", { name: "Download E10 (.safetensors)" })).toBeVisible();
     // A thumbs-down asks what is wrong, and an earlier checkpoint is the free fix for overfitting.
     await matrix.getByRole("button", { name: "Thumbs down: e2eshot in the snow, weight 0.8" }).click();
     const wrong = page.getByRole("region", { name: "What's wrong?" });
-    await expect(wrong.getByRole("button", { name: "Weak likeness (underfit)" })).toBeFocused();
-    await wrong.getByRole("button", { name: "Rigid, ignores the prompt (overfit)" }).click();
+    await expect(wrong.getByRole("radio", { name: "Weak likeness (underfit)" })).toBeFocused();
+    await wrong.getByRole("radio", { name: "Rigid, ignores the prompt (overfit)" }).click();
     await wrong.getByRole("button", { name: "Find a fix" }).click();
-    await page.getByRole("button", { name: "Use epoch 8 at 0.8" }).click();
+    // The offer opens under the row, in view, with focus on its action.
+    const use = matrix.getByRole("button", { name: "Use epoch 8 at 0.8" });
+    await expect(use).toBeFocused();
+    await expect(use).toBeInViewport();
+    await use.click();
     await expect(page.getByText("Version 1 · picked: epoch 8 at weight 0.8")).toBeVisible();
+    await expect(page.getByText("Version 1 · picked: epoch 8 at weight 0.8")).toBeFocused();
     await expect(page.getByRole("table", { name: "Test renders at epoch 8" })).toBeVisible();
+    // The checkpoint on view is kept in the address, so a refresh opens it again.
+    await page.getByRole("radio", { name: /^E6/ }).click();
+    await expect(page).toHaveURL(/[?&]epoch=6/);
+    await page.reload();
+    await expect(page.getByRole("table", { name: "Test renders at epoch 6" })).toBeVisible();
     // The creator says what they want in their own words; Render writes the prompt and
     // renders it at three weights with the picked checkpoint.
     await page.waitForLoadState("networkidle");

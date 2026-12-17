@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { Ref } from "react";
 
 import { ExternalLink } from "lucide-react";
 
@@ -47,6 +48,7 @@ import { useConnections } from "@/lib/use-connections";
 
 import {
   estimateTraining,
+  formatLearningRate,
   formatMinutes,
   formatUsd,
   latestRunForTarget,
@@ -66,6 +68,9 @@ import { runPercent, secondsLeft, trainPhase } from "./train-stage-model";
 import { workerActivity } from "./worker-activity";
 import { WorkerActivityLine } from "./WorkerActivityLine";
 import { ConnectAction } from "./ConnectAction";
+import { CARD_HEADING, TEXT_LINK } from "./card-text";
+
+const formatCount = (count: number) => new Intl.NumberFormat("en-US").format(count);
 
 /** How often a waiting run's clock ticks. */
 const ACTIVITY_CLOCK_MS = 1000;
@@ -172,16 +177,16 @@ export function TrainStage({
     );
   }
 
-  function minutesFor(checkpoint: Checkpoint): string | null {
+  /** What training on a checkpoint takes before it is pressed: time, cost and steps. */
+  function estimateFor(checkpoint: Checkpoint): { cost: string; steps: string } | null {
     const params = paramsFor(checkpoint);
-    return params
-      ? formatMinutes(
-          estimateTraining(
-            checkpoint.family,
-            resolveTotalSteps(imageCount, params),
-          ).seconds,
-        )
-      : null;
+    if (!params) return null;
+    const steps = resolveTotalSteps(imageCount, params);
+    const estimate = estimateTraining(checkpoint.family, steps);
+    return {
+      cost: t("train.summary_cost_value", { time: formatMinutes(estimate.seconds), usd: formatUsd(estimate.usd) }),
+      steps: t("train.estimate_steps", { steps: formatCount(steps) }),
+    };
   }
 
   /**
@@ -240,6 +245,7 @@ export function TrainStage({
       () => void train(),
       async () => {
         await startTraining(workflow.id, { target_ids: [target!.id] });
+        revealProgress.current = true;
         reloadRuns();
         // So the header's jobs menu lists the new run now, not at its next poll.
         reloadJobs();
@@ -305,6 +311,19 @@ export function TrainStage({
     unrated?.querySelector("button")?.focus({ preventScroll: true });
   }
   const rateFirstPressed = useRef(false);
+
+  // A run just started from this screen: once its progress card is drawn, the card is
+  // scrolled to and takes focus, since the control that started it is gone.
+  const progressCard = useRef<HTMLDivElement>(null);
+  const revealProgress = useRef(false);
+  useEffect(() => {
+    if (phase !== "training" || !revealProgress.current) return;
+    const card = progressCard.current;
+    if (!card) return;
+    revealProgress.current = false;
+    card.scrollIntoView?.({ block: "start" });
+    card.focus({ preventScroll: true });
+  }, [phase]);
 
   const targetName = target?.checkpointDisplay ?? target?.checkpointId ?? "";
   // Until the runs are known, Train cannot say whether this LoRA is untrained, training
@@ -434,10 +453,10 @@ export function TrainStage({
 
       {phase === "training" && latest && target ? (
         <TrainingProgress
+          ref={progressCard}
           run={latest}
           target={target}
           imageCount={imageCount}
-          paramsHref={paramsHref}
           version={latest.runNumber}
         />
       ) : null}
@@ -465,10 +484,9 @@ export function TrainStage({
           results={results}
           onPick={(choice) => pick(choice)}
           onTrainStarted={() => {
+            revealProgress.current = true;
             reloadRuns();
             reloadJobs();
-            // The new version's progress card opens at the top of the stage.
-            document.querySelector("h1")?.scrollIntoView?.({ block: "start" });
           }}
         />
       ) : null}
@@ -485,9 +503,12 @@ export function TrainStage({
 
       <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <SectionHead
-          as="h2"
-          title={t("train.checkpoints")}
-          trail={<Link href={paramsHref}>{t("train.params_link")}</Link>}
+          title={<h2 className={CARD_HEADING}>{t("train.checkpoints")}</h2>}
+          trail={
+            <Link href={paramsHref} className={TEXT_LINK}>
+              {t("train.params_link")}
+            </Link>
+          }
         />
         {status === "loading" ? (
           <SkeletonGroup>
@@ -537,8 +558,15 @@ export function TrainStage({
                 {checkpoints.map((checkpoint) => {
                   const chosen = chosenCheckpointId === checkpoint.id;
                   const params = paramsFor(checkpoint);
-                  const time = minutesFor(checkpoint);
-                  const timeText = time ? t("train.time", { time }) : "—";
+                  const estimate = estimateFor(checkpoint);
+                  const estimateText = estimate ? (
+                    <>
+                      {estimate.cost}
+                      <SubRow className="tabular-nums">{estimate.steps}</SubRow>
+                    </>
+                  ) : (
+                    "—"
+                  );
                   const runStatus =
                     chosen && latest ? (
                       <RunStatus
@@ -555,8 +583,10 @@ export function TrainStage({
                     <tr
                       key={checkpoint.id}
                       className={cn(
-                        chosen && "bg-accent",
-                        selectable && "cursor-pointer hover:bg-accent",
+                        // The choice is marked by its radio and a bar down the row's left edge;
+                        // the row keeps the card's surface, so its links keep their contrast.
+                        chosen && "[&>td:first-child]:shadow-[inset_var(--border-2)_0_0_0_var(--foreground)]",
+                        selectable && !chosen && "cursor-pointer hover:bg-accent",
                       )}
                       onClick={(event) => {
                         if (
@@ -603,7 +633,7 @@ export function TrainStage({
                               name: checkpoint.display,
                               site: pageSite(checkpoint.pageUrl),
                             })}
-                            className="inline-flex items-center gap-1 text-caption"
+                            className={cn(TEXT_LINK, "inline-flex items-center gap-1")}
                           >
                             {pageSite(checkpoint.pageUrl)}
                             <ExternalLink
@@ -618,7 +648,7 @@ export function TrainStage({
                         {/* A phone has no room for the Time and Status columns, so the row's own line carries them. */}
                         <SubRow className="sm:hidden">
                           {runStatus ?? (
-                            <span className="tabular-nums">{timeText}</span>
+                            <span className="tabular-nums">{estimate?.cost ?? "—"}</span>
                           )}
                         </SubRow>
                       </TableCell>
@@ -627,13 +657,13 @@ export function TrainStage({
                           ? t("train.recipe", {
                               epochs: params.epochs,
                               dim: params.network_dim,
-                              lr: params.lr,
+                              lr: formatLearningRate(params.lr),
                               resolution: params.resolution,
                             })
                           : "—"}
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums max-sm:hidden">
-                        {timeText}
+                        {estimateText}
                       </TableCell>
                       <TableCell className="max-sm:hidden">
                         {runStatus}
@@ -707,7 +737,8 @@ function RunStatus({
       </span>
     );
   }
-  return <RunActivity run={run} />;
+  // While a run is on its way, its progress card and the header carry the progress.
+  return <Badge intent="info">{t("train.status_training")}</Badge>;
 }
 
 function roundedPercent(run: Run): number | null {
@@ -751,40 +782,21 @@ function RunActivityLine({ run }: { run: Run }) {
   );
 }
 
-/** A run still on its way: waiting for a GPU, getting ready, training or saving. */
-function RunActivity({ run }: { run: Run }) {
-  const now = useNow(ACTIVITY_CLOCK_MS);
-  const activity = workerActivity(run, now);
-  if (!activity) return null;
-  const pct = roundedPercent(run);
-  return (
-    <span aria-live="polite" className="grid min-w-(--table-col-sm) gap-1">
-      <WorkerActivityLine
-        activity={activity}
-        working={trainingProgressText(run)}
-      />
-      {activity.kind === "working" && pct !== null ? (
-        <ProgressBar intent="info" value={pct} label={`${pct}%`} active />
-      ) : null}
-    </span>
-  );
-}
-
 /**
  * A version on its way: how far it has got, what it learns from and with which
  * settings, by their technical names, and what it costs.
  */
 function TrainingProgress({
+  ref,
   run,
   target,
   imageCount,
-  paramsHref,
   version,
 }: {
+  ref: Ref<HTMLDivElement>;
   run: Run;
   target: TrainingTarget;
   imageCount: number;
-  paramsHref: string;
   version: number;
 }) {
   const params = (run.trainedWith?.params as TrainingParams | undefined) ?? target.params;
@@ -794,21 +806,21 @@ function TrainingProgress({
   const epoch = run.progress?.epoch ?? 0;
   const pct = roundedPercent(run);
   const step = run.progress?.step ?? null;
-  const count = (value: number) => new Intl.NumberFormat("en-US").format(value);
   return (
-    <Card className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-live="polite">
-      <SectionHead
-        as="h2"
-        title={t("train.progress_title", { version })}
-        trail={<Link href={paramsHref}>{t("train.params_link")}</Link>}
-      />
+    <Card
+      ref={ref}
+      tabIndex={-1}
+      className="grid grid-cols-[minmax(0,1fr)] gap-3 scroll-mt-3 lg:scroll-mt-[calc(var(--spacing-6)*2)]"
+      aria-live="polite"
+    >
+      <h2 className={CARD_HEADING}>{t("train.progress_title", { version })}</h2>
       <p className="m-[0px] text-300 font-semibold tabular-nums">
         {step !== null && run.progress?.total
           ? t("train.progress_steps", {
               epoch,
               total: run.progress.total,
-              step: count(step),
-              steps: count(totalSteps),
+              step: formatCount(step),
+              steps: formatCount(totalSteps),
             })
           : t("train.progress_starting")}
       </p>
@@ -817,11 +829,11 @@ function TrainingProgress({
         {[
           [t("train.summary_dataset"), photoRepeats > 0 ? t("train.summary_images_photo", { count: imageCount, repeats: photoRepeats }) : t("train.summary_images", { count: imageCount })],
           [t("train.summary_base"), target.checkpointDisplay ?? target.checkpointId],
-          ["rank", String(params.network_dim)],
-          ["LR", String(params.lr)],
-          ["batch", String(params.batch_size)],
+          [t("train.summary_rank"), String(params.network_dim)],
+          [t("train.summary_lr"), formatLearningRate(params.lr)],
+          [t("train.summary_batch"), String(params.batch_size)],
           [t("train.summary_save_every"), t("train.summary_epochs", { count: params.save_every })],
-          [t("train.summary_steps"), count(totalSteps)],
+          [t("train.summary_steps"), formatCount(totalSteps)],
           [t("train.summary_cost"), t("train.summary_cost_value", { time: formatMinutes(estimate.seconds), usd: formatUsd(estimate.usd) })],
         ].map(([term, value]) => (
           <div key={term} className="grid min-w-[0px] gap-1">

@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 
 import { Button } from "@/components/atoms/Button";
 import { Card } from "@/components/atoms/Card";
-import { Chip } from "@/components/atoms/Chip";
+import { Skeleton } from "@/components/atoms/Skeleton";
 import { ErrorText } from "@/components/atoms/ErrorText";
 import { Label } from "@/components/atoms/Label";
 import { Textarea } from "@/components/atoms/Textarea";
 import { ActionError } from "@/components/molecules/ActionError";
 import { Banner } from "@/components/molecules/Banner";
+import { ChoiceChips } from "@/components/molecules/ChoiceChips";
 import { ErrorState } from "@/components/molecules/ErrorState";
-import { SkeletonTiles } from "@/components/molecules/SkeletonGroup";
+import { SkeletonGroup } from "@/components/molecules/SkeletonGroup";
 import { t } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -28,11 +29,16 @@ import type { RetrainProposal, Run, TrainingTarget } from "@/services/training";
 import type { WorkflowDetail } from "@/services/workflows";
 
 import { SWEEP_WEIGHTS } from "../wizard/preview-model";
-import { estimateTraining, formatMinutes, formatUsd } from "../wizard/training-model";
+import { estimateTraining, formatLearningRate, formatMinutes, formatUsd } from "../wizard/training-model";
+import { useUrlState } from "../wizard/use-url-state";
+import { CARD_HEADING, CARD_INTRO, TEXT_LINK } from "./card-text";
 import { formatScore } from "./dataset-stage-model";
 import { freeFix, matrixRows, renderAt } from "./train-results-model";
 import type { Choice, MatrixRow } from "./train-results-model";
 import type { TrainResults as Results, Verdict } from "./use-train-results";
+
+/** An offer sits on the same quiet surface as the What's wrong panel it replaces: a choice, not a status. */
+const OFFER = "rounded-2 bg-muted p-3";
 
 /** Feedback notes are one short line the creator can read back. */
 const NOTE_MAX_LENGTH = 300;
@@ -45,12 +51,18 @@ const REASON_KEY: Record<RatingReason, MessageKey> = {
 };
 
 const weightLabel = (weight: number) => weight.toFixed(1);
+
+/** The test grid: prompts down the side, a column per weight; on a phone the prompt spans the row above its renders. */
+const MATRIX_GRID = "grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-[minmax(140px,180px)_repeat(3,minmax(0,190px))] sm:gap-x-3";
 const formatCount = (count: number) => new Intl.NumberFormat("en-US").format(count);
 
 /** What the creator is saying is wrong: one render, or the version as a whole from Train again…. */
 type Complaint = { batchId: string | null; pathname: string | null; rowKey: string | null; prompt: string | null };
-/** The fix offered for a reason: a free one first, then, once declined or when none exists, a new version. */
-type Fix = { reason: RatingReason; prompt: string | null; candidate: Choice | null; declined: boolean };
+/**
+ * The fix offered for a reason: a free one first, then, once declined or when none exists,
+ * a new version. It opens where What's wrong was, under the row it is about.
+ */
+type Fix = { reason: RatingReason; prompt: string | null; rowKey: string | null; candidate: Choice | null; declined: boolean };
 
 /**
  * "How does it look?": the version that ships, its saved checkpoints, and its training
@@ -76,10 +88,17 @@ export function TrainResults({
 }) {
   const { status, error, reload, current, test, epochs, likeness, picked, ratingError } = results;
   const likenessOf = new Map(likeness.map((checkpoint) => [checkpoint.epoch, checkpoint.best]));
-  const [viewed, setViewed] = useState<number | null>(null);
+  // The checkpoint on view and the open comparison live in the address, so a refresh or a
+  // shared link opens the same view. Read from it alone, so they change in one update.
+  const [epochParam, setEpochParam] = useUrlState("epoch");
+  const [compareParam, setCompareParam] = useUrlState("compare");
+  const viewed = epochParam === null ? null : Number(epochParam);
   const viewedEpoch = viewed !== null && epochs.includes(viewed) ? viewed : picked.epoch;
+  const setViewed = (epoch: number) => setEpochParam(String(epoch));
   const rows = matrixRows(test, viewedEpoch);
-  const [comparing, setComparing] = useState(false);
+  const rowKeys = new Set(rows.map((row) => row.key));
+  const comparing = compareParam === "1";
+  const pickedLine = useRef<HTMLParagraphElement>(null);
   const [complaint, setComplaint] = useState<Complaint | null>(null);
   const [fix, setFix] = useState<Fix | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
@@ -87,19 +106,28 @@ export function TrainResults({
   const currentRun = runs.find((run) => run.id === current?.runId) ?? null;
   const latestRun = runs.filter((run) => run.targetId === target.id).sort((a, b) => b.runNumber - a.runNumber)[0] ?? null;
 
-  async function pick(choice: Choice) {
+  /**
+   * Ships a checkpoint and weight. The control that asked for it usually goes away with
+   * the change, so focus moves to the line that names the pick.
+   */
+  async function pick(choice: Choice): Promise<boolean> {
     const key = `${choice.epoch}:${choice.weight}`;
     setPicking(key);
     setPickError(null);
     try {
       await onPick(choice);
       setViewed(choice.epoch);
+      pickedLine.current?.focus();
+      return true;
     } catch (cause) {
       setPickError({ cause, retry: () => void pick(choice) });
+      return false;
     } finally {
       setPicking(null);
     }
   }
+  /** Only the pressed pick control shows busy; the others are blocked until it settles. */
+  const pickBlocked = (choice: Choice) => picking !== null && picking !== `${choice.epoch}:${choice.weight}`;
 
   function rate(batch: PreviewBatch, row: MatrixRow, render: PreviewResultRender, value: 1 | -1) {
     const before = results.verdictOf(batch, render.pathname);
@@ -127,7 +155,7 @@ export function TrainResults({
       const render = renderAt(test, complaint.prompt, at);
       return render ? results.verdictOf(test, render.pathname)?.rating === -1 : false;
     };
-    setFix({ reason, prompt: complaint.prompt, candidate: freeFix({ reason, picked, epochs, ratedDown }), declined: false });
+    setFix({ reason, prompt: complaint.prompt, rowKey: complaint.rowKey, candidate: freeFix({ reason, picked, epochs, ratedDown }), declined: false });
     setComplaint(null);
   }
 
@@ -143,13 +171,40 @@ export function TrainResults({
       onCancel={() => setComplaint(null)}
     />
   ) : null;
+  const offer = fix ? (
+    fix.candidate && !fix.declined ? (
+      <FreeFixOffer
+        fix={fix}
+        candidate={fix.candidate}
+        test={test!}
+        busy={picking === `${fix.candidate.epoch}:${fix.candidate.weight}`}
+        onUse={async () => {
+          if (await pick(fix.candidate!)) setFix(null);
+        }}
+        onDecline={() => setFix({ ...fix, declined: true })}
+      />
+    ) : (
+      <PaidFixOffer
+        workflow={workflow}
+        target={target}
+        reason={fix.reason}
+        currentRun={currentRun}
+        onStarted={() => {
+          setFix(null);
+          onTrainStarted();
+        }}
+      />
+    )
+  ) : null;
+  // What's wrong and its offer open under their row while it is on view, else under the grid.
+  const underRow = (rowKey: string | null) => rowKey !== null && rowKeys.has(rowKey);
 
   return (
     <Card className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="grid gap-1">
-        <h2 className="m-[0px] text-400 font-semibold">{t("results.title")}</h2>
+        <h2 className={CARD_HEADING}>{t("results.title")}</h2>
         {current && epochs.length > 0 ? (
-          <p className="m-[0px] text-200 text-muted-foreground">
+          <p ref={pickedLine} tabIndex={-1} aria-live="polite" className={CARD_INTRO}>
             {t("results.picked", { version: current.runNumber, epoch: picked.epoch, weight: weightLabel(picked.weight) })}
           </p>
         ) : null}
@@ -165,7 +220,7 @@ export function TrainResults({
       {pickError ? <ActionError error={pickError.cause} fallbackKey="results.pick_error" onRetry={pickError.retry} /> : null}
 
       {status === "loading" ? (
-        <SkeletonTiles count={3} />
+        <ResultsSkeleton />
       ) : status === "error" ? (
         <ErrorState title={errorMessage(error, "test.load_error")} correlationId={errorCorrelationId(error)} onRetry={reload} />
       ) : !test || rows.length === 0 ? (
@@ -176,28 +231,24 @@ export function TrainResults({
             <span id="checkpoint-pills" className="text-caption text-muted-foreground">
               {t("results.checkpoint")}
             </span>
-            <div role="group" aria-labelledby="checkpoint-pills" className="flex flex-wrap gap-2">
-              {epochs.map((epoch) => (
-                <Chip
-                  key={epoch}
-                  pressed={epoch === viewedEpoch}
-                  className="max-sm:min-h-(--touch-target-min) max-sm:min-w-(--touch-target-min) max-sm:justify-center"
-                  onClick={() => setViewed(epoch)}
-                >
-                  {epoch === picked.epoch ? t("results.epoch_picked", { epoch }) : t("results.epoch", { epoch })}
-                  {likenessOf.has(epoch) ? (
-                    <span className="tabular-nums" title={t("results.likeness_hint")}>
-                      {t("results.epoch_likeness", { score: formatScore(likenessOf.get(epoch)!) })}
-                    </span>
-                  ) : null}
-                </Chip>
-              ))}
-            </div>
+            <ChoiceChips
+              labelledBy="checkpoint-pills"
+              value={String(viewedEpoch)}
+              onValueChange={(epoch) => setViewed(Number(epoch))}
+              chipClassName="tabular-nums max-sm:min-w-(--touch-target-min) max-sm:justify-center"
+              options={epochs.map((epoch) => ({
+                value: String(epoch),
+                label: [
+                  epoch === picked.epoch ? t("results.epoch_picked", { epoch }) : t("results.epoch", { epoch }),
+                  likenessOf.has(epoch) ? t("results.epoch_likeness", { score: formatScore(likenessOf.get(epoch)!) }) : "",
+                ].join(""),
+              }))}
+            />
             {viewedEpoch !== picked.epoch ? (
               <Button
                 size="sm"
                 busy={picking === `${viewedEpoch}:${picked.weight}`}
-                disabled={picking !== null}
+                disabled={pickBlocked({ epoch: viewedEpoch, weight: picked.weight })}
                 onClick={() => void pick({ epoch: viewedEpoch, weight: picked.weight })}
               >
                 {t("fix.use", { epoch: viewedEpoch, weight: weightLabel(picked.weight) })}
@@ -207,9 +258,9 @@ export function TrainResults({
               <Button
                 size="inline"
                 variant="link"
-                className="sm:ml-auto max-sm:min-h-(--touch-target-min)"
+                className={cn(TEXT_LINK, "sm:ml-auto")}
                 aria-expanded={comparing}
-                onClick={() => setComparing((open) => !open)}
+                onClick={() => setCompareParam(comparing ? null : "1")}
               >
                 {t(comparing ? "results.compare_hide" : "results.compare")}
               </Button>
@@ -220,40 +271,44 @@ export function TrainResults({
             <CheckpointComparison batch={test} epochs={epochs} viewed={viewedEpoch} picked={picked} onView={setViewed} />
           ) : null}
 
-          <div
-            role="table"
-            aria-label={t("results.matrix_label", { epoch: viewedEpoch })}
-            className="grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-[minmax(140px,180px)_repeat(3,minmax(0,190px))] sm:gap-x-3"
-          >
+          <div role="table" aria-label={t("results.matrix_label", { epoch: viewedEpoch })} className={MATRIX_GRID}>
             <div role="row" className="contents">
               <span role="columnheader" className="max-sm:hidden" />
-              {SWEEP_WEIGHTS.map((weight) => (
-                <span key={weight} role="columnheader" className="grid content-end gap-1 text-caption text-muted-foreground tabular-nums">
-                  {weight === picked.weight && viewedEpoch === picked.epoch
-                    ? t("results.weight_picked", { weight: weightLabel(weight) })
-                    : t("test.weight_column", { weight: weightLabel(weight) })}
-                  {weight !== picked.weight ? (
-                    <Button
-                      size="inline"
-                      variant="link"
-                      className="w-fit max-sm:min-h-(--touch-target-min)"
-                      busy={picking === `${viewedEpoch}:${weight}`}
-                      disabled={picking !== null}
-                      onClick={() => void pick({ epoch: viewedEpoch, weight })}
-                    >
-                      {t("results.use_weight", { weight: weightLabel(weight) })}
-                    </Button>
-                  ) : null}
-                </span>
-              ))}
+              {SWEEP_WEIGHTS.map((weight) => {
+                const isPicked = weight === picked.weight;
+                return (
+                  // Every header has two lines, the weight then its action or mark, so the
+                  // three columns start level.
+                  <span key={weight} role="columnheader" className="grid content-start gap-1 text-caption text-muted-foreground tabular-nums">
+                    <span className="whitespace-nowrap">{t("test.weight_column", { weight: weightLabel(weight) })}</span>
+                    <span className="flex min-h-[1lh] items-center text-200 whitespace-nowrap max-sm:min-h-(--touch-target-min)">
+                      {!isPicked ? (
+                        <Button
+                          size="inline"
+                          variant="link"
+                          className={cn(TEXT_LINK, "w-fit")}
+                          busy={picking === `${viewedEpoch}:${weight}`}
+                          disabled={pickBlocked({ epoch: viewedEpoch, weight })}
+                          onClick={() => void pick({ epoch: viewedEpoch, weight })}
+                        >
+                          {t("results.use_weight", { weight: weightLabel(weight) })}
+                        </Button>
+                      ) : viewedEpoch === picked.epoch ? (
+                        t("results.weight_picked")
+                      ) : null}
+                    </span>
+                  </span>
+                );
+              })}
             </div>
-            {rows.map((row) => (
+            {rows.map((row, index) => (
               <MatrixRowView
                 key={row.key}
                 row={row}
+                labelWeights={index > 0}
                 verdictOf={verdictOf}
                 onRate={(render, value) => rate(test, row, render, value)}
-                after={complaint?.rowKey === row.key ? whatsWrong : null}
+                after={complaint?.rowKey === row.key ? whatsWrong : fix?.rowKey === row.key ? offer : null}
               />
             ))}
           </div>
@@ -262,49 +317,25 @@ export function TrainResults({
             {t(picked.byCreator ? "results.rule_creator" : picked.byLikeness ? "results.rule_likeness" : "results.rule_auto")}
           </p>
 
-          {complaint && complaint.rowKey === null ? whatsWrong : null}
-
-          {fix ? (
-            fix.candidate && !fix.declined ? (
-              <FreeFixOffer
-                fix={fix}
-                candidate={fix.candidate}
-                test={test}
-                busy={picking === `${fix.candidate.epoch}:${fix.candidate.weight}`}
-                onUse={async () => {
-                  await pick(fix.candidate!);
-                  setFix(null);
-                }}
-                onDecline={() => setFix({ ...fix, declined: true })}
-              />
-            ) : (
-              <PaidFixOffer
-                workflow={workflow}
-                target={target}
-                reason={fix.reason}
-                currentRun={currentRun}
-                onStarted={() => {
-                  setFix(null);
-                  onTrainStarted();
-                }}
-              />
-            )
-          ) : null}
+          {complaint && !underRow(complaint.rowKey) ? whatsWrong : null}
+          {fix && !underRow(fix.rowKey) ? offer : null}
         </>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button
-          className="max-sm:w-full"
-          onClick={() => {
-            setFix(null);
-            setComplaint({ batchId: null, pathname: null, rowKey: null, prompt: null });
-          }}
-        >
-          {t("results.train_again")}
-        </Button>
-        <DownloadLink workflowId={workflow.id} targetId={target.id} epoch={picked.epoch} shipped={`${target.shippedRunId}:${target.shippedEpoch}`} />
-      </div>
+      {status === "ready" ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button
+            className="max-sm:w-full"
+            onClick={() => {
+              setFix(null);
+              setComplaint({ batchId: null, pathname: null, rowKey: null, prompt: null });
+            }}
+          >
+            {t("results.train_again")}
+          </Button>
+          <DownloadLink workflowId={workflow.id} targetId={target.id} epoch={picked.epoch} shipped={`${target.shippedRunId}:${target.shippedEpoch}`} />
+        </div>
+      ) : null}
     </Card>
   );
 }
@@ -312,29 +343,48 @@ export function TrainResults({
 /** One prompt's row: its words, then a render per weight, each with a thumb up and down. */
 function MatrixRowView({
   row,
+  labelWeights,
   verdictOf,
   onRate,
   after,
 }: {
   row: MatrixRow;
+  /** A phone shows the column headers only above the first row, so later rows name their weights. */
+  labelWeights: boolean;
   verdictOf: (render: PreviewResultRender) => Verdict | null;
   onRate: (render: PreviewResultRender, value: 1 | -1) => void;
   after: ReactNode;
 }) {
+  const [promptOpen, setPromptOpen] = useState(false);
+  // The creator's words caption the row; the prompt the model was given is one press away.
+  const promptDiffers = row.prompt !== row.words;
   return (
     <>
       <div role="row" className="contents">
-        <span
-          role="rowheader"
-          title={row.prompt}
-          className="col-span-3 text-200 font-medium [overflow-wrap:anywhere] sm:col-span-1 sm:font-normal"
-        >
-          {row.words}
+        <span role="rowheader" className="col-span-3 grid content-start gap-1 sm:col-span-1">
+          <span className="text-200 font-medium [overflow-wrap:anywhere] sm:font-normal">{row.words}</span>
+          {promptDiffers ? (
+            <Button
+              size="inline"
+              variant="link"
+              className={cn(TEXT_LINK, "w-fit")}
+              aria-expanded={promptOpen}
+              onClick={() => setPromptOpen((open) => !open)}
+            >
+              {t(promptOpen ? "results.prompt_hide" : "results.prompt_show")}
+            </Button>
+          ) : null}
+          {promptOpen ? <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]">{row.prompt}</span> : null}
         </span>
         {row.cells.map(({ weight, render }) => {
           const verdict = render ? verdictOf(render) : null;
           return (
             <div key={weight} role="cell" className="grid min-w-[0px] content-start gap-2">
+              {labelWeights ? (
+                <span aria-hidden className="text-caption text-muted-foreground tabular-nums sm:hidden">
+                  {t("test.weight_column", { weight: weightLabel(weight) })}
+                </span>
+              ) : null}
               {render ? (
                 <>
                   <img
@@ -443,25 +493,21 @@ function WhatsWrong({
   }, [close]);
 
   return (
-    <section ref={panel} aria-labelledby={titleId} className="grid gap-3 rounded-2 bg-muted p-3">
+    <section ref={panel} aria-labelledby={titleId} className={cn(OFFER, "grid gap-3")}>
       <h3 id={titleId} className="m-[0px] text-300 font-semibold">
         {title}
       </h3>
-      <div ref={reasons} role="group" aria-labelledby={titleId} className="flex flex-wrap gap-2">
-        {RATING_REASONS.map((each) => (
-          <Chip
-            key={each}
-            pressed={reason === each}
-            className="max-sm:min-h-(--touch-target-min) whitespace-normal text-left"
-            onClick={() => {
-              setReason(each);
-              setMissing(false);
-            }}
-          >
-            {t(REASON_KEY[each])}
-          </Chip>
-        ))}
-      </div>
+      <ChoiceChips
+        ref={reasons}
+        labelledBy={titleId}
+        value={reason}
+        onValueChange={(each) => {
+          setReason(each);
+          setMissing(false);
+        }}
+        chipClassName="whitespace-normal text-left"
+        options={RATING_REASONS.map((each) => ({ value: each, label: t(REASON_KEY[each]) }))}
+      />
       {missing ? <ErrorText>{t("wrong.pick_reason")}</ErrorText> : null}
       <div className="grid gap-1">
         <Label htmlFor={noteId}>{t("wrong.note")}</Label>
@@ -510,11 +556,15 @@ function FreeFixOffer({
   const prompt = fix.prompt ?? matrixRows(test, candidate.epoch)[0]?.prompt ?? null;
   const render = prompt ? renderAt(test, prompt, candidate) : null;
   const weight = weightLabel(candidate.weight);
+  const titleId = "fix-offer-title";
+  const use = useRef<HTMLButtonElement>(null);
+  // The panel that asked for the fix is gone, so focus moves to the offer's own action.
+  useEffect(() => use.current?.focus(), []);
   return (
-    <Banner intent="success" role="status" className="flex-wrap items-center">
-      {render ? <img src={render.url} alt="" className="size-[56px] rounded-control bg-muted object-cover" /> : null}
+    <section aria-labelledby={titleId} className={cn(OFFER, "flex flex-wrap items-center gap-3")}>
+      {render ? <img src={render.url} alt="" className="size-[56px] rounded-control bg-card object-cover" /> : null}
       <div className="grid min-w-[0px] flex-1 basis-[200px] gap-1">
-        <strong className="font-semibold">
+        <strong id={titleId} className="font-semibold">
           {t(fix.reason === "likeness" ? "fix.free_likeness" : fix.reason === "rigid" ? "fix.free_rigid" : "fix.free_quality", {
             epoch: candidate.epoch,
             weight,
@@ -523,14 +573,14 @@ function FreeFixOffer({
         <span className="text-caption text-muted-foreground">{t("fix.free_note")}</span>
       </div>
       <div className="flex flex-wrap gap-2 max-sm:w-full">
-        <Button variant="primary" size="sm" className="max-sm:flex-1" busy={busy} onClick={() => void onUse()}>
+        <Button ref={use} variant="primary" size="sm" className="max-sm:flex-1" busy={busy} onClick={() => void onUse()}>
           {t("fix.use", { epoch: candidate.epoch, weight })}
         </Button>
         <Button size="sm" className="max-sm:flex-1" onClick={onDecline}>
           {t("fix.decline")}
         </Button>
       </div>
-    </Banner>
+    </section>
   );
 }
 
@@ -559,6 +609,12 @@ function PaidFixOffer({
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<unknown>(null);
   const datasetHref = routes.studioStage(workflow.id, "dataset");
+  const holder = useRef<HTMLDivElement>(null);
+  const action = useRef<HTMLElement>(null);
+  // Focus moves to the offer as it opens, then to its action once the proposal is in.
+  useEffect(() => {
+    (action.current ?? holder.current)?.focus();
+  }, [status, proposal?.kind]);
 
   async function train() {
     setStarting(true);
@@ -573,25 +629,64 @@ function PaidFixOffer({
     }
   }
 
-  if (status === "loading") return <p className="m-[0px] text-200 text-muted-foreground">{t("fix.loading")}</p>;
-  if (status === "error" || !proposal) {
-    return <ErrorState title={errorMessage(error, "fix.error")} correlationId={errorCorrelationId(error)} onRetry={reload} />;
-  }
-  if (proposal.kind !== "retrain") {
-    return (
-      <Banner intent="warn" role="status" className="flex-wrap items-center">
-        <span className="min-w-[0px] flex-1 basis-[200px]">{t(proposal.kind === "dataset" ? "fix.dataset_gap" : "fix.exhausted")}</span>
-        <Link href={datasetHref}>{t("fix.go_dataset")}</Link>
-      </Banner>
+  const body =
+    status === "loading" ? (
+      <p className="m-[0px] text-200 text-muted-foreground">{t("fix.loading")}</p>
+    ) : status === "error" || !proposal ? (
+      <ErrorState title={errorMessage(error, "fix.error")} correlationId={errorCorrelationId(error)} onRetry={reload} />
+    ) : proposal.kind !== "retrain" ? (
+      <div className={cn(OFFER, "flex flex-wrap items-center gap-3")}>
+        <span className="min-w-[0px] flex-1 basis-[200px] text-200">{t(proposal.kind === "dataset" ? "fix.dataset_gap" : "fix.exhausted")}</span>
+        <Link ref={action as Ref<HTMLAnchorElement>} href={datasetHref} className={TEXT_LINK}>
+          {t("fix.go_dataset")}
+        </Link>
+      </div>
+    ) : (
+      <RetrainOffer
+        proposal={proposal}
+        reason={reason}
+        currentRun={currentRun}
+        datasetHref={datasetHref}
+        starting={starting}
+        startError={startError}
+        actionRef={action as Ref<HTMLButtonElement>}
+        onTrain={() => void train()}
+      />
     );
-  }
+  return (
+    <div ref={holder} tabIndex={-1} className="outline-none">
+      {body}
+    </div>
+  );
+}
 
+/** Version N with its one change, what it is for, how long it takes and what it costs. */
+function RetrainOffer({
+  proposal,
+  reason,
+  currentRun,
+  datasetHref,
+  starting,
+  startError,
+  actionRef,
+  onTrain,
+}: {
+  proposal: RetrainProposal;
+  reason: RatingReason;
+  currentRun: Run | null;
+  datasetHref: string;
+  starting: boolean;
+  startError: unknown;
+  actionRef: Ref<HTMLButtonElement>;
+  onTrain: () => void;
+}) {
   const estimate = estimateTraining(proposal.family, proposal.steps.to);
+  const titleId = "retrain-offer-title";
   return (
     <div className="grid gap-2">
-      <Banner intent="warn" role="status" className="flex-wrap items-center">
+      <section aria-labelledby={titleId} className={cn(OFFER, "flex flex-wrap items-center gap-3")}>
         <div className="grid min-w-[0px] flex-1 basis-[220px] gap-1">
-          <strong className="font-semibold">
+          <strong id={titleId} className="font-semibold">
             {t("fix.paid_title", { version: proposal.version, change: describeChange(proposal, currentRun) })}
           </strong>
           <span className="text-caption text-muted-foreground">
@@ -605,14 +700,17 @@ function PaidFixOffer({
               .join(" ")}
           </span>
         </div>
-        <Button variant="primary" size="sm" className="max-sm:w-full" busy={starting} onClick={() => void train()}>
+        <Button ref={actionRef} variant="primary" size="sm" className="max-sm:w-full" busy={starting} onClick={onTrain}>
           {t("fix.train", { version: proposal.version })}
         </Button>
-      </Banner>
-      {startError ? <ActionError error={startError} fallbackKey="train.start_error" onRetry={() => void train()} /> : null}
+      </section>
+      {startError ? <ActionError error={startError} fallbackKey="train.start_error" onRetry={onTrain} /> : null}
       {proposal.suggestsDatasetFix ? (
         <p className="m-[0px] text-caption text-muted-foreground">
-          {t("fix.dataset_first")} <Link href={datasetHref}>{t("fix.go_dataset")}</Link>
+          {t("fix.dataset_first")}{" "}
+          <Link href={datasetHref} className={TEXT_LINK}>
+            {t("fix.go_dataset")}
+          </Link>
         </p>
       ) : null}
     </div>
@@ -629,7 +727,7 @@ function describeChange(proposal: RetrainProposal, currentRun: Run | null): stri
   }
   if (proposal.photoRepeats > (currentRun?.trainedWith?.photoRepeats ?? 0)) parts.push(t("fix.photo_repeats", { count: proposal.photoRepeats }));
   if (proposal.lr.to !== proposal.lr.from) {
-    parts.push(t("fix.learning_rate", { from: proposal.lr.from.toExponential(), to: proposal.lr.to.toExponential() }));
+    parts.push(t("fix.learning_rate", { from: formatLearningRate(proposal.lr.from), to: formatLearningRate(proposal.lr.to) }));
   }
   return parts.join(", ");
 }
@@ -642,13 +740,38 @@ function DownloadLink({ workflowId, targetId, epoch, shipped }: { workflowId: st
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `shipped` stands for the pick.
     [workflowId, shipped],
   );
-  const { data } = useResource(load);
+  const { status, data } = useResource(load);
   const file = data?.targets.find((each) => each.targetId === targetId)?.final ?? null;
+  // Its place is kept while the file list loads, so the link does not push in late.
+  if (status === "loading") return <Skeleton className="h-3 w-[calc(var(--spacing-6)*3)]" />;
   if (!file) return null;
   return (
-    <a href={file.url} download className="text-200 max-sm:inline-flex max-sm:min-h-(--touch-target-min) max-sm:items-center">
+    <a href={file.url} download className={TEXT_LINK}>
       {t("results.download", { epoch: file.epoch ?? epoch })}
     </a>
+  );
+}
+
+/** The results' shape while they load: the checkpoint pills, then two rows of a prompt and its renders. */
+function ResultsSkeleton() {
+  return (
+    <SkeletonGroup>
+      <div className="flex flex-wrap items-center gap-2">
+        {Array.from({ length: 5 }, (_, index) => (
+          <Skeleton key={index} className="h-4 w-6 rounded-round" />
+        ))}
+      </div>
+      <div className={MATRIX_GRID}>
+        {Array.from({ length: 2 }, (_, row) => (
+          <div key={row} className="contents">
+            <Skeleton className="col-span-3 h-3 w-3/4 sm:col-span-1" />
+            {SWEEP_WEIGHTS.map((weight) => (
+              <Skeleton key={weight} className="aspect-square w-full max-w-[190px] rounded-control" />
+            ))}
+          </div>
+        ))}
+      </div>
+    </SkeletonGroup>
   );
 }
 

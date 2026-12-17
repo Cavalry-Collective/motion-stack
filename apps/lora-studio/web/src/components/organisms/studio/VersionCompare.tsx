@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/atoms/Button";
 import { Card } from "@/components/atoms/Card";
@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import type { PreviewBatch, RenderRating } from "@/services/preview";
 import type { TrainingTarget } from "@/services/training";
 
+import { CARD_HEADING, CARD_INTRO } from "./card-text";
 import { checkpointEpochs, matrixRows, ratedDownPrompts, renderAt, trainingTestOf } from "./train-results-model";
 import type { Choice, LoraVersion } from "./train-results-model";
 
@@ -38,6 +39,7 @@ export function VersionCompare({
 }) {
   const [busy, setBusy] = useState<"new" | "old" | null>(null);
   const [error, setError] = useState<{ cause: unknown; retry: () => void } | null>(null);
+  const shippingLine = useRef<HTMLParagraphElement>(null);
   const [newer, older] = versions;
   if (!newer || !older) return null;
   const newTest = trainingTestOf(batches, newer.runId);
@@ -58,7 +60,11 @@ export function VersionCompare({
     setError(null);
     try {
       if (which === "new") await onPublishNew(newer!, newPick.epoch);
-      else await onKeepOld(older!, oldPick.epoch);
+      else {
+        await onKeepOld(older!, oldPick.epoch);
+        // Keep turns itself off once the old version ships, so focus moves to the line that says so.
+        shippingLine.current?.focus();
+      }
     } catch (cause) {
       setError({ cause, retry: () => void choose(which) });
     } finally {
@@ -69,8 +75,8 @@ export function VersionCompare({
   return (
     <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="grid gap-1">
-        <h2 className="m-[0px] text-400 font-semibold">{t("compare.title", { version: newer.runNumber })}</h2>
-        <p className="m-[0px] text-200 text-muted-foreground">
+        <h2 className={CARD_HEADING}>{t("compare.title", { version: newer.runNumber })}</h2>
+        <p className={CARD_INTRO}>
           {down.length > 0 ? t("compare.explain") : t("compare.explain_unrated", { version: older.runNumber })}
         </p>
       </div>
@@ -118,7 +124,7 @@ export function VersionCompare({
           );
         })}
       </div>
-      <p className="m-[0px] text-caption text-muted-foreground" aria-live="polite">
+      <p ref={shippingLine} tabIndex={-1} className="m-[0px] text-caption text-muted-foreground" aria-live="polite">
         {t("compare.shipping", { version: shipping === older.runId ? older.runNumber : newer.runNumber })}
       </p>
       <div className="flex flex-wrap gap-2">

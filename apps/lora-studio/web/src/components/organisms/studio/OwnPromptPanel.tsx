@@ -16,6 +16,7 @@ import type { Family, TrainingTarget } from "@/services/training";
 import { useJobsInFlight } from "@/store/jobs";
 
 import { SWEEP_WEIGHTS, batchErrorMessage, composeSweepRenders, drawSeed, isBatchGenerating } from "../wizard/preview-model";
+import { CARD_HEADING, CARD_INTRO, TEXT_LINK } from "./card-text";
 import { ConnectAction } from "./ConnectAction";
 import { PromptBox } from "./PromptBox";
 
@@ -93,8 +94,8 @@ export function OwnPromptPanel({
   return (
     <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <div className="grid gap-1">
-        <h2 className="m-[0px] text-400 font-semibold">{t("own.title")}</h2>
-        <p className="m-[0px] text-200 text-muted-foreground">{t("own.explain")}</p>
+        <h2 className={CARD_HEADING}>{t("own.title")}</h2>
+        <p className={CARD_INTRO}>{t("own.explain")}</p>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]">
         <div className="grid content-start gap-2">
@@ -125,7 +126,7 @@ export function OwnPromptPanel({
             <Button
               size="inline"
               variant="link"
-              className="max-sm:min-h-(--touch-target-min)"
+              className={TEXT_LINK}
               aria-expanded={promptOpen}
               onClick={() => setPromptOpen((open) => !open)}
             >

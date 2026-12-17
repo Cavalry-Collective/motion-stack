@@ -65,8 +65,9 @@ const state = vi.hoisted(() => ({
   reloadTargets: vi.fn(),
   reloadRuns: vi.fn(),
   batches: [] as unknown[],
+  previewsStatus: "ready" as "loading" | "ready",
 }));
-vi.mock("../wizard/use-previews", () => ({ usePreviews: () => ({ status: "ready", batches: state.batches, error: null, reload: vi.fn() }) }));
+vi.mock("../wizard/use-previews", () => ({ usePreviews: () => ({ status: state.previewsStatus, batches: state.batches, error: null, reload: vi.fn() }) }));
 vi.mock("../wizard/use-targets", () => ({ useTargets: () => ({ ...state.targets, reload: state.reloadTargets }) }));
 vi.mock("../wizard/use-runs", () => ({ useRuns: () => ({ status: state.runsStatus, runs: state.runs, error: state.runsError, reload: state.reloadRuns }) }));
 
@@ -106,15 +107,21 @@ const workflow = { id: "wf-1", name: "Ava", family: "sdxl", triggerWord: "ava_lo
 const shell = { applyWorkflow: vi.fn(), setSaveState: vi.fn(), refresh: vi.fn(async () => undefined) };
 
 function Address() {
-  return <span data-testid="address">{useLocation().pathname}</span>;
+  const location = useLocation();
+  return (
+    <>
+      <span data-testid="address">{location.pathname}</span>
+      <span data-testid="query">{location.search}</span>
+    </>
+  );
 }
 
-function renderStage(lora: WorkflowDetail = workflow) {
+function renderStage(lora: WorkflowDetail = workflow, route = "/w/wf-1/train") {
   return render(
     <Routes>
       <Route path="*" element={<><TrainStage workflow={lora} {...shell} /><Address /></>} />
     </Routes>,
-    { route: "/w/wf-1/train" },
+    { route },
   );
 }
 
@@ -125,6 +132,7 @@ beforeEach(() => {
   state.targets = { status: "ready", targets: [], catalog: { data: CHECKPOINTS, defaults: { sdxl: PARAMS, flux: PARAMS, krea: PARAMS } }, error: null };
   state.runs = [];
   state.batches = [];
+  state.previewsStatus = "ready";
   state.runsStatus = "ready";
   state.runsError = null;
   vi.mocked(updateWorkflow).mockImplementation(async (id, patch) => ({ id, ...patch }) as unknown as Workflow);
@@ -151,6 +159,11 @@ describe("TrainStage", () => {
     const { unmount: unmount2 } = renderStage();
     expect(screen.getByRole("radio", { name: "SDXL 1.0 base" })).toHaveProperty("checked", true);
     expect(screen.getByRole("button", { name: "Train for SDXL 1.0 base" })).toBe(primary());
+    // Before the paid press, the chosen row says what training takes: time, cost and steps, and its recipe.
+    const chosenRow = screen.getByRole("radio", { name: "SDXL 1.0 base" }).closest("tr")!;
+    expect(within(chosenRow).getByText("10 epochs · rank 16 · learning rate 1e-4 · 1024px")).toBeTruthy();
+    expect(within(chosenRow).getAllByText(/^~\d+ min · \$\d+\.\d{2}$/).length).toBeGreaterThan(0);
+    expect(within(chosenRow).getByText(/^[\d,]+ steps$/)).toBeTruthy();
     vi.mocked(startTraining).mockReturnValue(new Promise(() => {}));
     await userEvent.setup().click(primary());
     expect(startTraining).toHaveBeenCalledWith("wf-1", { target_ids: ["target-sdxl-1.0"] });
@@ -212,14 +225,24 @@ describe("TrainStage", () => {
   it("shows progress while training, and Stop ends it so the checkpoint can be chosen again", async () => {
     const user = userEvent.setup();
     state.targets.targets = [target("sdxl-1.0", "SDXL 1.0 base")];
+    // Pressing Train moves the view and focus to the new run's progress card once it is drawn.
+    state.runs = [];
+    vi.mocked(startTraining).mockResolvedValue(undefined as never);
+    const starting = renderStage();
+    await user.click(primary());
+    state.runs = [run("running", { progress: { pct: 25 } })];
+    await act(async () => starting.router.navigate("/w/wf-1/train?poll"));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Training Version 1" }).closest("[aria-live]"));
+    starting.unmount();
+
     state.runs = [run("running", { progress: { pct: 25 } })];
     const { unmount } = renderStage();
-    // The checkpoint's own line carries the progress on a phone, where the Status column is hidden.
+    // The table names the run as training; the progress itself shows once, in the header and its card.
     const chosenCell = screen.getByText("SDXL 1.0 base", { selector: "label" }).closest("td")!;
-    expect(within(chosenCell).getByText("25% · ~30 min left")).toBeTruthy();
-    expect(within(chosenCell).getByRole("progressbar")).toBeTruthy();
+    expect(within(chosenCell).getByText("Training")).toBeTruthy();
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
     expect(screen.getByRole("radio", { name: "Example SDXL fine-tune" }).matches(":disabled")).toBe(true);
-    // The header carries the same progress as text beside Stop, its only button.
+    // The header carries the progress as text beside Stop, its only button.
     const headerActions = screen.getByRole("button", { name: "Stop training" }).parentElement!;
     expect(within(headerActions).getByText("25% · ~30 min left")).toBeTruthy();
     expect(within(headerActions).getAllByRole("button")).toHaveLength(1);
@@ -230,13 +253,12 @@ describe("TrainStage", () => {
     const progress = renderStage();
     const card = screen.getByRole("heading", { name: "Training Version 1" }).closest("[aria-live]")!;
     expect(within(card as HTMLElement).getByText("Epoch 3 of 10 · step 480 / 1,600")).toBeTruthy();
-    for (const [term, value] of [["Dataset", "20 images"], ["Base model", "SDXL 1.0 base"], ["rank", "16"], ["LR", "0.0001"], ["batch", "1"], ["Checkpoint every", "2 epochs"]]) {
+    for (const [term, value] of [["Dataset", "20 images"], ["Base model", "SDXL 1.0 base"], ["Rank", "16"], ["Learning rate", "1e-4"], ["Batch size", "1"], ["Checkpoint every", "2 epochs"]]) {
       expect(within(card as HTMLElement).getByText(term).nextElementSibling!.textContent).toBe(value);
     }
-    expect(within(card as HTMLElement).getByRole("link", { name: "Training parameters" })).toBeTruthy();
     progress.unmount();
 
-    // Before any training step, the run says where the GPU worker is, in the header and the table alike.
+    // Before any training step, the header says where the GPU worker is.
     for (const [runState, overrides, line] of [
       ["queued", {}, /^Waiting for a GPU \(/],
       ["running", { progress: { phase: "start" } }, /^GPU worker started$/],
@@ -247,7 +269,6 @@ describe("TrainStage", () => {
     ] as const) {
       state.runs = [run(runState, overrides as Partial<Run>)];
       const stage = renderStage();
-      expect(within(screen.getByText("SDXL 1.0 base", { selector: "label" }).closest("td")!).getByText(line)).toBeTruthy();
       expect(within(screen.getByRole("button", { name: "Stop training" }).parentElement!).getByText(line)).toBeTruthy();
       stage.unmount();
     }
@@ -299,14 +320,27 @@ describe("TrainStage", () => {
     // Picked automatically: the latest checkpoint at weight 0.8, with a pill per saved checkpoint.
     expect(screen.getByRole("heading", { name: "How does it look?" })).toBeTruthy();
     expect(screen.getByText("Version 1 · picked: epoch 4 at weight 0.8")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "E2" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "E4 ✓ picked" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("radio", { name: "E2" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "E4 ✓ picked" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("Picked automatically: the latest checkpoint at weight 0.8. Choose another checkpoint or weight to change it.")).toBeTruthy();
     // Each test prompt is captioned in the creator's own words, with a render per weight.
     const matrix = screen.getByRole("table", { name: "Test renders at epoch 4" });
-    expect(within(matrix).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(WORDS);
+    expect(within(matrix).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(WORDS.map((words) => `${words}Show the prompt`));
     expect(within(matrix).getAllByRole("img")).toHaveLength(6);
+    // The prompt the model was given is one press away, not only in a tooltip.
+    await user.click(within(matrix).getAllByRole("button", { name: "Show the prompt" })[0]);
+    expect(within(matrix).getByText("ava_lora, prompt 0")).toBeTruthy();
+    // Every header names its weight, then its action or the pick, so the columns start level.
+    expect(within(matrix).getAllByRole("columnheader").slice(1).map((cell) => cell.textContent)).toEqual(["Weight 0.6Use 0.6", "Weight 0.8✓ picked", "Weight 1.0Use 1.0"]);
     expect((await screen.findByRole("link", { name: "Download E4 (.safetensors)" })).getAttribute("href")).toBe("/files/ava.safetensors");
+    // The checkpoint on view and the open comparison live in the address, so a refresh keeps them.
+    await user.click(screen.getByRole("radio", { name: "E2" }));
+    await user.click(screen.getByRole("button", { name: "Compare checkpoints side by side" }));
+    expect(screen.getByTestId("query").textContent).toBe("?epoch=2&compare=1");
+    cleanup();
+    renderStage(workflow, "/w/wf-1/train?epoch=2&compare=1");
+    expect(screen.getByRole("table", { name: "Test renders at epoch 2" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Checkpoints side by side" })).toBeTruthy();
     cleanup();
 
     // Once the test is scored against the creator's photo, each pill shows its checkpoint's
@@ -315,8 +349,8 @@ describe("TrainStage", () => {
     state.batches = [trainingTest("run-succeeded", [], (epoch, weight) => (epoch === 2 ? 0.88 : 0.8 + weight * 0.1))];
     renderStage();
     expect(screen.getByText("Version 1 · picked: epoch 2 at weight 0.6")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "E2 ✓ picked · 0.88" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "E4 · 0.90" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "E2 ✓ picked · likeness 0.88" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "E4 · likeness 0.90" })).toBeTruthy();
     expect(
       screen.getByText("Picked automatically: the earliest checkpoint within 0.03 of the best likeness score, at the lowest weight that keeps it."),
     ).toBeTruthy();
@@ -328,19 +362,23 @@ describe("TrainStage", () => {
     await user.click(screen.getByRole("button", { name: `Thumbs down: ${WORDS[0]}, weight 0.8` }));
     expect(rateRender).toHaveBeenLastCalledWith("wf-1", "batch-run-succeeded", { pathname: "run-succeeded/7.png", rating: -1, reason: null, feedback: null });
     const panel = screen.getByRole("region", { name: "What's wrong?" });
-    expect(document.activeElement).toBe(within(panel).getByRole("button", { name: "Weak likeness (underfit)" }));
+    expect(document.activeElement).toBe(within(panel).getByRole("radio", { name: "Weak likeness (underfit)" }));
+    // The reasons are one choice: the arrow keys move between them.
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(within(panel).getByRole("radio", { name: "Rigid, ignores the prompt (overfit)" }));
     // Esc closes it.
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("region", { name: "What's wrong?" })).toBe(null);
 
     // The reason and note go with the rating, then a checkpoint or weight already saved is offered first.
     await user.click(screen.getByRole("button", { name: `Thumbs down: ${WORDS[1]}, weight 0.8` }));
-    await user.click(screen.getByRole("button", { name: "Weak likeness (underfit)" }));
+    await user.click(screen.getByRole("radio", { name: "Weak likeness (underfit)" }));
     await user.type(screen.getByRole("textbox", { name: "Note · optional" }), "jaw is off");
     await user.click(screen.getByRole("button", { name: "Find a fix" }));
     expect(rateRender).toHaveBeenLastCalledWith("wf-1", "batch-run-succeeded", { pathname: "run-succeeded/10.png", rating: -1, reason: "likeness", feedback: "jaw is off" });
-    expect(screen.getByText(/^Try epoch 4 at 1.0:/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Use epoch 4 at 1.0" })).toBeTruthy();
+    // The offer opens where the panel was, under its row, with focus on its action.
+    const offer = within(screen.getByRole("table", { name: "Test renders at epoch 4" })).getByRole("region", { name: /^Try epoch 4 at 1.0:/ });
+    expect(document.activeElement).toBe(within(offer).getByRole("button", { name: "Use epoch 4 at 1.0" }));
 
     // Declined, it proposes Version 2 with the one change the reason maps to.
     vi.mocked(getRetrainProposal).mockResolvedValue({
@@ -350,6 +388,7 @@ describe("TrainStage", () => {
     await user.click(screen.getByRole("button", { name: "Not better, train again" }));
     expect(await screen.findByText("Train Version 2: 20% more steps (1,600 → 1,920), your photos and face crops repeated 3×")).toBeTruthy();
     expect(screen.getByText(/Version 1 stays, so you can keep it\./)).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Train Version 2" })));
     vi.mocked(startTraining).mockResolvedValue(undefined as never);
     await user.click(screen.getByRole("button", { name: "Train Version 2" }));
     expect(startTraining).toHaveBeenCalledWith("wf-1", { target_ids: ["target-sdxl-1.0"], reason: "likeness" });
@@ -362,7 +401,7 @@ describe("TrainStage", () => {
     });
     renderStage();
     await user.click(screen.getByRole("button", { name: "Train again…" }));
-    await user.click(screen.getByRole("button", { name: "Fails at this angle (dataset gap)" }));
+    await user.click(screen.getByRole("radio", { name: "Fails at this angle (dataset gap)" }));
     await user.click(screen.getByRole("button", { name: "Find a fix" }));
     expect(await screen.findByRole("link", { name: "Go to Dataset" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Train Version/ })).toBe(null);
@@ -397,6 +436,10 @@ describe("TrainStage", () => {
     renderStage();
     const compare = screen.getByRole("table", { name: "Is Version 2 better?" });
     expect(within(compare).getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual([WORDS[1]]);
+    // Keep Version 1 turns itself off, so focus moves to the line that names what ships.
+    await user.click(screen.getByRole("button", { name: "Keep Version 1" }));
+    expect(shipRun).toHaveBeenLastCalledWith("target-sdxl-1.0", "run-succeeded", 4);
+    expect(document.activeElement?.textContent).toMatch(/^Version \d ships on Publish\.$/);
     await user.click(screen.getByRole("button", { name: "Publish Version 2" }));
     expect(shipRun).toHaveBeenLastCalledWith("target-sdxl-1.0", "run-2", 4);
     await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/publish"));
@@ -426,7 +469,18 @@ describe("TrainStage", () => {
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
     unmount();
 
+    // The results draw their own shape while the test renders load, with no actions until they arrive.
+    state.targets = { status: "ready", targets: [target("sdxl-1.0", "SDXL 1.0 base")], catalog: { data: CHECKPOINTS, defaults: { sdxl: PARAMS } }, error: null };
+    state.runs = [run("succeeded")];
+    state.previewsStatus = "loading";
+    const results = renderStage();
+    expect(screen.getByRole("heading", { name: "How does it look?" })).toBeTruthy();
+    expect(screen.getAllByRole("status").some((status) => status.textContent === "Loading…")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Train again…" })).toBe(null);
+    results.unmount();
+
     state.targets = { status: "error", targets: [], catalog: null, error: new Error("boom") };
+    state.runs = [];
     renderStage();
     expect(within(screen.getByRole("heading", { name: "Checkpoints" }).closest("div")!.parentElement!).getByText("Couldn't load the checkpoints.")).toBeTruthy();
     await userEvent.setup().click(screen.getByRole("button", { name: /try again/i }));

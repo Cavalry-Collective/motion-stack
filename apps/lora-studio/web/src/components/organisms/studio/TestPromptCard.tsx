@@ -8,6 +8,7 @@ import { updateWorkflow } from "@/services/workflows";
 import type { Workflow, WorkflowDetail } from "@/services/workflows";
 
 import type { SaveState } from "../wizard/WizardShell";
+import { CARD_HEADING, CARD_INTRO, TEXT_LINK } from "./card-text";
 import { PromptBox } from "./PromptBox";
 
 /** How long typing pauses before the list is saved. */
@@ -87,17 +88,16 @@ export function TestPromptCard({
   return (
     <Card className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <SectionHead
-        as="h2"
-        title={t("train.test_title")}
+        title={<h2 className={CARD_HEADING}>{t("train.test_title")}</h2>}
         trail={
           edited ? (
-            <Button size="inline" variant="link" onClick={reset}>
+            <Button size="inline" variant="link" className={TEXT_LINK} onClick={reset}>
               {t("train.test_reset")}
             </Button>
           ) : null
         }
       />
-      <p className="m-[0px] text-caption text-muted-foreground">{t("train.test_explain")}</p>
+      <p className={CARD_INTRO}>{t("train.test_explain")}</p>
       <ol className="m-[0px] grid list-none gap-4 p-[0px]">
         {rows.map((row, index) => (
           <li key={row.id}>
@@ -111,8 +111,9 @@ export function TestPromptCard({
               headerAction={
                 rows.length > 1 ? (
                   <Button
-                    size="inline"
-                    variant="link"
+                    size="sm"
+                    variant="ghost"
+                    className="max-sm:min-h-(--touch-target-min)"
                     aria-label={t("train.test_remove_label", { number: index + 1 })}
                     onClick={() => change(rows.filter((each) => each.id !== row.id))}
                   >
