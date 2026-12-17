@@ -3,7 +3,7 @@ import { ErrorText } from "@/components/atoms/ErrorText";
 import { t } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { errorCorrelationId, errorMessage } from "@/lib/error-message";
+import { errorMessage, shownCorrelationId } from "@/lib/error-message";
 
 /**
  * A failed action's message, placed next to the control that failed (under a header
@@ -27,7 +27,7 @@ export type ActionErrorProps = {
 };
 
 export function ActionError({ error, fallbackKey, onRetry, align = "start", className }: ActionErrorProps) {
-  const correlationId = errorCorrelationId(error);
+  const correlationId = shownCorrelationId(error);
 
   return (
     <ErrorText

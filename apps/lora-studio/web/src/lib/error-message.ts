@@ -79,6 +79,18 @@ export function errorCorrelationId(error: unknown): string | null {
   return error instanceof ApiError ? error.correlationId : null;
 }
 
+/**
+ * The error reference to show beside an action's message: only for a failure the user
+ * cannot fix (a server error or an answer the app did not expect), where support needs
+ * it. A refused request (4xx) already says what to change, and a reference there reads
+ * as a fault.
+ */
+export function shownCorrelationId(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  const unexpected = error.status >= 500 || error.code === UNEXPECTED_RESPONSE_CODE;
+  return unexpected ? error.correlationId : null;
+}
+
 /** True when the request ran out of time rather than failing. */
 export function isTimeout(error: unknown): boolean {
   return error instanceof ApiError && error.code === REQUEST_TIMEOUT_CODE;

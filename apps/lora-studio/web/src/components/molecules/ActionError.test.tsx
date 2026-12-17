@@ -27,6 +27,17 @@ describe("ActionError", () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a refused request's own words with no error reference", () => {
+    render(
+      <ActionError
+        error={new ApiError({ code: "INVALID_UPLOAD", message: "notes.txt is not a PNG, JPEG, or WebP image.", status: 400, correlationId: "corr-4" })}
+        fallbackKey="upload.upload_error"
+      />,
+    );
+
+    expect(screen.getByRole("alert").textContent).toBe("notes.txt is not a PNG, JPEG, or WebP image.");
+  });
+
   it("offers no Try again when the action cannot be re-run as it was", () => {
     render(<ActionError error={new Error("boom")} fallbackKey="error.unexpected" />);
 
