@@ -233,7 +233,13 @@ describe("TrainStage", () => {
     state.runs = [run("running", { progress: { pct: 25 } })];
     await act(async () => starting.router.navigate("/w/wf-1/train?poll"));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Training Version 1" }).closest("[aria-live]"));
+    // When the run finishes, its card goes, and focus moves on to the results' heading.
+    state.runs = [run("succeeded")];
+    state.batches = [trainingTest("run-succeeded")];
+    await act(async () => starting.router.navigate("/w/wf-1/train?done"));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "How does it look?" }));
     starting.unmount();
+    state.batches = [];
 
     state.runs = [run("running", { progress: { pct: 25 } })];
     const { unmount } = renderStage();

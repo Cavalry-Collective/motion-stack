@@ -40,6 +40,9 @@ import type { TrainResults as Results, Verdict } from "./use-train-results";
 /** An offer sits on the same quiet surface as the What's wrong panel it replaces: a choice, not a status. */
 const OFFER = "rounded-2 bg-muted p-3";
 
+/** The results' heading, where focus lands when a run the creator was watching finishes. */
+export const RESULTS_TITLE_ID = "train-results-title";
+
 /** Feedback notes are one short line the creator can read back. */
 const NOTE_MAX_LENGTH = 300;
 
@@ -202,7 +205,9 @@ export function TrainResults({
   return (
     <Card className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="grid gap-1">
-        <h2 className={CARD_HEADING}>{t("results.title")}</h2>
+        <h2 id={RESULTS_TITLE_ID} tabIndex={-1} className={CARD_HEADING}>
+          {t("results.title")}
+        </h2>
         {current && epochs.length > 0 ? (
           <p ref={pickedLine} tabIndex={-1} aria-live="polite" className={CARD_INTRO}>
             {t("results.picked", { version: current.runNumber, epoch: picked.epoch, weight: weightLabel(picked.weight) })}

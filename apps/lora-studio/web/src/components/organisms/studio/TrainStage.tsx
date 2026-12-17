@@ -60,7 +60,7 @@ import type { SaveState } from "../wizard/WizardShell";
 import { OwnPromptPanel } from "./OwnPromptPanel";
 import { STICKY_STAGE_HEADER, StageMainAction } from "./StageMainAction";
 import { TestPromptCard } from "./TestPromptCard";
-import { TrainResults } from "./TrainResults";
+import { RESULTS_TITLE_ID, TrainResults } from "./TrainResults";
 import type { Choice, LoraVersion } from "./train-results-model";
 import { useTrainResults } from "./use-train-results";
 import { VersionCompare } from "./VersionCompare";
@@ -323,6 +323,23 @@ export function TrainStage({
     revealProgress.current = false;
     card.scrollIntoView?.({ block: "start" });
     card.focus({ preventScroll: true });
+  }, [phase]);
+
+  // When the run ends, its card goes. If focus was in it, focus moves to the results'
+  // heading rather than falling to the page. Focus is tracked as it moves, since a card
+  // that is removed fires no blur to say focus left it.
+  const focusInProgress = useRef(false);
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      focusInProgress.current = Boolean(progressCard.current?.contains(event.target as Node));
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+  useEffect(() => {
+    if (phase === "training" || !focusInProgress.current) return;
+    focusInProgress.current = false;
+    document.getElementById(RESULTS_TITLE_ID)?.focus();
   }, [phase]);
 
   const targetName = target?.checkpointDisplay ?? target?.checkpointId ?? "";
