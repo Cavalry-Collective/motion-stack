@@ -86,6 +86,7 @@ import type { GalleryEntry } from "./dataset-stage-model";
 import { GenerateActions } from "./GenerateActions";
 import { GenerationPhase } from "./GenerationPhase";
 import { ImageDrawer } from "./ImageDrawer";
+import type { DrawerEdits } from "./ImageDrawer";
 import { drawerImage, tileImage, travelImage } from "./image-travel";
 import { InstructionsPhase } from "./InstructionsPhase";
 import { STICKY_STAGE_HEADER, StageMainAction } from "./StageMainAction";
@@ -142,9 +143,25 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   // would miss the drawer. The mirror follows the address whenever it changes (Back).
   const [imageKey, setImageKeyNow] = useState(imageParam);
   const [imageParamSeen, setImageParamSeen] = useState(imageParam);
-  if (imageParam !== imageParamSeen) {
-    setImageParamSeen(imageParam);
-    setImageKeyNow(imageParam);
+  // A Back or other address change that would close a dirty drawer is held until the
+  // creator answers. `null` is a real destination: the address cleared `?image=`.
+  const [heldLeave, setHeldLeave] = useState<string | null | undefined>(undefined);
+  const [drawerEdits, setDrawerEdits] = useState<DrawerEdits>({ instruction: false, refinement: false });
+  const [allowLeave, setAllowLeave] = useState(false);
+  const [restoringImage, setRestoringImage] = useState(false);
+  const drawerEditsNow = useRef(drawerEdits);
+  const editsDirty = drawerEdits.instruction || drawerEdits.refinement;
+  if (restoringImage && imageParam === imageKey) setRestoringImage(false);
+  if (imageParam !== imageParamSeen && !restoringImage) {
+    const leavingOpenDrawer = Boolean(imageKey) && imageParam !== imageKey && editsDirty && !allowLeave;
+    if (leavingOpenDrawer) {
+      if (heldLeave === undefined) setHeldLeave(imageParam);
+    } else {
+      setImageParamSeen(imageParam);
+      setImageKeyNow(imageParam);
+      if (heldLeave !== undefined) setHeldLeave(undefined);
+      if (allowLeave) setAllowLeave(false);
+    }
   }
   const setImageKey = (key: string | null, options?: { history?: "push" | "replace" }) => {
     setImageKeyNow(key);
@@ -156,19 +173,57 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const sheetEntry = useRef(false);
   // The tile that opened the drawer, so closing it can hand focus back there.
   const drawerOpener = useRef<HTMLElement | null>(null);
-  // An instruction edited in the drawer and not yet used: closing would drop it.
-  const drawerDirty = useRef(false);
-  const onDrawerDirty = useCallback((dirty: boolean) => {
-    drawerDirty.current = dirty;
+  // Text in the drawer that nothing has used yet. Closing would drop it.
+  const onDrawerDirty = useCallback((edits: DrawerEdits) => {
+    drawerEditsNow.current = edits;
+    setDrawerEdits(edits);
   }, []);
+  function discardTitle(): string {
+    return drawerEditsNow.current.refinement
+      ? t("dataset.discard_typed_confirm")
+      : t("dataset.discard_instruction_confirm");
+  }
   async function mayLeaveDrawer(): Promise<boolean> {
-    if (!drawerDirty.current) return true;
-    return confirm({
-      title: t("dataset.discard_instruction_confirm"),
+    if (!drawerEditsNow.current.instruction && !drawerEditsNow.current.refinement) return true;
+    const ok = await confirm({
+      title: discardTitle(),
       confirmLabel: t("dataset.discard"),
       cancelLabel: t("dataset.keep_editing"),
     });
+    if (ok) setAllowLeave(true);
+    return ok;
   }
+  useEffect(() => {
+    if (heldLeave === undefined) return;
+    const destination = heldLeave;
+    let cancel = false;
+    void (async () => {
+      const ok = await confirm({
+        title: drawerEditsNow.current.refinement
+          ? t("dataset.discard_typed_confirm")
+          : t("dataset.discard_instruction_confirm"),
+        confirmLabel: t("dataset.discard"),
+        cancelLabel: t("dataset.keep_editing"),
+      });
+      if (cancel) return;
+      if (ok) {
+        setAllowLeave(true);
+        const cleared = { instruction: false, refinement: false };
+        drawerEditsNow.current = cleared;
+        setDrawerEdits(cleared);
+        setImageParamSeen(destination);
+        setImageKeyNow(destination);
+        setHeldLeave(undefined);
+      } else if (imageKey) {
+        setRestoringImage(true);
+        setHeldLeave(undefined);
+        setImageParam(imageKey, { history: "push" });
+      }
+    })();
+    return () => {
+      cancel = true;
+    };
+  }, [heldLeave, confirm, imageKey, setImageParam]);
   function hideDrawer() {
     // A failure the creator has seen in the drawer goes with it; one that arrives after
     // it closes still lands in the bar.
@@ -203,6 +258,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
       }
     }
     if (key === imageKey) {
+      if (!(await mayLeaveDrawer())) return;
       hideDrawer();
       return;
     }
@@ -677,7 +733,10 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   function handOffFocus(removed: GalleryEntry[]) {
     const keys = new Set(removed.map((entry) => entry.key));
     if (imageKey && keys.has(imageKey)) {
-      drawerDirty.current = false;
+      const cleared = { instruction: false, refinement: false };
+      drawerEditsNow.current = cleared;
+      setDrawerEdits(cleared);
+      setAllowLeave(true);
       hideDrawer();
     }
     const order = entries.filter((entry) => entry !== referencePhoto).map((entry) => entry.key);

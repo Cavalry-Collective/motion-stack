@@ -30,6 +30,12 @@ import {
 } from "./dataset-stage-model";
 import type { DatasetPhase } from "./stage-model";
 
+/** Which unsaved fields the drawer is holding. The leave warning names them from this. */
+export type DrawerEdits = {
+  instruction: boolean;
+  refinement: boolean;
+};
+
 const CRITERION_KEY: Record<LikenessCriterion, MessageKey> = {
   identity: "likeness.identity",
   skin_texture: "likeness.skin_texture",
@@ -78,8 +84,8 @@ export function ImageDrawer({
   /** A failed write from this drawer, shown under the control that started it. */
   actionError?: ReactNode;
   onClose: () => void;
-  /** Whether the instruction holds a change that nothing has used or saved yet. */
-  onDirtyChange: (dirty: boolean) => void;
+  /** Which fields hold a change that nothing has used or saved yet. */
+  onDirtyChange: (edits: DrawerEdits) => void;
   onSaveInstruction: (text: string) => void;
   onRegenerateInstruction: () => void;
   onRegenerateImage: (instruction: string) => void;
@@ -167,16 +173,17 @@ export function ImageDrawer({
   const redoing = rendered && Boolean(item?.url) && ((busy && (pressed === "refine" || pressed === "regenerate-image")) || waiting);
   const media =
     rendered && item?.url ? (
-      <a href={item.url} target="_blank" rel="noreferrer" className="relative block overflow-hidden rounded-1 border border-border bg-muted">
+      <a href={item.url} target="_blank" rel="noreferrer" className="relative mx-auto block w-fit max-w-full overflow-hidden rounded-1 border border-border bg-muted">
         <img
           src={item.url}
           alt={label}
           // The side panel's picture is where a tile's picture travels to (image-travel.ts).
           data-drawer-image={asSheet ? undefined : ""}
-          // A phone's sheet keeps the picture short so the fields stay in reach.
+          // The frame follows the photo. On a phone the picture is shorter so Refine
+          // stays above the action bar.
           className={cn(
-            "block h-auto w-full object-contain",
-            asSheet ? "max-h-[calc(var(--spacing-6)*3)]" : "max-h-[calc(var(--spacing-6)*5)]",
+            "block h-auto w-auto max-w-full object-contain",
+            asSheet ? "max-h-[calc(var(--spacing-6)*2)]" : "max-h-[calc(var(--spacing-6)*5)]",
           )}
         />
         {redoing ? (
@@ -198,11 +205,14 @@ export function ImageDrawer({
   const instructionEdited = instruction.trim() !== instructionFor(entry);
   // A correction typed and not yet sent is unsaved work too.
   const refinementUnsent = !refining && refinement.trim() !== "";
-  const dirty = instructionEdited || refinementUnsent;
   useEffect(() => {
-    onDirtyChange(open && dirty);
-  }, [open, dirty, onDirtyChange]);
-  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+    onDirtyChange(
+      open
+        ? { instruction: instructionEdited, refinement: refinementUnsent }
+        : { instruction: false, refinement: false },
+    );
+  }, [open, instructionEdited, refinementUnsent, onDirtyChange]);
+  useEffect(() => () => onDirtyChange({ instruction: false, refinement: false }), [onDirtyChange]);
 
   // Opening a tile moves focus into the side panel, so a keyboard or screen-reader user
   // learns it opened. The sheet's dialog moves focus itself.
@@ -263,93 +273,117 @@ export function ImageDrawer({
   const regenerateShown = phase === "review" && Boolean(item) && !yourPhoto;
   const hasActions = phase === "instructions" || regenerateShown || canRemove;
 
-  const body = (
+  const changeFields = refineShown ? (
     <>
+      <Field label={t("review.tweak_label")} optional hint={t("review.tweak_hint")}>
+        <Textarea
+          rows={2}
+          value={refinement}
+          placeholder={t("review.tweak_placeholder")}
+          disabled={busy || waiting}
+          onChange={(event) => setRefinement(event.target.value)}
+          onKeyDown={(event) => {
+            // ⌘/Ctrl+Enter sends; a plain Enter stays a new line.
+            if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+            event.preventDefault();
+            if (canRefine) refine();
+          }}
+        />
+      </Field>
+      <div>
+        {/* No spinner: the status line under it carries the progress, and a spinner
+            widened the button while it was pressed. */}
+        <Button size="sm" variant="primary" disabled={!canRefine} onClick={refine}>
+          {t("review.refine")}
+        </Button>
+      </div>
+      {refining ? (
+        <p role="status" className="m-0 text-caption text-muted-foreground">
+          {t("review.refining_status", { text: sentRefinement })}
+        </p>
+      ) : null}
+      {feedbackFor("refine")}
+    </>
+  ) : null;
+
+  const shotPrompt =
+    phase !== "compose" && !yourPhoto ? (
+      <div className="grid gap-1">
+        <Field label={t("dataset.instruction")}>
+          <Textarea
+            rows={5}
+            value={instruction}
+            disabled={busy || phase === "generating"}
+            onChange={(event) => setInstruction(event.target.value)}
+          />
+        </Field>
+        {/* Review has no Save: the instruction is read only by Regenerate image. */}
+        {phase === "review" && instructionEdited ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-caption">
+            <span className="text-muted-foreground">{t("dataset.instruction_changed")}</span>
+            <Button variant="link" size="inline" onClick={() => setInstruction(instructionFor(entry))}>
+              {t("dataset.undo_change")}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    ) : null;
+
+  const caption = captionShown ? (
+    // Read-only: a caption describes its image, so it is rewritten with the image and
+    // never edited by hand. Written in one pass before training; until then it is empty.
+    <div className="grid gap-1">
+      <span className="text-200 font-medium">
+        {t("dataset.caption")}{" "}
+        <span className="text-caption font-normal text-muted-foreground">{t("dataset.caption_auto_note")}</span>
+      </span>
+      <p className="m-0 text-200 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">{item?.caption}</p>
+    </div>
+  ) : null;
+
+  const likeness = phase === "review" ? <LikenessDetail entry={entry} /> : null;
+  const fieldCard =
+    changeFields || (phase === "review" && shotPrompt) ? (
+      <Inset className="grid gap-2">
+        {changeFields}
+        {phase === "review" ? shotPrompt : null}
+      </Inset>
+    ) : null;
+  const scoreCard =
+    likeness || caption ? (
+      <Inset className={cn("grid gap-2", fieldCard && "mt-(--page-section-gap)")}>
+        {likeness}
+        {caption}
+      </Inset>
+    ) : null;
+
+  const form = (
+    <div className="grid gap-3">
       {slot?.band ? <p className="m-0 text-caption text-muted-foreground">{t(BAND_TITLE_KEY[slot.band])}</p> : null}
       {failed && item?.error ? (
         <p className="m-0 text-caption text-destructive">
           {isStopped(item) ? t("dataset.status_stopped") : workerFailureMessage(item.error, "image")}
         </p>
       ) : null}
-
-      {refineShown ? (
-        <Inset className="grid gap-2">
-          <Field label={t("review.tweak_label")}>
-            <Textarea
-              rows={2}
-              value={refinement}
-              placeholder={t("review.tweak_placeholder")}
-              disabled={busy || waiting}
-              onChange={(event) => setRefinement(event.target.value)}
-              onKeyDown={(event) => {
-                // ⌘/Ctrl+Enter sends; a plain Enter stays a new line.
-                if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
-                event.preventDefault();
-                if (canRefine) refine();
-              }}
-            />
-          </Field>
-          <div>
-            {/* No spinner: the status line under it carries the progress, and a spinner
-                widened the button while it was pressed. */}
-            <Button size="sm" variant="primary" disabled={!canRefine} onClick={refine}>
-              {t("review.refine")}
-            </Button>
-          </div>
-          {refining ? (
-            <p role="status" className="m-0 text-caption text-muted-foreground">
-              {t("review.refining_status", { text: sentRefinement })}
-            </p>
-          ) : null}
-          {feedbackFor("refine")}
-        </Inset>
-      ) : null}
-
-      {phase === "review" ? <LikenessDetail entry={entry} /> : null}
-
-      {/* Read-only: a caption describes its image, so it is rewritten with the image and
-          never edited by hand. Written in one pass before training; until then it is empty. */}
-      {captionShown ? (
-        <div className="grid gap-1">
-          <span className="text-200 font-medium">
-            {t("dataset.caption")}{" "}
-            <span className="text-caption font-normal text-muted-foreground">{t("dataset.caption_auto_note")}</span>
-          </span>
-          <p className="m-0 text-200 [overflow-wrap:anywhere] whitespace-pre-wrap text-foreground">{item?.caption}</p>
+      {fieldCard || scoreCard ? (
+        <div>
+          {fieldCard}
+          {scoreCard}
         </div>
       ) : null}
+      {phase === "review" ? null : shotPrompt}
+    </div>
+  );
 
-      {phase !== "compose" && !yourPhoto ? (
-        <div className="grid gap-1">
-          <Field label={t("dataset.instruction")}>
-            <Textarea
-              rows={5}
-              value={instruction}
-              disabled={busy || phase === "generating"}
-              onChange={(event) => setInstruction(event.target.value)}
-            />
-          </Field>
-          {/* Review has no Save: the instruction is read only by Regenerate image. */}
-          {phase === "review" && instructionEdited ? (
-            <div className="flex flex-wrap items-baseline justify-between gap-2 text-caption">
-              <span className="text-muted-foreground">{t("dataset.instruction_changed")}</span>
-              <Button variant="link" size="inline" onClick={() => setInstruction(instructionFor(entry))}>
-                {t("dataset.undo_change")}
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* A footer that stays at the bottom of the panel while the fields scroll under it,
-          so the image's actions are in view however tall the panel is. */}
-      {hasActions || feedbackFor("footer") ? (
-        <div
-          className={cn(
-            "sticky bottom-[calc(-1*var(--box-padding-lg))] z-1 grid gap-2 border-t border-border bg-card",
-            "mx-[calc(-1*var(--box-padding-lg))] mb-[calc(-1*var(--box-padding-lg))] px-(--box-padding-lg) py-3",
-          )}
-        >
+  // The bar ends the column. It is not sticky, so it cannot cover the fields or the scores.
+  const actionBar =
+    hasActions || feedbackFor("footer") ? (
+      <div
+        className={cn(
+          "grid shrink-0 gap-2 border-t border-border bg-card",
+          "mx-[calc(-1*var(--box-padding-lg))] px-(--box-padding-lg) pt-3",
+        )}
+      >
           {hasActions ? (
             <div className="flex flex-wrap items-center gap-2">
               {phase === "instructions" ? (
@@ -399,9 +433,7 @@ export function ImageDrawer({
           ) : null}
           {feedbackFor("footer")}
         </div>
-      ) : null}
-    </>
-  );
+      ) : null;
 
   if (asSheet) {
     return (
@@ -410,12 +442,13 @@ export function ImageDrawer({
         title={label}
         actions={closeButton}
         media={media}
+        footer={actionBar ?? undefined}
         onClose={onClose}
         onEscapeKeyDown={(event) => {
           if (inTextField(event.target)) event.preventDefault();
         }}
       >
-        {body}
+        {form}
       </Sheet>
     );
   }
@@ -432,8 +465,9 @@ export function ImageDrawer({
       title={label}
       actions={closeButton}
       media={media}
+      footer={actionBar ?? undefined}
     >
-      {body}
+      {form}
     </Panel>
   );
 }
@@ -448,31 +482,46 @@ function LikenessDetail({ entry }: { entry: GalleryEntry }) {
   if (check.status === "unavailable") {
     return <p className="m-0 text-caption text-muted-foreground">{t("likeness.unavailable")}</p>;
   }
+  const missed = "font-medium text-warning";
   return (
     <section aria-label={t("likeness.title")} className="grid gap-2">
-      <span className="text-200 font-medium">
-        {t("likeness.title")}{" "}
-        <span className="text-caption font-normal text-muted-foreground">
-          {t(check.status === "drifted" ? "likeness.drifted_note" : "likeness.passed_note")}
-        </span>
-      </span>
-      <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 gap-y-1 text-200 tabular-nums">
-        {check.criteria.map(({ criterion, score, threshold, passed }) => (
-          <div key={criterion} className="contents">
-            <dt className="text-muted-foreground">{t(CRITERION_KEY[criterion])}</dt>
-            <dd className={cn("m-0", !passed && "font-medium text-warning")}>{formatScore(score)}</dd>
-            <dd className="m-0 text-caption text-muted-foreground">
-              {t(passed ? "likeness.passes" : "likeness.below", { threshold: formatScore(threshold) })}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {check.reasons.length > 0 ? (
-        <ul className="m-0 grid gap-1 pl-4 text-caption text-muted-foreground">
-          {check.reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
+      <p className="m-0 text-200 font-medium">{t("likeness.title")}</p>
+      <p className="m-0 text-caption text-muted-foreground">
+        {t(check.status === "drifted" ? "likeness.drifted_note" : "likeness.passed_note")}
+      </p>
+      <table className="w-full border-collapse text-200">
+        <thead>
+          <tr>
+            <th className="p-0" />
+            <th className="p-0 pb-1 text-right text-caption font-normal text-muted-foreground">{t("likeness.score")}</th>
+            <th className="p-0 pb-1 pl-3 text-right text-caption font-normal text-muted-foreground">{t("likeness.result")}</th>
+            <th className="p-0 pb-1 pl-3 text-right text-caption font-normal text-muted-foreground">{t("likeness.minimum")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {check.criteria.map(({ criterion, score, threshold, passed }) => (
+            <tr key={criterion} className="border-t border-border">
+              <th scope="row" className="whitespace-nowrap py-1 pr-3 text-left font-normal text-muted-foreground">
+                {t(CRITERION_KEY[criterion])}
+              </th>
+              <td className={cn("py-1 text-right tabular-nums", !passed && missed)}>{formatScore(score)}</td>
+              <td className={cn("py-1 pl-3 text-right", !passed && missed)}>
+                {t(passed ? "likeness.pass" : "likeness.fail")}
+              </td>
+              <td className="py-1 pl-3 text-right text-muted-foreground tabular-nums">{formatScore(threshold)}</td>
+            </tr>
           ))}
-        </ul>
+        </tbody>
+      </table>
+      {check.reasons.length > 0 ? (
+        <div className="grid gap-2">
+          <p className="m-0 text-200 font-medium">{t("likeness.notes")}</p>
+          <ul className="m-0 grid list-none gap-2 p-0 text-caption text-muted-foreground">
+            {check.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </section>
   );

@@ -680,7 +680,9 @@ describe("Review", () => {
     const refine = screen.getByRole("button", { name: "Refine" });
     const drawer = refine.closest("aside")!;
     expect(refine.matches(":disabled")).toBe(true);
-    const correction = screen.getByRole("textbox", { name: "How should this image change?" }) as HTMLTextAreaElement;
+    const correction = screen.getByRole("textbox", { name: /Refine this image/ }) as HTMLTextAreaElement;
+    expect(screen.getByText("(optional)")).toBeTruthy();
+    expect(screen.getByText("Edits this picture only. The shot prompt stays as it is.")).toBeTruthy();
     await user.type(correction, "Cover the ears with hair.");
     await user.click(refine);
 
@@ -690,8 +692,19 @@ describe("Review", () => {
     expect(refine.parentElement!.parentElement!.contains(failure)).toBe(true);
     expect(correction.value).toBe("Cover the ears with hair.");
     await user.click(screen.getByRole("button", { name: "Close" }));
-    const discard = await screen.findByRole("alertdialog", { name: "Discard your shot prompt change?" });
+    const discard = await screen.findByRole("alertdialog", { name: "Discard what you typed?" });
     await user.click(within(discard).getByRole("button", { name: "Keep editing" }));
+
+    // The photo that is already open asks too, and a shot prompt typed as well still
+    // names what was typed rather than only the shot prompt.
+    await user.click(screen.getAllByRole("button", { name: /^Open / })[2]);
+    const again = await screen.findByRole("alertdialog", { name: "Discard what you typed?" });
+    await user.click(within(again).getByRole("button", { name: "Keep editing" }));
+    await user.type(screen.getByRole("textbox", { name: "Shot prompt" }), " Smile.");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    const both = await screen.findByRole("alertdialog", { name: "Discard what you typed?" });
+    await user.click(within(both).getByRole("button", { name: "Keep editing" }));
+    await user.click(screen.getByRole("button", { name: "Undo change" }));
 
     correction.focus();
     await user.keyboard("{Meta>}{Enter}{/Meta}");
@@ -749,7 +762,7 @@ describe("Review", () => {
     await waitFor(() => expect(document.activeElement).toBe(drawer));
 
     // Escape inside the instruction belongs to the field and keeps the drawer open.
-    await user.click(within(drawer).getAllByRole("textbox")[0]);
+    await user.click(within(drawer).getByRole("textbox", { name: "Shot prompt" }));
     await user.keyboard("{Escape}");
     expect(screen.getByRole("region", { name: "front" })).toBeTruthy();
 
@@ -792,9 +805,19 @@ describe("Review", () => {
     await user.click(screen.getAllByRole("button", { name: /^Open / })[1]);
     const check = await screen.findByRole("region", { name: "Likeness check" });
     expect(check.textContent).toContain("Still drifted after one automatic re-roll");
-    expect(check.textContent).toContain("Identity0.64below 0.80");
-    expect(check.textContent).toContain("Skin texture0.88passes 0.70");
+    expect(within(check).getByRole("columnheader", { name: "Score" })).toBeTruthy();
+    expect(within(check).getByRole("columnheader", { name: "Result" })).toBeTruthy();
+    expect(within(check).getByRole("columnheader", { name: "Minimum" })).toBeTruthy();
+    expect(check.textContent).toContain("Identity0.64Below0.80");
+    expect(check.textContent).toContain("Skin texture0.88Passes0.70");
+    expect(within(check).getByText("Notes")).toBeTruthy();
     expect(check.textContent).toContain("The nose is narrower.");
+    const missed = within(check).getByRole("row", { name: /Identity/ });
+    expect(within(missed).getByText("0.64").className).toContain("text-warning");
+
+    await user.click(screen.getAllByRole("button", { name: /^Open / })[0]);
+    const passed = await screen.findByRole("region", { name: "Likeness check" });
+    expect(within(passed).queryByText("Notes")).toBe(null);
 
     await user.click(screen.getAllByRole("button", { name: /^Open / })[2]);
     expect(await screen.findByText("ava_lora, a portrait S03")).toBeTruthy();
@@ -881,8 +904,25 @@ describe("Review", () => {
       expect(await screen.findByRole("dialog", { name: "front" })).toBeTruthy();
       expect(screen.getByTestId("address").textContent).toContain("image=S01");
 
+      const correction = screen.getByRole("textbox", { name: /Refine this image/ });
+      await user.type(correction, "Softer light.");
       // The sheet is modal, so the page under it is inert to the pointer and hidden from
-      // assistive tech; the browser's Back still reaches it.
+      // assistive tech; the browser's Back still reaches it. Typed text asks first.
+      fireEvent.click(screen.getByRole("button", { name: "Back", hidden: true }));
+      const discard = await screen.findByRole("alertdialog", { name: "Discard what you typed?" });
+      await user.click(within(discard).getByRole("button", { name: "Keep editing" }));
+      await waitFor(() => expect(screen.getByTestId("address").textContent).toContain("image=S01"));
+      expect(screen.getByRole("dialog", { name: "front" })).toBeTruthy();
+      expect((correction as HTMLTextAreaElement).value).toBe("Softer light.");
+
+      fireEvent.click(screen.getByRole("button", { name: "Back", hidden: true }));
+      const leave = await screen.findByRole("alertdialog", { name: "Discard what you typed?" });
+      await user.click(within(leave).getByRole("button", { name: "Discard" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBe(null));
+      expect(screen.getByTestId("address").textContent).not.toContain("image=");
+
+      await user.click(screen.getAllByRole("button", { name: /^Open / })[0]);
+      expect(await screen.findByRole("dialog", { name: "front" })).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Back", hidden: true }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBe(null));
       expect(screen.getByTestId("address").textContent).not.toContain("image=");
