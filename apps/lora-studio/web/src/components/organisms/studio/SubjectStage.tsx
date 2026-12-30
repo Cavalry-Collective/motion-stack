@@ -20,6 +20,8 @@ import { SegmentedControl } from "@/components/molecules/SegmentedControl";
 import { SkeletonTiles } from "@/components/molecules/SkeletonGroup";
 import { Tile, TileGrid, tileTone } from "@/components/molecules/Tile";
 import { PageHeader } from "@/components/templates/Page";
+import { SplitWithDrawer } from "@/components/templates/SplitWithDrawer";
+import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { t, tCount } from "@/i18n";
 import type { MessageKey } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -52,6 +54,8 @@ import type {
 
 import type { SaveState } from "../wizard/WizardShell";
 import { useDatasetItems } from "../wizard/use-dataset-items";
+import { useUrlState } from "../wizard/use-url-state";
+import { ReferenceDrawer } from "./ReferenceDrawer";
 import { STICKY_STAGE_HEADER, StageMainAction } from "./StageMainAction";
 import type { StudioHandoff } from "./StudioShell";
 import {
@@ -208,6 +212,12 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const locks = workflow
     ? subjectLocks(workflow)
     : { type: false, family: false, source: false, images: false, effort: false };
+  const [referenceParam, setReferenceParam] = useUrlState("reference");
+  const asSheet = !useMediaQuery(DESKTOP_QUERY);
+  const openReference =
+    !locks.images && sourceMode === "dataset_expand"
+      ? (workflow?.references.find((reference) => reference.id === referenceParam) ?? null)
+      : null;
 
   // What the screen shows right now, for the edits made while a create is in flight.
   const latest = useRef({ name, trigger: savableTrigger, type, family, effort, sourceMode });
@@ -440,212 +450,224 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
     );
   }
 
+  const referenceDrawer = openReference ? (
+    <ReferenceDrawer
+      reference={openReference}
+      asSheet={asSheet}
+      onClose={() => setReferenceParam(null)}
+      onReplaced={refresh}
+    />
+  ) : null;
+
   return (
-    <div ref={rootRef} className="grid gap-4">
-      <PageHeader
-        title={t("subject.title")}
-        className={cn("mb-0", STICKY_STAGE_HEADER)}
-        actions={
-          <StageMainAction>
-          <div className="grid justify-items-end gap-1 max-lg:justify-items-stretch">
-            <div className="flex flex-wrap items-center justify-end gap-3 max-lg:*:flex-1">
-              {blocker ? (
-                // Not shown here: pressing Continue names the gap at its field.
-                <span id={blockerId} className="sr-only">
-                  {blocker.message}
-                </span>
-              ) : null}
-              <Button
-                variant="primary"
-                busy={continuing || waitingForUpload}
-                reserveSpinner
-                aria-describedby={blocker ? blockerId : undefined}
-                onClick={() => void handleContinue()}
-              >
-                {/* The label stays put while busy; the spinner says it is working and the
-                    status line below says what it is waiting for. */}
-                {t("subject.continue")}
-              </Button>
+    <SplitWithDrawer drawer={referenceDrawer} overlay>
+      <div ref={rootRef} className="grid gap-4">
+        <PageHeader
+          title={t("subject.title")}
+          className={cn("mb-0", STICKY_STAGE_HEADER)}
+          actions={
+            <StageMainAction>
+            <div className="grid justify-items-end gap-1 max-lg:justify-items-stretch">
+              <div className="flex flex-wrap items-center justify-end gap-3 max-lg:*:flex-1">
+                {blocker ? (
+                  // Not shown here: pressing Continue names the gap at its field.
+                  <span id={blockerId} className="sr-only">
+                    {blocker.message}
+                  </span>
+                ) : null}
+                <Button
+                  variant="primary"
+                  busy={continuing || waitingForUpload}
+                  reserveSpinner
+                  aria-describedby={blocker ? blockerId : undefined}
+                  onClick={() => void handleContinue()}
+                >
+                  {/* The label stays put while busy; the spinner says it is working and the
+                      status line below says what it is waiting for. */}
+                  {t("subject.continue")}
+                </Button>
+              </div>
+              {errorAt("continue", "end")}
+              <span role="status" className="sr-only">
+                {announcement}
+              </span>
             </div>
-            {errorAt("continue", "end")}
-            <span role="status" className="sr-only">
-              {announcement}
-            </span>
-          </div>
-          </StageMainAction>
-        }
-      />
+            </StageMainAction>
+          }
+        />
 
-      <Card className="grid gap-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t("start.name_label")} error={blockerAt("name")}>
-            <Input
-              name={NAME_FIELD}
-              // A LoRA's name, not the creator's: no person-name autofill.
-              autoComplete="off"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              onBlur={handleNameBlur}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-              }}
-            />
-          </Field>
-          <Field
-            label={t("subject.trigger_label")}
-            error={triggerInvalid ? t("subject.trigger_invalid") : blockerAt("trigger")}
-          >
-            <Input
-              name={TRIGGER_FIELD}
-              value={trigger}
-              invalid={triggerInvalid}
-              spellCheck={false}
-              onChange={(event) => {
-                const next = event.target.value;
-                setTypedTrigger(next);
-                setTriggerTouched(true);
-                if (triggerInvalid && (!next.trim() || isTriggerWordValid(next.trim()))) setTriggerInvalid(false);
-              }}
-              onBlur={handleTriggerBlur}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-              }}
-            />
-          </Field>
-        </div>
-        {errorAt("name")}
-
-        <fieldset className="m-0 grid gap-2 border-0 p-0">
-          {/* asChild keeps the fieldset's real <legend>; Label supplies the shared label type.
-              mb-2: a legend is not a grid item, so the fieldset's gap does not reach it. */}
-          <Label asChild className="mb-2 p-0">
-            <legend>{t("subject.type_label")}</legend>
-          </Label>
-          <OptionGrid className="grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
-            {WORKFLOW_TYPES.map((candidate) => (
-              <OptionCard
-                key={candidate}
-                name="lora-type"
-                title={workflowTypeLabel(candidate)}
-                captions={[t(TYPE_CAPTION_KEY[candidate])]}
-                badge={PROVEN_TYPES.has(candidate) ? undefined : t("subject.type_experimental")}
-                checked={type === candidate}
-                disabled={locks.type}
-                onChange={() => void choose(candidate, type, setType, { type: candidate }, "details")}
+        <Card className="grid gap-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t("start.name_label")} error={blockerAt("name")}>
+              <Input
+                name={NAME_FIELD}
+                // A LoRA's name, not the creator's: no person-name autofill.
+                autoComplete="off"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                onBlur={handleNameBlur}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
               />
-            ))}
-          </OptionGrid>
-        </fieldset>
+            </Field>
+            <Field
+              label={t("subject.trigger_label")}
+              error={triggerInvalid ? t("subject.trigger_invalid") : blockerAt("trigger")}
+            >
+              <Input
+                name={TRIGGER_FIELD}
+                value={trigger}
+                invalid={triggerInvalid}
+                spellCheck={false}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setTypedTrigger(next);
+                  setTriggerTouched(true);
+                  if (triggerInvalid && (!next.trim() || isTriggerWordValid(next.trim()))) setTriggerInvalid(false);
+                }}
+                onBlur={handleTriggerBlur}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+              />
+            </Field>
+          </div>
+          {errorAt("name")}
 
-        <div className="grid justify-items-start gap-2">
-          <Label asChild>
-            <span>{t("subject.family_label")}</span>
-          </Label>
-          <SegmentedControl
-            label={t("subject.family_label")}
-            options={WORKFLOW_FAMILIES.map((candidate) => ({
-              value: candidate,
-              label: workflowFamilyLabel(candidate),
-            }))}
-            value={family}
-            disabled={locks.family}
-            onValueChange={(next) => void choose(next, family, setFamily, { family: next }, "details")}
-          />
-        </div>
-
-        <Field label={t("subject.effort_label")} help={<EffortHelp />}>
-          {(control) => (
-            // Sized to its buttons like the model family above, not stretched across the card.
-            <div className="flex">
-            <SegmentedControl
-              label={t("subject.effort_label")}
-              aria-describedby={control["aria-describedby"]}
-              options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(EFFORT_LABEL_KEY[candidate]) }))}
-              value={effort}
-              disabled={locks.effort}
-              onValueChange={(next) => void choose(next, effort, setEffort, { effort: next }, "details")}
-            />
-            </div>
-          )}
-        </Field>
-        {errorAt("details")}
-      </Card>
-
-      <Card asChild className="grid gap-3">
-        <section
-          ref={imagesRef}
-          onPointerDownCapture={(event) => {
-            const target = event.target;
-            if (
-              !workflow &&
-              target instanceof HTMLInputElement &&
-              target.type === "file" &&
-              document.activeElement?.getAttribute("name") === NAME_FIELD
-            ) {
-              pickingFile.current = true;
-            }
-          }}
-        >
-          {/* gap-2: the lock note sits as close under its heading as the other notes do under their labels. */}
-          <div className="grid gap-2">
-            <SectionHead
-              as="h2"
-              title={sourceMode === "upload_dataset" ? t("subject.dataset_title") : t("subject.references_title")}
-              trail={
-                <SegmentedControl
-                  size="sm"
-                  label={t("subject.source_label")}
-                  options={[
-                    { value: "dataset_expand", label: t("subject.source_references") },
-                    { value: "upload_dataset", label: t("subject.source_upload") },
-                  ]}
-                  value={sourceMode}
-                  disabled={locks.source}
-                  onValueChange={(next) =>
-                    void choose<SourceMode>(next, sourceMode, setSourceMode, { source_mode: next }, "images")
-                  }
+          <fieldset className="m-0 grid gap-2 border-0 p-0">
+            {/* asChild keeps the fieldset's real <legend>; Label supplies the shared label type.
+                mb-2: a legend is not a grid item, so the fieldset's gap does not reach it. */}
+            <Label asChild className="mb-2 p-0">
+              <legend>{t("subject.type_label")}</legend>
+            </Label>
+            <OptionGrid className="grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
+              {WORKFLOW_TYPES.map((candidate) => (
+                <OptionCard
+                  key={candidate}
+                  name="lora-type"
+                  title={workflowTypeLabel(candidate)}
+                  captions={[t(TYPE_CAPTION_KEY[candidate])]}
+                  badge={PROVEN_TYPES.has(candidate) ? undefined : t("subject.type_experimental")}
+                  checked={type === candidate}
+                  disabled={locks.type}
+                  onChange={() => void choose(candidate, type, setType, { type: candidate }, "details")}
                 />
-              }
+              ))}
+            </OptionGrid>
+          </fieldset>
+
+          <div className="grid justify-items-start gap-2">
+            <Label asChild>
+              <span>{t("subject.family_label")}</span>
+            </Label>
+            <SegmentedControl
+              label={t("subject.family_label")}
+              options={WORKFLOW_FAMILIES.map((candidate) => ({
+                value: candidate,
+                label: workflowFamilyLabel(candidate),
+              }))}
+              value={family}
+              disabled={locks.family}
+              onValueChange={(next) => void choose(next, family, setFamily, { family: next }, "details")}
             />
           </div>
-          {sourceMode === "upload_dataset" ? (
-            workflow ? (
-              <UploadedImages
-                workflowId={workflow.id}
-                count={uploadedCount}
+
+          <Field label={t("subject.effort_label")} help={<EffortHelp />}>
+            {(control) => (
+              // Sized to its buttons like the model family above, not stretched across the card.
+              <div className="flex">
+              <SegmentedControl
+                label={t("subject.effort_label")}
+                aria-describedby={control["aria-describedby"]}
+                options={DATASET_SIZES.map((candidate) => ({ value: candidate, label: t(EFFORT_LABEL_KEY[candidate]) }))}
+                value={effort}
+                disabled={locks.effort}
+                onValueChange={(next) => void choose(next, effort, setEffort, { effort: next }, "details")}
+              />
+              </div>
+            )}
+          </Field>
+          {errorAt("details")}
+        </Card>
+
+        <Card asChild className="grid gap-3">
+          <section
+            ref={imagesRef}
+            onPointerDownCapture={(event) => {
+              const target = event.target;
+              if (
+                !workflow &&
+                target instanceof HTMLInputElement &&
+                target.type === "file" &&
+                document.activeElement?.getAttribute("name") === NAME_FIELD
+              ) {
+                pickingFile.current = true;
+              }
+            }}
+          >
+            {/* gap-2: the lock note sits as close under its heading as the other notes do under their labels. */}
+            <div className="grid gap-2">
+              <SectionHead
+                as="h2"
+                title={sourceMode === "upload_dataset" ? t("subject.dataset_title") : t("subject.references_title")}
+                trail={
+                  <SegmentedControl
+                    size="sm"
+                    label={t("subject.source_label")}
+                    options={[
+                      { value: "dataset_expand", label: t("subject.source_references") },
+                      { value: "upload_dataset", label: t("subject.source_upload") },
+                    ]}
+                    value={sourceMode}
+                    disabled={locks.source}
+                    onValueChange={(next) =>
+                      void choose<SourceMode>(next, sourceMode, setSourceMode, { source_mode: next }, "images")
+                    }
+                  />
+                }
+              />
+            </div>
+            {sourceMode === "upload_dataset" ? (
+              workflow ? (
+                <UploadedImages
+                  workflowId={workflow.id}
+                  count={uploadedCount}
+                  locked={locks.images}
+                  refresh={refresh}
+                  setSaveState={setSaveState}
+                  setError={setError}
+                  setUploading={trackUpload}
+                />
+              ) : (
+                <UploadDrop
+                  disabled
+                  nameFirst={name.trim().length === 0}
+                  busy={false}
+                  count={0}
+                  uploads={null}
+                  onFiles={() => undefined}
+                />
+              )
+            ) : (
+              <ReferencePhotos
+                workflow={workflow}
                 locked={locks.images}
                 refresh={refresh}
                 setSaveState={setSaveState}
                 setError={setError}
                 setUploading={trackUpload}
+                creating={creating}
+                createWithReferences={createWithReferences}
+                onOpen={(referenceId) => setReferenceParam(referenceId, { history: asSheet ? "push" : "replace" })}
               />
-            ) : (
-              <UploadDrop
-                disabled
-                nameFirst={name.trim().length === 0}
-                busy={false}
-                count={0}
-                uploads={null}
-                onFiles={() => undefined}
-              />
-            )
-          ) : (
-            <ReferencePhotos
-              workflow={workflow}
-              locked={locks.images}
-              refresh={refresh}
-              setSaveState={setSaveState}
-              setError={setError}
-              setUploading={trackUpload}
-              creating={creating}
-              createWithReferences={createWithReferences}
-            />
-          )}
-          {blockerAt("images") ? <ErrorText>{blockerAt("images")}</ErrorText> : null}
-          {errorAt("images")}
-        </section>
-      </Card>
-    </div>
+            )}
+            {blockerAt("images") ? <ErrorText>{blockerAt("images")}</ErrorText> : null}
+            {errorAt("images")}
+          </section>
+        </Card>
+      </div>
+    </SplitWithDrawer>
   );
 }
 
@@ -672,10 +694,12 @@ function ReferencePhotos({
   setUploading,
   creating,
   createWithReferences,
+  onOpen,
 }: ImagesProps & {
   workflow: WorkflowDetail | null;
   creating: boolean;
   createWithReferences: (sendReferences: (workflowId: string) => Promise<Reference[]>) => Promise<void>;
+  onOpen: (referenceId: string) => void;
 }) {
   const { confirm } = useConfirm();
   // On the new-LoRA screen the LoRA is created by the drop itself, so the target id is
@@ -783,6 +807,8 @@ function ReferencePhotos({
               // before thumbnails existed (services/workflows.ts `referenceSchema`).
               imageUrl={reference.thumbnailUrl ?? reference.url}
               imageAlt={t("references.thumb_alt", { position: reference.position })}
+              onSelect={locked ? undefined : () => onOpen(reference.id)}
+              selectLabel={t("references.edit_photo", { position: reference.position })}
               tone={tileTone(index)}
               // A photo uploaded on this visit replaced its pending tile, so it settles in.
               arrived={landed.some((uploaded) => uploaded.id === reference.id)}

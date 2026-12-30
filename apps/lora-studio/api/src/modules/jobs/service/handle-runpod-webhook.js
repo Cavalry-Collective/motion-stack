@@ -24,6 +24,9 @@ export function makeHandleRunpodWebhook({
   checkItemFidelity,
   generateItemThumbnail,
   scoreTrainingTest,
+  prepareReferenceReplacement,
+  referencesRepo,
+  storagePort,
 }) {
   /** Appends the generated image as a new version and points the item at it. */
   async function applyDatasetItemSuccess(job, output, client) {
@@ -189,6 +192,15 @@ export function makeHandleRunpodWebhook({
     let batchVersions = [];
     // The training test a finished run brought, scored for likeness once it is committed.
     let trainingTest = null;
+    // Read and thumbnail the edited photo before the transaction, so a blob fetch does
+    // not hold a database connection. A retry of a job already claimed must not prepare
+    // again: the row already points at the new photo, and deleting "previous" would
+    // delete that photo.
+    let preparedReference = null;
+    if (!isTerminal(job.status) && !workerError && job.type === "reference_edit" && output?.pathname) {
+      preparedReference = await prepareReferenceReplacement(job.subjectId, output.pathname);
+    }
+    let replacedReference = null;
 
     const outcome = await withTransaction(async (client) => {
       const claimed = await jobsRepo.transitionIfPending(
@@ -219,6 +231,15 @@ export function makeHandleRunpodWebhook({
         } else if (claimed.type === "train") {
           if (reason) await runsRepo.update(claimed.subjectId, { status: "failed", error: reason }, client);
           else trainingTest = await applyRunSuccess(claimed, output, client);
+        } else if (claimed.type === "reference_edit") {
+          if (!reason && preparedReference) {
+            const updated = await referencesRepo.replaceImage(
+              claimed.subjectId,
+              { pathname: preparedReference.pathname, thumbnailPathname: preparedReference.thumbnailPathname },
+              client,
+            );
+            if (updated) replacedReference = preparedReference;
+          }
         } else if (claimed.type === "preview") {
           if (reason) await applyPreviewFailure(claimed, reason, client);
           else {
@@ -250,6 +271,13 @@ export function makeHandleRunpodWebhook({
       batchVersions.map(({ itemId, version }) => checkItemFidelity({ itemId, versionId: version.id }).catch(() => null)),
     );
     if (trainingTest) await scoreTrainingTest({ batchId: trainingTest.id }).catch(() => null);
+    // The row now points at the edit. The upload it replaced is unreachable.
+    if (outcome.applied && replacedReference) {
+      await storagePort.remove(replacedReference.previousPathname).catch(() => null);
+      if (replacedReference.previousThumbnail) {
+        await storagePort.remove(replacedReference.previousThumbnail).catch(() => null);
+      }
+    }
 
     return outcome;
   };
@@ -260,6 +288,7 @@ export function makeHandleRunpodWebhook({
 function hasUsableOutput(type, output) {
   switch (type) {
     case "dataset_item":
+    case "reference_edit":
       return Boolean(output?.pathname);
     case "dataset_batch":
       return Array.isArray(output?.items);
@@ -275,6 +304,7 @@ function hasUsableOutput(type, output) {
 
 const MISSING_OUTPUT_REASON = {
   dataset_item: "The worker returned no output pathname.",
+  reference_edit: "The worker returned no output pathname.",
   dataset_batch: "The worker returned no item results.",
   train: "The training job returned no .safetensors files.",
   preview: "The preview job returned no rendered images.",

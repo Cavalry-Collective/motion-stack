@@ -139,3 +139,10 @@ export const generateTriggerWordSchema = z
     description: z.string().nullable().optional(),
   })
   .strict();
+
+/** Body for POST /references/:id/refine. The length matches a dataset refinement. */
+export const refineReferenceSchema = z
+  .object({
+    instruction: z.string().trim().min(1).max(500),
+  })
+  .strict();

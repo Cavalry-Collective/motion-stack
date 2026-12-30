@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { toBrowserFileUrl } from "./file-url";
 import { UPLOAD_TIMEOUT_MS, WRITE_TIMEOUT_MS, apiRequest, apiUpload } from "./http";
+import { jobSchema } from "./jobs";
+import type { Job } from "./jobs";
 
 /**
  * Mirrors the backend's workflows route group. The list row carries what the
@@ -546,6 +548,18 @@ export function addReference(
 
 export function removeReference(referenceId: string): Promise<void> {
   return apiRequest(`/references/${encodeURIComponent(referenceId)}`, { method: "DELETE" });
+}
+
+/**
+ * POST /references/:id/refine — Qwen edits this photo. The webhook replaces it
+ * with the result; the returned job is what the panel watches.
+ */
+export function refineReference(referenceId: string, instruction: string): Promise<Job> {
+  return apiRequest(`/references/${encodeURIComponent(referenceId)}/refine`, {
+    method: "POST",
+    body: { instruction },
+    schema: jobSchema,
+  });
 }
 
 /** The longest guidance the plan endpoint accepts (workflow.dtos.js PLAN_GUIDANCE_MAX_LENGTH). */

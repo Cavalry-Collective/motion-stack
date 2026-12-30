@@ -13,6 +13,7 @@ const RUNNING_KEY: Record<string, MessageKey> = {
   preview: "home.running_preview",
   plan: "home.running_plan",
   publish: "home.running_publish",
+  reference_edit: "home.running_reference_edit",
 };
 
 /** What failed, as a noun for "… failed". */
@@ -24,6 +25,7 @@ const FAILED_KEY: Record<string, MessageKey> = {
   preview: "home.failed_preview",
   plan: "home.failed_plan",
   publish: "home.failed_publish",
+  reference_edit: "home.failed_reference_edit",
 };
 
 /** Below this, an extrapolated time left is mostly noise (data-model.md "Time left"). */

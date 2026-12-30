@@ -103,6 +103,8 @@ import { makePlansRepo } from "./modules/workflows/repo/plans.repo.js";
 import { makeReferencesRepo } from "./modules/workflows/repo/references.repo.js";
 import { makeWorkflowsRepo } from "./modules/workflows/repo/workflows.repo.js";
 import { makeAddReference } from "./modules/workflows/service/add-reference.js";
+import { makePrepareReferenceReplacement } from "./modules/workflows/service/replace-reference-image.js";
+import { makeRefineReference } from "./modules/workflows/service/refine-reference.js";
 import { makeCreateWorkflow } from "./modules/workflows/service/create-workflow.js";
 import { makeDeleteWorkflow } from "./modules/workflows/service/delete-workflow.js";
 import { makeDuplicateWorkflow } from "./modules/workflows/service/duplicate-workflow.js";
@@ -295,6 +297,8 @@ export function buildContainer({ env, overrides = {} } = {}) {
     duplicateWorkflow: asFunction(makeDuplicateWorkflow).singleton(),
     addReference: asFunction(makeAddReference).singleton(),
     removeReference: asFunction(makeRemoveReference).singleton(),
+    refineReference: asFunction(makeRefineReference).singleton(),
+    prepareReferenceReplacement: asFunction(makePrepareReferenceReplacement).singleton(),
     generatePlan: asFunction(makeGeneratePlan).singleton(),
     generateTriggerWord: asFunction(makeGenerateTriggerWord).singleton(),
     updatePlanSettings: asFunction(makeUpdatePlanSettings).singleton(),

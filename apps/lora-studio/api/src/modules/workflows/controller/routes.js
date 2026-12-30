@@ -8,6 +8,7 @@ import {
   planSettingsPatchSchema,
   planSlotPatchSchema,
   planWriteSchema,
+  refineReferenceSchema,
   updateWorkflowSchema,
 } from "../dtos/workflow.dtos.js";
 
@@ -27,6 +28,7 @@ export function workflowsRoutes({
   terminateJobs,
   addReference,
   removeReference,
+  refineReference,
   generatePlan,
   updatePlanSettings,
   updatePlanSlot,
@@ -91,6 +93,25 @@ export function workflowsRoutes({
     app.delete("/references/:id", async (request, reply) => {
       await removeReference(request.params.id);
       return reply.code(204).send();
+    });
+
+    app.post("/references/:id/refine", async (request) => {
+      // The row carries the callback secrets and the signed source URL. The screen only
+      // needs the ledger fields it already polls (jobs/service/list-jobs.js toJobView).
+      const job = await refineReference(request.params.id, refineReferenceSchema.parse(request.body ?? {}));
+      return {
+        id: job.id,
+        type: job.type,
+        workflowId: job.workflowId,
+        subjectId: job.subjectId,
+        runpodRequestId: job.runpodRequestId,
+        status: job.status,
+        progress: job.progress,
+        result: job.result,
+        error: job.error,
+        createdAt: job.createdAt,
+        updatedAt: job.updatedAt,
+      };
     });
 
     app.post("/workflows/:id/plan", async (request) =>

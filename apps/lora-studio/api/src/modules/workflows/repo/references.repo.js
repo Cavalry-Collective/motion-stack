@@ -63,5 +63,14 @@ export function makeReferencesRepo({ pool }) {
       const { rowCount } = await client.query(`DELETE FROM "references" WHERE id = $1`, [id]);
       return rowCount > 0;
     },
+
+    /** Swaps the stored photo after an edit. The previous locators are the caller's to delete. */
+    async replaceImage(id, { pathname, thumbnailPathname }, client = pool) {
+      const { rows } = await client.query(
+        `UPDATE "references" SET pathname = $2, thumbnail_pathname = $3 WHERE id = $1 RETURNING ${COLUMNS}`,
+        [id, pathname, thumbnailPathname],
+      );
+      return rows[0] ? toReference(rows[0]) : null;
+    },
   };
 }

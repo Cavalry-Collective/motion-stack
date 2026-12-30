@@ -7,7 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/services/api-error";
 import { runCaptions, uploadItems } from "@/services/dataset";
 import type { DatasetItem } from "@/services/dataset";
-import { addReference, createWorkflow, removeReference, updateWorkflow } from "@/services/workflows";
+import { listJobs } from "@/services/jobs";
+import { addReference, createWorkflow, refineReference, removeReference, updateWorkflow } from "@/services/workflows";
 import type { Reference, Workflow, WorkflowDetail } from "@/services/workflows";
 import { renderRouted as render } from "@/test-utils";
 
@@ -19,6 +20,12 @@ vi.mock("@/services/workflows", async (importOriginal) => ({
   updateWorkflow: vi.fn(),
   addReference: vi.fn(),
   removeReference: vi.fn(),
+  refineReference: vi.fn(),
+}));
+
+vi.mock("@/services/jobs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/jobs")>()),
+  listJobs: vi.fn(async () => []),
 }));
 
 vi.mock("@/services/dataset", async (importOriginal) => ({
@@ -43,6 +50,7 @@ const createMock = vi.mocked(createWorkflow);
 const updateMock = vi.mocked(updateWorkflow);
 const addReferenceMock = vi.mocked(addReference);
 const removeReferenceMock = vi.mocked(removeReference);
+const refineReferenceMock = vi.mocked(refineReference);
 const uploadMock = vi.mocked(uploadItems);
 const captionsMock = vi.mocked(runCaptions);
 
@@ -305,6 +313,32 @@ describe("SubjectStage on a new LoRA", () => {
 });
 
 describe("SubjectStage on a saved LoRA", () => {
+  it("opens a reference photo and sends a change to replace it", async () => {
+    const user = userEvent.setup();
+    vi.mocked(listJobs).mockResolvedValue([]);
+    refineReferenceMock.mockResolvedValue({
+      id: "job-1",
+      type: "reference_edit",
+      subjectId: "ref-1",
+      runpodRequestId: null,
+      status: "queued",
+      progress: null,
+      error: null,
+      createdAt: "2026-10-25T00:00:00.000Z",
+      updatedAt: "2026-10-25T00:00:00.000Z",
+    });
+    renderStage(lora({ currentStep: "references", references: [{ ...reference(1), workflowId: "wf-1" }] }));
+
+    await user.click(screen.getByRole("button", { name: "Edit reference 1" }));
+    const field = screen.getByRole("textbox", { name: "Change this photo (optional)" });
+    const refine = screen.getByRole("button", { name: "Refine" });
+    expect(refine).toHaveProperty("disabled", true);
+
+    await user.type(field, "Soften the light");
+    await user.click(refine);
+    expect(refineReferenceMock).toHaveBeenCalledWith("ref-1", "Soften the light");
+  });
+
   it("names what is missing beside Continue, takes the creator there on press, and waits for a photo on its way", async () => {
     const user = userEvent.setup();
     const scrollIntoView = vi.fn();

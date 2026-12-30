@@ -7,7 +7,7 @@
  * submit time, so a caption job that outlived a provider switch is labelled with the
  * provider its remaining work will use.
  */
-const RUNPOD_JOB_TYPES = ["dataset_item", "dataset_batch", "train", "preview"];
+const RUNPOD_JOB_TYPES = ["dataset_item", "dataset_batch", "train", "preview", "reference_edit"];
 const MODEL_JOB_TYPES = ["caption", "plan"];
 
 /**

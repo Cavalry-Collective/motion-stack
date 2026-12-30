@@ -453,6 +453,8 @@ function jobTypeKey(type: string) {
       return "chrome.job_type_train" as const;
     case "preview":
       return "chrome.job_type_preview" as const;
+    case "reference_edit":
+      return "chrome.job_type_reference_edit" as const;
     default:
       return "chrome.job_type_other" as const;
   }

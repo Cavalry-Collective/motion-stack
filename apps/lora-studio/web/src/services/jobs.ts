@@ -27,7 +27,7 @@ const jobProgressSchema = z
   })
   .passthrough();
 
-const jobSchema = z.object({
+export const jobSchema = z.object({
   id: z.string(),
   type: z.string(),
   subjectId: z.string().nullable(),

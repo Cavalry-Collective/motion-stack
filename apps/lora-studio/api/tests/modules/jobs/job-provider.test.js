@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { providerForJob } from "../../../src/modules/jobs/domain/job-provider.js";
 
 test("every GPU job type reports RunPod, whatever the planner is set to", () => {
-  for (const type of ["dataset_item", "dataset_batch", "train", "preview"]) {
+  for (const type of ["dataset_item", "dataset_batch", "train", "preview", "reference_edit"]) {
     assert.equal(providerForJob({ type }, { plannerProvider: "gemini" }), "runpod");
   }
 });

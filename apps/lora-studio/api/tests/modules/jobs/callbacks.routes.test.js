@@ -131,6 +131,57 @@ test("a redelivered webhook is acknowledged without applying anything twice", as
   assert.equal(versions.totalRecords, 1, "the retry did not append a second version");
 });
 
+test("a finished reference edit replaces that photo, and a redelivery leaves the new photo in place", async () => {
+  const workflow = (
+    await authed({
+      method: "POST",
+      url: "/internal/v1/workflows",
+      payload: { name: `Reference edit ${randomUUID()}`, trigger_word: "re", type: "character" },
+    })
+  ).json();
+  const uploaded = await uploadFile(app, cookie, `/internal/v1/workflows/${workflow.id}/references`, {
+    field: "file",
+    filename: "ref.png",
+    contentType: "image/png",
+    data: png,
+  });
+  assert.equal(uploaded.statusCode, 201);
+  const reference = uploaded.json();
+
+  const submitted = await authed({
+    method: "POST",
+    url: `/internal/v1/references/${reference.id}/refine`,
+    payload: { instruction: "Soften the light" },
+  });
+  assert.equal(submitted.statusCode, 200);
+  assert.equal(submitted.json().webhookSecret, undefined);
+  assert.equal(submitted.json().payload, undefined);
+  const job = await cradle().jobsRepo.findById(submitted.json().id);
+  assert.equal(job.type, "reference_edit");
+  assert.equal(job.subjectId, reference.id);
+
+  const body = await cradle().runpodPort.completeAsWorker(job.runpodRequestId);
+  const response = await deliverWebhook(job, body);
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json(), { status: "succeeded", applied: true });
+
+  const replaced = (
+    await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}` })
+  ).json().references.find((each) => each.id === reference.id);
+  assert.notEqual(replaced.url, reference.url);
+  assert.equal((await authed({ method: "GET", url: replaced.url })).statusCode, 200);
+  assert.equal((await authed({ method: "GET", url: reference.url })).statusCode, 404);
+
+  const replay = await deliverWebhook(job, body);
+  assert.equal(replay.statusCode, 200);
+  assert.deepEqual(replay.json(), { status: "succeeded", applied: false });
+  const kept = (
+    await authed({ method: "GET", url: `/internal/v1/workflows/${workflow.id}` })
+  ).json().references.find((each) => each.id === reference.id);
+  assert.equal(kept.url, replaced.url);
+  assert.equal((await authed({ method: "GET", url: kept.url })).statusCode, 200);
+});
+
 test("the webhook records the worker RunPod names, and a body without one is still applied", async () => {
   const named = await seedInFlightItem();
   const namedBody = await cradle().runpodPort.completeAsWorker(named.job.runpodRequestId);
