@@ -511,9 +511,11 @@ describe("SubjectStage on a saved LoRA", () => {
 
     await user.click(within(panel).getByRole("button", { name: "Remove" }));
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Edit reference 1" })).toBeNull());
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: "Edit reference 1" })).toBeNull();
+      expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/subject");
+    });
     expect(removeReferenceMock).toHaveBeenCalledWith("ref-1");
-    expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/subject");
   });
 
   it("continues to the plan once a reference is in, with a retry beside it if that fails", async () => {

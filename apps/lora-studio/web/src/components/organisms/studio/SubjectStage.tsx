@@ -463,7 +463,10 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
       onClose={() => setReferenceParam(null)}
       onReplaced={refresh}
       onRemove={() => {
-        if (openReference) void removeReferenceByIdRef.current(openReference.id);
+        const id = openReference.id;
+        void removeReferenceByIdRef.current(id).then((removed) => {
+          if (removed) setReferenceParam(null);
+        });
       }}
     />
   ) : null;
