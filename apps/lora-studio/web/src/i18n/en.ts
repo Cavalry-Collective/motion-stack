@@ -314,7 +314,6 @@ export const en = {
   "dataset.planner_label": "Planner instructions for this LoRA",
   "dataset.planner_custom": "Changed for this LoRA",
   "dataset.planner_default": "The {type} default",
-  "dataset.planner_use": "Use for this LoRA",
   "dataset.planner_reset": "Reset to default",
   "dataset.planner_edit_default": "Edit the {type} default",
   "dataset.no_references": "Add a reference photo first",

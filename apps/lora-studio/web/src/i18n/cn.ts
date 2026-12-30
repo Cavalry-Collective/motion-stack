@@ -310,7 +310,6 @@ export const cn: Record<keyof typeof en, string> = {
   "dataset.planner_label": "此 LoRA 的规划指令",
   "dataset.planner_custom": "已为此 LoRA 修改",
   "dataset.planner_default": "{type} 默认值",
-  "dataset.planner_use": "用于此 LoRA",
   "dataset.planner_reset": "恢复默认",
   "dataset.planner_edit_default": "编辑 {type} 默认值",
   "dataset.no_references": "请先添加参考照片",

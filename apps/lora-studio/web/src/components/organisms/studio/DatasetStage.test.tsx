@@ -439,13 +439,31 @@ describe("Instructions", () => {
 
     const field = screen.getByRole("textbox", { name: "Planner instructions for this LoRA" }) as HTMLTextAreaElement;
     expect(field.value).toBe("The SDXL default.");
+    expect(screen.queryByRole("button", { name: "Use for this LoRA" })).toBe(null);
+
+    // Leaving the box unchanged, or empty, writes nothing. An empty box returns to the saved text.
+    await user.click(field);
+    await user.tab();
+    expect(updatePlannerPrompt).not.toHaveBeenCalled();
+    await user.click(field);
+    await user.clear(field);
+    await user.tab();
+    expect(field.value).toBe("The SDXL default.");
+    expect(updatePlannerPrompt).not.toHaveBeenCalled();
+
+    await user.click(field);
     await user.clear(field);
     await user.type(field, "Mine.");
-    await user.click(screen.getByRole("button", { name: "Use for this LoRA" }));
+    await user.tab();
     expect(updatePlannerPrompt).toHaveBeenCalledWith("wf-1", "Mine.");
 
+    // Reset drops the copy. It does not first save whatever is still in the box.
+    await user.click(field);
+    await user.clear(field);
+    await user.type(field, "Nope.");
     await user.click(await screen.findByRole("button", { name: "Reset to default" }));
     expect(updatePlannerPrompt).toHaveBeenLastCalledWith("wf-1", null);
+    expect(updatePlannerPrompt).not.toHaveBeenCalledWith("wf-1", "Nope.");
     await waitFor(() => expect(field.value).toBe("The SDXL default."));
   });
 });

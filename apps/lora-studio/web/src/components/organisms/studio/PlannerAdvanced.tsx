@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { FocusEvent } from "react";
 
 import { Button } from "@/components/atoms/Button";
 import { Textarea } from "@/components/atoms/Textarea";
@@ -9,8 +10,8 @@ import { routes } from "@/lib/routes";
 
 /**
  * Advanced (design/studio-redesign.html `advancedPanel`): this LoRA's own copy of
- * the planner instructions. The type's default in Settings is never changed from here;
- * Reset to default drops the copy and the LoRA follows the default again.
+ * the planner instructions. Leaving the box saves it. The type's default in
+ * Settings is never changed from here; Reset to default drops the copy.
  */
 export function PlannerAdvanced({
   plannerPrompt,
@@ -33,7 +34,20 @@ export function PlannerAdvanced({
     setDraft(plannerPrompt ?? plannerPromptDefault ?? "");
   }
   const custom = plannerPrompt !== null;
-  const unchanged = draft.trim() === (plannerPrompt ?? plannerPromptDefault ?? "").trim();
+  const savedText = plannerPrompt ?? plannerPromptDefault ?? "";
+
+  function leave(event: FocusEvent<HTMLTextAreaElement>) {
+    // Reset discards the draft. Saving on the way to that button would put the edit back.
+    const next = event.relatedTarget;
+    if (next instanceof Element && next.hasAttribute("data-planner-reset")) return;
+    const trimmed = draft.trim();
+    if (!trimmed) {
+      setDraft(savedText);
+      return;
+    }
+    if (trimmed === savedText.trim()) return;
+    onSave(trimmed);
+  }
 
   return (
     <div className="grid gap-2">
@@ -41,14 +55,11 @@ export function PlannerAdvanced({
         label={t("dataset.planner_label")}
         help={custom ? t("dataset.planner_custom") : t("dataset.planner_default", { type: typeLabel })}
       >
-        <Textarea rows={6} value={draft} disabled={disabled} onChange={(event) => setDraft(event.target.value)} />
+        <Textarea rows={6} value={draft} disabled={disabled} onChange={(event) => setDraft(event.target.value)} onBlur={leave} />
       </Field>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={disabled || unchanged || !draft.trim()} onClick={() => onSave(draft.trim())}>
-          {t("dataset.planner_use")}
-        </Button>
         {custom ? (
-          <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onSave(null)}>
+          <Button variant="ghost" size="sm" disabled={disabled} data-planner-reset="" onClick={() => onSave(null)}>
             {t("dataset.planner_reset")}
           </Button>
         ) : null}
