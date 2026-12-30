@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 import { Button } from "@/components/atoms/Button";
+import { Inset } from "@/components/atoms/Inset";
 import { StatusPill } from "@/components/atoms/StatusPill";
 import { Textarea } from "@/components/atoms/Textarea";
 import { useConfirm } from "@/components/molecules/ConfirmDialog";
@@ -17,20 +18,24 @@ import { refineReference } from "@/services/workflows";
 import type { Reference } from "@/services/workflows";
 
 /**
- * The reference photo's side panel: one change box, then Refine. Qwen edits that
- * photo and the result replaces it. The same picture frame as a dataset image.
+ * The reference photo's side panel, in the same shape as a dataset image
+ * (ImageDrawer): the photo, then one optional change in a quiet card, then Refine.
+ * The result replaces this photo. Remove sits in the same footer as Review.
  */
 export function ReferenceDrawer({
   reference,
   asSheet,
   onClose,
   onReplaced,
+  onRemove,
 }: {
   reference: Reference;
   asSheet: boolean;
   onClose: () => void;
   /** The edited photo is stored. Reload the LoRA so the tile shows it. */
   onReplaced: () => Promise<void>;
+  /** Removes this photo. The caller confirms, as the tile's Remove does. */
+  onRemove: () => void;
 }) {
   const { confirm } = useConfirm();
   const [draft, setDraft] = useState("");
@@ -87,11 +92,30 @@ export function ReferenceDrawer({
     onClose();
   }
 
+  // Escape closes, except inside a text field, where it belongs to the field.
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || asSheet) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || inTextField(event.target)) return;
+      event.stopPropagation();
+      void closeRef.current();
+    };
+    root.addEventListener("keydown", onKeyDown);
+    return () => root.removeEventListener("keydown", onKeyDown);
+  }, [asSheet]);
+
   async function refine() {
     const text = draft.trim();
     if (!text || refining) return;
     setError(null);
     setSent(text);
+    // The button disables itself, which would drop focus to the page.
+    if (!asSheet) rootRef.current?.focus();
     try {
       const job: Job = await refineReference(reference.id, text);
       setJobId(job.id);
@@ -108,7 +132,12 @@ export function ReferenceDrawer({
   );
 
   const media = (
-    <div className="relative mx-auto block w-fit max-w-full overflow-hidden rounded-1 border border-border bg-muted">
+    <a
+      href={reference.url}
+      target="_blank"
+      rel="noreferrer"
+      className="relative mx-auto block w-fit max-w-full overflow-hidden rounded-1 border border-border bg-muted"
+    >
       <img
         src={reference.url}
         alt={label}
@@ -122,36 +151,53 @@ export function ReferenceDrawer({
           <StatusPill>{t("review.status_refining")}</StatusPill>
         </span>
       ) : null}
-    </div>
+    </a>
   );
 
   const form = (
-    <div className="grid gap-2">
-      <Field label={t("references.change_label")} optional hint={t("references.change_hint")}>
-        <Textarea
-          rows={2}
-          value={draft}
-          placeholder={t("references.change_placeholder")}
-          disabled={refining}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
-            event.preventDefault();
-            if (draft.trim() && !refining) void refine();
-          }}
-        />
-      </Field>
-      <div>
-        <Button size="sm" variant="primary" disabled={!draft.trim() || refining} onClick={() => void refine()}>
-          {t("review.refine")}
+    <div className="grid gap-3">
+      <Inset className="grid gap-2">
+        <Field label={t("references.change_label")} optional hint={t("references.change_hint")}>
+          <Textarea
+            rows={2}
+            value={draft}
+            placeholder={t("references.change_placeholder")}
+            disabled={refining}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+              event.preventDefault();
+              if (draft.trim() && !refining) void refine();
+            }}
+          />
+        </Field>
+        <div>
+          <Button size="sm" variant="primary" disabled={!draft.trim() || refining} onClick={() => void refine()}>
+            {t("review.refine")}
+          </Button>
+        </div>
+        {refining && sent ? (
+          <p role="status" className="m-0 text-caption text-muted-foreground">
+            {t("references.refining_status", { text: sent })}
+          </p>
+        ) : null}
+        {error ? <p className="m-0 text-caption text-destructive">{error}</p> : null}
+      </Inset>
+    </div>
+  );
+
+  const actionBar = (
+    <div
+      className={cn(
+        "grid shrink-0 gap-2 border-t border-border bg-card",
+        "mx-[calc(-1*var(--box-padding-lg))] px-(--box-padding-lg) pt-3",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="danger" className="ml-auto" disabled={refining} onClick={onRemove}>
+          {t("references.remove")}
         </Button>
       </div>
-      {refining && sent ? (
-        <p role="status" className="m-0 text-caption text-muted-foreground">
-          {t("references.refining_status", { text: sent })}
-        </p>
-      ) : null}
-      {error ? <p className="m-0 text-caption text-destructive">{error}</p> : null}
     </div>
   );
 
@@ -162,6 +208,7 @@ export function ReferenceDrawer({
         title={label}
         actions={closeButton}
         media={media}
+        footer={actionBar}
         onClose={() => void close()}
         onEscapeKeyDown={(event) => {
           if (inTextField(event.target)) event.preventDefault();
@@ -182,6 +229,7 @@ export function ReferenceDrawer({
       title={label}
       actions={closeButton}
       media={media}
+      footer={actionBar}
     >
       {form}
     </Panel>

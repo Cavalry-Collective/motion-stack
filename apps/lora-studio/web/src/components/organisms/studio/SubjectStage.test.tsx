@@ -330,8 +330,12 @@ describe("SubjectStage on a saved LoRA", () => {
     renderStage(lora({ currentStep: "references", references: [{ ...reference(1), workflowId: "wf-1" }] }));
 
     await user.click(screen.getByRole("button", { name: "Edit reference 1" }));
-    const field = screen.getByRole("textbox", { name: "Change this photo (optional)" });
-    const refine = screen.getByRole("button", { name: "Refine" });
+    const panel = screen.getByRole("region", { name: "Edit reference 1" });
+    expect(within(panel).getByText("Edits this photo only. The result replaces it.")).toBeTruthy();
+    expect(within(panel).getByRole("link").getAttribute("href")).toBe("https://cdn.test/ref-1.png");
+    expect(within(panel).getByRole("button", { name: "Remove" })).toBeTruthy();
+    const field = within(panel).getByRole("textbox", { name: "Refine this photo (optional)" });
+    const refine = within(panel).getByRole("button", { name: "Refine" });
     expect(refine).toHaveProperty("disabled", true);
 
     await user.type(field, "Soften the light");
@@ -473,7 +477,13 @@ describe("SubjectStage on a saved LoRA", () => {
         />
       );
     }
-    render(<RefreshingStage />, { route: "/w/wf-1/subject" });
+    render(
+      <>
+        <RefreshingStage />
+        <Address />
+      </>,
+      { route: "/w/wf-1/subject" },
+    );
     const removeButtons = () => screen.getAllByRole("button", { name: "Remove" });
 
     await user.click(removeButtons()[1]);
@@ -490,6 +500,20 @@ describe("SubjectStage on a saved LoRA", () => {
     await user.click(removeButtons()[1]);
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Add a reference")));
+
+    // The phone sheet covers the tile, so Remove in the panel uses the same confirm.
+    await user.click(screen.getByRole("button", { name: "Edit reference 1" }));
+    const panel = screen.getByRole("region", { name: "Edit reference 1" });
+    await user.click(within(panel).getByRole("button", { name: "Remove" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+    expect(removeReferenceMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/subject?reference=ref-1");
+
+    await user.click(within(panel).getByRole("button", { name: "Remove" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Edit reference 1" })).toBeNull());
+    expect(removeReferenceMock).toHaveBeenCalledWith("ref-1");
+    expect(screen.getByTestId("address").textContent).toBe("/w/wf-1/subject");
   });
 
   it("continues to the plan once a reference is in, with a retry beside it if that fails", async () => {

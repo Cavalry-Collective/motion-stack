@@ -213,6 +213,12 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
     ? subjectLocks(workflow)
     : { type: false, family: false, source: false, images: false, effort: false };
   const [referenceParam, setReferenceParam] = useUrlState("reference");
+  const referenceParamRef = useRef(referenceParam);
+  useEffect(() => {
+    referenceParamRef.current = referenceParam;
+  });
+  // Registered by the photo grid, which owns the confirm and the removal.
+  const removeReferenceByIdRef = useRef<(referenceId: string) => Promise<boolean>>(async () => false);
   const asSheet = !useMediaQuery(DESKTOP_QUERY);
   const openReference =
     !locks.images && sourceMode === "dataset_expand"
@@ -456,6 +462,9 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
       asSheet={asSheet}
       onClose={() => setReferenceParam(null)}
       onReplaced={refresh}
+      onRemove={() => {
+        if (openReference) void removeReferenceByIdRef.current(openReference.id);
+      }}
     />
   ) : null;
 
@@ -660,6 +669,10 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
                 creating={creating}
                 createWithReferences={createWithReferences}
                 onOpen={(referenceId) => setReferenceParam(referenceId, { history: asSheet ? "push" : "replace" })}
+                removeReferenceByIdRef={removeReferenceByIdRef}
+                onRemoved={(referenceId) => {
+                  if (referenceParamRef.current === referenceId) setReferenceParam(null);
+                }}
               />
             )}
             {blockerAt("images") ? <ErrorText>{blockerAt("images")}</ErrorText> : null}
@@ -695,11 +708,16 @@ function ReferencePhotos({
   creating,
   createWithReferences,
   onOpen,
+  removeReferenceByIdRef,
+  onRemoved,
 }: ImagesProps & {
   workflow: WorkflowDetail | null;
   creating: boolean;
   createWithReferences: (sendReferences: (workflowId: string) => Promise<Reference[]>) => Promise<void>;
   onOpen: (referenceId: string) => void;
+  removeReferenceByIdRef: RefObject<(referenceId: string) => Promise<boolean>>;
+  /** Clears the open photo once that photo is actually gone. */
+  onRemoved: (referenceId: string) => void;
 }) {
   const { confirm } = useConfirm();
   // On the new-LoRA screen the LoRA is created by the drop itself, so the target id is
@@ -772,27 +790,37 @@ function ReferencePhotos({
     }
   }
 
-  async function handleRemove(referenceId: string, index: number) {
+  async function handleRemove(referenceId: string, index: number): Promise<boolean> {
     const confirmed = await confirm({
       title: t("references.remove_confirm"),
       body: t("references.remove_confirm_body"),
       confirmLabel: t("references.remove"),
     });
-    if (!confirmed) return;
+    if (!confirmed) return false;
     setSaveState("saving");
     setError(null);
     focusAfterRemoval(referenceId, index);
     try {
       await removeReference(referenceId);
       setLanded((previous) => previous.filter((reference) => reference.id !== referenceId));
+      onRemoved(referenceId);
       setSaveState("saved");
       await refresh();
+      return true;
     } catch (cause) {
       focusAfterRemoval(null, index);
       setSaveState("idle");
       setError({ cause, fallback: "references.remove_error", place: "images" });
+      return false;
     }
   }
+
+  useEffect(() => {
+    removeReferenceByIdRef.current = (referenceId) => {
+      const index = references.findIndex((reference) => reference.id === referenceId);
+      return handleRemove(referenceId, index < 0 ? 0 : index);
+    };
+  });
 
   return (
     <div ref={tilesRef} className="contents">
