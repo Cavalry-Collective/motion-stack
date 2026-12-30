@@ -60,7 +60,7 @@ test("PATCH plan {recipe} composes a set across three bands, sized by the LoRA's
   // Every slot is structured, owed an instruction, and labelled the way the planner reads.
   assert.ok(plan.slots.every((slot) => slot.attributes && slot.defaults && slot.tuned === false));
   assert.ok(plan.slots.every((slot) => slot.needs_instruction === true && slot.instruction === ""));
-  assert.equal(plan.slots[0].label, "shot distance: face · viewpoint: front · context: plain studio backdrop · expression: neutral");
+  assert.equal(plan.slots[0].label, "shot distance: face · viewpoint: front · context: plain studio backdrop");
   // A client from before the fixed mix still sends Focus; it composes the same set.
   const legacy = (await patchPlan(flux.id, { recipe: { focus: 0 } })).json();
   assert.deepEqual(bandCounts(legacy), [6, 6, 4]);

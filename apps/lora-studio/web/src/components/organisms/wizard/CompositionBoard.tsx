@@ -580,6 +580,11 @@ function SlotPanel({
                 disabled={locked}
                 onChange={(event) => onTune(field, event.target.value)}
               >
+                {field === "expression" ? (
+                  <option value="" disabled>
+                    {t("composition.expression_keep")}
+                  </option>
+                ) : null}
                 {SLOT_ATTRIBUTE_VALUES[field].map((value) => (
                   <option key={value} value={value}>
                     {value}

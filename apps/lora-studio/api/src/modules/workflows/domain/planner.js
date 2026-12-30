@@ -359,7 +359,7 @@ Each instruction must contain:
 Examples of GOOD instructions:
 - "Change the viewpoint to a left profile. Keep the person's identity, facial features, skin texture, body proportions, hairstyle, clothing and background unchanged."
 - "Change the framing to a bust shot. Keep identity, skin texture, body proportions, pose, clothing and background unchanged."
-- "Change the viewpoint to a three-quarter left view. Change the expression to a gentle smile. Keep identity, facial structure, skin texture, hairstyle, clothing and background unchanged."
+- "Change the viewpoint to a three-quarter left view. Change the background to a city street in daylight. Keep identity, facial structure, expression, skin texture, hairstyle and clothing unchanged."
 
 Examples of BAD instructions (never write these):
 - "A full body shot of the character standing in a forest at sunset smiling."
@@ -437,9 +437,9 @@ Only change when requested by the slot:
 - viewpoint
 - framing / shot distance
 - pose
-- expression
 - lighting
 - background / context
+Do not change the expression unless the slot label names one. The expression in the reference is part of the face.
 Never invent a different person or redesign the character.
 Never beautify, smooth, or de-age the person; the reference's exact realism level and
 texture are part of the concept, even when the reference is stylized or imperfect.`,

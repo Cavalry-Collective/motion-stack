@@ -96,8 +96,9 @@ export const BANDS = {
 };
 
 /**
- * The shot mix for each effort: per band, the viewpoint and expression (or pose) of each
- * image, in slot order. Research: reports/Character LoRA shot mix.md, adjusted by the owner.
+ * The shot mix for each effort: per band, the viewpoint (and, for a full-body shot, the
+ * pose) of each image, in slot order. Research: reports/Character LoRA shot mix.md, adjusted
+ * by the owner.
  *
  * | Size     | Close | Bust | Body | Front | 3/4 | Profile | High | Low | Back | Over the shoulder |
  * |----------|-------|------|------|-------|-----|---------|------|-----|------|-------------------|
@@ -106,23 +107,13 @@ export const BANDS = {
  * | Max      | 9     | 9    | 6    | 5     | 9   | 4       | 2    | 1   | 2    | 1                 |
  *
  * The trainer does not flip images, so three-quarter and profile views are split between
- * left and right. Expressions are about half neutral, with nothing extreme.
+ * left and right. A face or bust shot does not name an expression: the reference face
+ * stays. An operator can still set an expression on one slot.
  */
 const MIX = {
   low: {
-    close: [
-      ["front", "neutral"],
-      ["3/4 left", "smile"],
-      ["3/4 right", "neutral"],
-      ["high angle", "serious"],
-    ],
-    bust: [
-      ["front", "smile"],
-      ["3/4 right", "neutral"],
-      ["profile left", "neutral"],
-      ["low angle", "laugh"],
-      ["profile right", "neutral"],
-    ],
+    close: ["front", "3/4 left", "3/4 right", "high angle"],
+    bust: ["front", "3/4 right", "profile left", "low angle", "profile right"],
     body: [
       ["front", "standing"],
       ["3/4 left", "walking"],
@@ -130,22 +121,8 @@ const MIX = {
     ],
   },
   standard: {
-    close: [
-      ["front", "neutral"],
-      ["3/4 left", "smile"],
-      ["3/4 right", "neutral"],
-      ["profile left", "neutral"],
-      ["high angle", "smile"],
-      ["3/4 left", "serious"],
-    ],
-    bust: [
-      ["front", "smile"],
-      ["3/4 right", "neutral"],
-      ["profile right", "neutral"],
-      ["low angle", "laugh"],
-      ["over the shoulder", "neutral"],
-      ["3/4 right", "serious"],
-    ],
+    close: ["front", "3/4 left", "3/4 right", "profile left", "high angle", "3/4 left"],
+    bust: ["front", "3/4 right", "profile right", "low angle", "over the shoulder", "3/4 right"],
     body: [
       ["front", "standing"],
       ["3/4 left", "walking"],
@@ -154,28 +131,8 @@ const MIX = {
     ],
   },
   max: {
-    close: [
-      ["front", "neutral"],
-      ["3/4 left", "smile"],
-      ["3/4 right", "neutral"],
-      ["profile left", "neutral"],
-      ["high angle", "smile"],
-      ["front", "serious"],
-      ["3/4 left", "laugh"],
-      ["profile right", "neutral"],
-      ["3/4 right", "smile"],
-    ],
-    bust: [
-      ["front", "smile"],
-      ["3/4 right", "neutral"],
-      ["profile right", "neutral"],
-      ["low angle", "laugh"],
-      ["over the shoulder", "neutral"],
-      ["3/4 left", "serious"],
-      ["high angle", "neutral"],
-      ["front", "smile"],
-      ["back", "neutral"],
-    ],
+    close: ["front", "3/4 left", "3/4 right", "profile left", "high angle", "front", "3/4 left", "profile right", "3/4 right"],
+    bust: ["front", "3/4 right", "profile right", "low angle", "over the shoulder", "3/4 left", "high angle", "front", "back"],
     body: [
       ["front", "standing"],
       ["3/4 left", "walking"],
@@ -199,9 +156,13 @@ export function shotMix(size) {
   let next = 0;
   const shots = {};
   for (const band of BAND_ORDER) {
-    shots[band] = mix[band].map(([viewpoint, variant]) => {
+    shots[band] = mix[band].map((entry) => {
       const context = BACKGROUNDS[next++];
-      return band === "body" ? { pose: variant, viewpoint, context } : { viewpoint, context, expression: variant };
+      if (band === "body") {
+        const [viewpoint, pose] = entry;
+        return { pose, viewpoint, context };
+      }
+      return { viewpoint: entry, context };
     });
   }
   return shots;

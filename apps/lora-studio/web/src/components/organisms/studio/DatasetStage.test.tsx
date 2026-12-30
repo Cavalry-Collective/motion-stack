@@ -223,6 +223,10 @@ describe("Compose", () => {
     expect(updatePlanComposition).toHaveBeenCalledWith("wf-1", {});
     expect(await screen.findByText("1 close-up · 1 bust · 1 full body")).toBeTruthy();
     expect(screen.queryByRole("slider")).toBe(null);
+    // Generate dataset follows Advanced, so the planner options stay above the action.
+    const advanced = screen.getByRole("button", { name: "Advanced" });
+    const generate = screen.getByRole("button", { name: "Generate dataset" });
+    expect(advanced.compareDocumentPosition(generate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(band("Bust")).getAllByRole("button")).toHaveLength(1);
 
     // Effort is set on Subject, so Advanced no longer offers it.
@@ -251,15 +255,14 @@ describe("Compose", () => {
     expect(screen.queryByRole("button", { name: "Undo" })).toBe(null);
     await user.click(screen.getByRole("button", { name: "Close" }));
 
-    // So does any other change to the plan.
+    // So does any other change, such as the clothing the images wear.
     vi.mocked(removePlanSlot).mockResolvedValueOnce(plan([slot("S01", "body")]));
-    vi.mocked(generatePlan).mockResolvedValue(written(plan([slot("S01", "body")])));
     await user.click(within(band("Close-up")).getByRole("button"));
     await user.click(await screen.findByRole("button", { name: "Remove image" }));
-    await user.click(screen.getByRole("button", { name: "Edit shot prompts first" }));
-    await waitFor(() => expect(generatePlan).toHaveBeenCalled());
+    await user.click(screen.getByRole("radio", { name: "Original" }));
+    await waitFor(() => expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { clothing_mode: "keep" }));
     expect(removePlanSlot).toHaveBeenLastCalledWith("wf-1", "S01");
-    expect(vi.mocked(removePlanSlot).mock.invocationCallOrder[1]).toBeLessThan(vi.mocked(generatePlan).mock.invocationCallOrder[0]);
+    expect(vi.mocked(removePlanSlot).mock.invocationCallOrder[1]).toBeLessThan(vi.mocked(updateWorkflow).mock.invocationCallOrder[0]);
   });
 
   it("keeps Continue to train in the header, off with its reason, until there are images", () => {
@@ -270,24 +273,6 @@ describe("Compose", () => {
     expect(reason.textContent).toBe("Generate the dataset first");
     // The reason is on screen, not only announced.
     expect(reason.className).not.toContain("sr-only");
-  });
-
-  it("Edit shot prompts first writes a prompt for every planned image and stops on them", async () => {
-    const trainableWritten = written(TRAINABLE);
-    vi.mocked(generatePlan).mockResolvedValue(trainableWritten);
-    renderStage(lora({ plan: TRAINABLE }));
-
-    await userEvent.setup().click(screen.getByRole("button", { name: "Edit shot prompts first" }));
-
-    expect(generatePlan).toHaveBeenCalledWith("wf-1", { preserveHandEdited: true });
-    expect(expandWorkflow).not.toHaveBeenCalled();
-    for (const each of trainableWritten.slots) expect(await screen.findByText(each.instruction)).toBeTruthy();
-    expect(screen.getByTestId("address").textContent).toBe("?phase=instructions");
-    // The set also carries the unedited photo, so the bar names it beside the count.
-    expect(screen.getByText(new RegExp(`^${trainableWritten.slots.length} shot prompts \\+ your photo`))).toBeTruthy();
-    // From the prompts, the same red action generates.
-    expect(screen.getByRole("button", { name: "Generate dataset" }).className).toContain("bg-primary");
-    expect(screen.getByText("13 images · ~5 min")).toBeTruthy();
   });
 
   it("Generate dataset writes the shot prompts and starts the images in one press, and a refused start offers Try again in the bar", async () => {
@@ -311,28 +296,6 @@ describe("Compose", () => {
     expect(updateWorkflow).toHaveBeenCalledWith("wf-1", { current_step: "review" });
     expect(expandWorkflow).toHaveBeenCalledTimes(2);
     expect(datasetItems.reload).toHaveBeenCalled();
-  });
-
-  it("lands on the shot prompts when the browser animates the new plan a frame later", async () => {
-    // Browsers run a view transition's update after the current frame. A phase set beside
-    // it used to meet the old plan first and be put back to Compose.
-    const later = (update: () => void) => {
-      const done = new Promise<void>((resolve) => setTimeout(() => (update(), resolve()), 50));
-      return { ready: done, finished: done, updateCallbackDone: done, skipTransition: () => {} };
-    };
-    Object.defineProperty(document, "startViewTransition", { value: later, configurable: true });
-    try {
-      const trainableWritten = written(TRAINABLE);
-      vi.mocked(generatePlan).mockResolvedValue(trainableWritten);
-      renderStage(lora({ plan: TRAINABLE }), "?phase=compose");
-
-      await userEvent.setup().click(screen.getByRole("button", { name: "Edit shot prompts first" }));
-
-      expect(await screen.findByText(trainableWritten.slots[0].instruction)).toBeTruthy();
-      await waitFor(() => expect(screen.getByTestId("address").textContent).toBe("?phase=instructions"));
-    } finally {
-      delete (document as { startViewTransition?: unknown }).startViewTransition;
-    }
   });
 
   it("plans another type from its coverage axes, the image count following the chosen values", async () => {
@@ -794,8 +757,8 @@ describe("Review", () => {
     expect(screen.queryByRole("button", { name: "Rewrite captions" })).toBe(null);
     expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(3);
 
-    // The likeness check's score sits under each checked image; one still drifted after
-    // its automatic re-roll says so, and its drawer names the criterion it fails.
+    // The likeness check's score sits under each checked image; one that drifted says so,
+    // and its drawer names the criterion it fails.
     expect(screen.getByText("Likeness 0.91")).toBeTruthy();
     // What the score means is said once, in words, not in a hover-only title.
     expect(screen.getAllByText(/^How closely this image keeps the person/)).toHaveLength(1);
@@ -804,7 +767,7 @@ describe("Review", () => {
     expect(screen.getByText("Likeness 0.64")).toBeTruthy();
     await user.click(screen.getAllByRole("button", { name: /^Open / })[1]);
     const check = await screen.findByRole("region", { name: "Likeness check" });
-    expect(check.textContent).toContain("Still drifted after one automatic re-roll");
+    expect(check.textContent).toContain("Drifted from your photo. Regenerate it, or remove it.");
     expect(within(check).getByRole("columnheader", { name: "Score" })).toBeTruthy();
     expect(within(check).getByRole("columnheader", { name: "Result" })).toBeTruthy();
     expect(within(check).getByRole("columnheader", { name: "Minimum" })).toBeTruthy();

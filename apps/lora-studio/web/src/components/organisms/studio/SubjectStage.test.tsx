@@ -150,13 +150,6 @@ describe("SubjectStage on a new LoRA", () => {
     expect(effortHelp.textContent).not.toMatch(/\d/);
     expect(screen.getByRole("radiogroup", { name: "Source" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Reference photos" })).toBeTruthy();
-    // Real views beat invented ones, so a character is asked for 3 to 5 photos and the views that help.
-    expect(screen.getByText(/^3 to 5 photos help most: a front view, a profile and a back view\./)).toBeTruthy();
-    expect(within(screen.getByRole("list", { name: "Views to include" })).getAllByRole("listitem").map((angle) => angle.textContent)).toEqual([
-      "Front",
-      "Profile",
-      "Back",
-    ]);
     // Continue stays the action; what it still needs is its description, not a visible note.
     expect(screen.getByRole("button", { name: "Continue to dataset" })).toBe(primary());
     expect(primary().matches(":disabled")).toBe(false);
@@ -397,8 +390,6 @@ describe("SubjectStage on a saved LoRA", () => {
     const { unmount: unmountDrop } = renderStage(lora({ references: [reference(1)] }));
     expect(screen.queryByText("Drop photos here")).toBe(null);
     expect(screen.getByText("4 slots left", { exact: false })).toBeTruthy();
-    // Under three photos, the hint says how many more would help.
-    expect(screen.getByText(/2 more photos would help\.$/)).toBeTruthy();
     // A file named .png that the browser cannot decode is refused too, before it can
     // become a broken tile.
     vi.stubGlobal(
@@ -429,7 +420,6 @@ describe("SubjectStage on a saved LoRA", () => {
 
     renderStage(lora({ references: [1, 2, 3, 4, 5].map(reference) }));
     expect(screen.getAllByRole("img")).toHaveLength(5);
-    expect(screen.queryByText(/more photos? would help/)).toBe(null);
     expect(screen.queryByLabelText("Add a reference")).toBe(null);
   });
 

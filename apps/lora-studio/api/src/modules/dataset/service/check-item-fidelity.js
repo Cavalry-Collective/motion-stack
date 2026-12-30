@@ -3,9 +3,8 @@ import { buildFidelityPrompt, FIDELITY_SCHEMA, judgeFidelity } from "../domain/f
 /**
  * Scores one freshly generated item version against its source reference (identity,
  * skin texture, physique, style — ../domain/fidelity.js) and persists the verdict on
- * the version. A first-attempt failure is resubmitted once with a fresh seed; anything
- * after that keeps its failing verdict for Review to flag, so the gate can never loop
- * GPU spend.
+ * the version. A failing verdict stays for Review to flag. The gate does not submit
+ * another render; the creator regenerates or removes a drifted image.
  *
  * Invoked by the RunPod webhook after the generated version is committed
  * (../../jobs/service/handle-runpod-webhook.js). Best effort by design: a judge that is
@@ -19,7 +18,6 @@ export function makeCheckItemFidelity({
   storagePort,
   settingsRepo,
   geminiPort,
-  submitItemGeneration,
 }) {
   return async function checkItemFidelity({ itemId, versionId }) {
     const item = await datasetItemsRepo.findById(itemId);
@@ -56,26 +54,6 @@ export function makeCheckItemFidelity({
       return null;
     }
     await itemVersionsRepo.setFidelity(versionId, verdict);
-
-    if (!verdict.pass) {
-      // Auto-retry only the very first attempt. The retry's own verdict lands on
-      // version 2 and, pass or fail, stops here — and a manual regenerate (version 3+)
-      // is a human decision the gate must not fight.
-      const versions = await itemVersionsRepo.listByItem(itemId);
-      if (versions.length === 1) {
-        const retrying = await datasetItemsRepo.update(itemId, {
-          status: "generating",
-          clearError: true,
-        });
-        await submitItemGeneration({
-          workflowId: item.workflowId,
-          item: retrying,
-          sourceLocator: reference.pathname,
-          instruction: item.instruction,
-          versionNumber: versions.length + 1,
-        });
-      }
-    }
     return verdict;
   };
 }

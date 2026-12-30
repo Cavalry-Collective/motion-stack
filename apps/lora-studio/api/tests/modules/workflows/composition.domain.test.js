@@ -99,13 +99,13 @@ test("the back view is never a close-up, and a close-up cannot be tuned to it", 
   assert.equal(tuneSlot(bust, { viewpoint: "back" }).attributes.viewpoint, "back");
 });
 
-test("expressions are about half neutral, and none is extreme", () => {
+test("a default face or bust shot does not name an expression", () => {
   for (const size of SIZES) {
     const mix = shotMix(size);
-    const faces = [...mix.close, ...mix.bust];
-    const neutral = faces.filter((shot) => shot.expression === "neutral").length;
-    assert.ok(Math.abs(neutral - faces.length / 2) <= 1, `${size}: ${neutral} of ${faces.length}`);
-    assert.ok(faces.every((shot) => ["neutral", "smile", "serious", "laugh"].includes(shot.expression)), size);
+    for (const shot of [...mix.close, ...mix.bust]) {
+      assert.equal(shot.expression, undefined, size);
+    }
+    assert.ok(mix.body.every((shot) => shot.expression === undefined), size);
   }
 });
 
@@ -132,10 +132,10 @@ test("a fresh composition is numbered in band order and every slot is owed an in
   assert.equal(slots.at(-1).slot_id, "S16");
   assert.ok(slots.every((slot) => slot.needs_instruction === true && slot.instruction === ""));
   assert.ok(slots.every((slot) => slot.tuned === false));
-  assert.deepEqual(Object.keys(slots[0].attributes).sort(), ["context", "expression", "viewpoint"]);
-  assert.deepEqual(Object.keys(slots[6].attributes).sort(), ["context", "expression", "viewpoint"]);
+  assert.deepEqual(Object.keys(slots[0].attributes).sort(), ["context", "viewpoint"]);
+  assert.deepEqual(Object.keys(slots[6].attributes).sort(), ["context", "viewpoint"]);
   assert.deepEqual(Object.keys(slots[12].attributes).sort(), ["context", "pose", "viewpoint"]);
-  assert.equal(slots[0].label, "shot distance: face · viewpoint: front · context: plain studio backdrop · expression: neutral");
+  assert.equal(slots[0].label, "shot distance: face · viewpoint: front · context: plain studio backdrop");
   assert.equal(slots[12].label, "shot distance: full-body · viewpoint: front · context: garden in soft shade · pose: standing");
 });
 
@@ -193,8 +193,8 @@ test("tuning relabels the slot and clears what described the old attributes", ()
   const tuned = tuneSlot(written, { viewpoint: "profile left" });
   assert.equal(tuned.tuned, true);
   assert.equal(tuned.attributes.viewpoint, "profile left");
-  assert.equal(tuned.attributes.expression, "neutral", "untouched attributes stay");
-  assert.equal(tuned.label, "shot distance: face · viewpoint: profile left · context: plain studio backdrop · expression: neutral");
+  assert.equal(tuned.attributes.expression, undefined, "an untouched expression stays unnamed");
+  assert.equal(tuned.label, "shot distance: face · viewpoint: profile left · context: plain studio backdrop");
   assert.equal(tuned.instruction, "");
   assert.equal(tuned.hand_edited, false);
   assert.equal(tuned.needs_instruction, true);
@@ -241,11 +241,11 @@ test("the derived axes list every value the composition spans, in catalogue orde
   const axes = derivedAxes(slots);
   assert.deepEqual(
     axes.map((axis) => axis.name),
-    ["shot distance", "viewpoint", "context", "pose", "expression"],
+    ["shot distance", "viewpoint", "context", "pose"],
   );
   assert.deepEqual(axes[0].values, ["face", "bust", "full-body"]);
   assert.ok(axes[1].values.includes("3/4 left"));
-  assert.deepEqual(axes[4].values, ["neutral", "smile", "serious", "laugh"]);
+  assert.equal(axes.find((axis) => axis.name === "expression"), undefined);
 });
 
 test("the composition fields a rewrite must carry are exactly band, attributes, defaults and tuned", () => {

@@ -167,6 +167,7 @@ test("the prompt lists every slot id and label, and folds in the owner's guidanc
   assert.match(prompt, /me1char/);
   assert.match(prompt, /generate edit instructions for Qwen Image Edit/);
   assert.match(prompt, /character identity is the learned concept/i);
+  assert.match(prompt, /Do not change the expression unless the slot label names one/);
   assert.match(prompt, /Change\.\.\./);
 });
 

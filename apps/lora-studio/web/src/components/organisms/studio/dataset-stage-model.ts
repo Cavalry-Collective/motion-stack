@@ -183,8 +183,7 @@ export type LikenessCheck =
 /**
  * What the likeness check says about a finished image, or null when it says nothing: the
  * image is still being made, or it was never checked (an uploaded image, or the creator's
- * own photo). A drifted first attempt is re-rolled once by the API, so an image still
- * drifted after that shows as drifted until the creator regenerates it.
+ * own photo). A drifted image shows as drifted until the creator regenerates or removes it.
  */
 export function likenessCheck(item: DatasetItem | null): LikenessCheck | null {
   const fidelity = item?.fidelity;

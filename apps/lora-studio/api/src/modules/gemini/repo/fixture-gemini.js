@@ -122,8 +122,8 @@ export function makeFixtureGemini() {
         case "PromptSuggestion":
           return fixturePromptSuggestion(prompt);
         case "ItemFidelity":
-          // Deterministically passing, so test-mode expand flows never trigger the
-          // gate's auto-retry; failing paths are exercised with bespoke fakes.
+          // A passing verdict, so test-mode expand flows keep the image they rendered.
+          // Failing paths are exercised with bespoke fakes.
           return { identity: 0.95, skin_texture: 0.92, physique: 0.93, style: 0.94, reasons: [] };
         case "CheckpointLikeness":
           return fixtureCheckpointLikeness(prompt);

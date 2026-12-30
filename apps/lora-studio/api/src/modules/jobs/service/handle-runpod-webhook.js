@@ -245,7 +245,7 @@ export function makeHandleRunpodWebhook({
       ]);
     }
     // Every image of a batch is judged as a single image is, so Review can show each
-    // tile's likeness and the gate re-rolls a drifted first attempt once.
+    // tile's likeness. A failing verdict stays on that image.
     await Promise.all(
       batchVersions.map(({ itemId, version }) => checkItemFidelity({ itemId, versionId: version.id }).catch(() => null)),
     );

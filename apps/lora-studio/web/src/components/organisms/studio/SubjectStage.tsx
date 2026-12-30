@@ -4,7 +4,6 @@ import { Plus } from "lucide-react";
 
 import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
-import { HelpText } from "@/components/atoms/HelpText";
 import { Card } from "@/components/atoms/Card";
 import { ErrorText } from "@/components/atoms/ErrorText";
 import { Input } from "@/components/atoms/Input";
@@ -608,12 +607,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
                 />
               }
             />
-            {/* Real views train a closer likeness than views the editor has to invent, so a
-                character is asked for a few, with the angles that help. Which angle each photo
-                shows is not known here, so the angles are a checklist to follow. */}
-            {sourceMode !== "upload_dataset" && type === "character" ? (
-              <ReferenceAngles count={workflow?.references.length ?? 0} />
-            ) : null}
           </div>
           {sourceMode === "upload_dataset" ? (
             workflow ? (
@@ -652,31 +645,6 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
           {errorAt("images")}
         </section>
       </Card>
-    </div>
-  );
-}
-
-/** The views a character's photos should cover, from front to back. */
-const REFERENCE_ANGLE_KEYS = ["subject.reference_angle_front", "subject.reference_angle_profile", "subject.reference_angle_back"] as const;
-
-/** How many photos to ask for before the hint stops counting. */
-const SUGGESTED_REFERENCES = 3;
-
-function ReferenceAngles({ count }: { count: number }) {
-  const more = SUGGESTED_REFERENCES - count;
-  return (
-    <div className="grid gap-1">
-      <HelpText>
-        {t("subject.references_angles_hint", { max: MAX_REFERENCES })}
-        {count > 0 && more > 0 ? ` ${tCount("subject.references_more", more)}` : ""}
-      </HelpText>
-      <ul aria-label={t("subject.reference_angles_label")} className="m-0 flex flex-wrap gap-2 p-0">
-        {REFERENCE_ANGLE_KEYS.map((key) => (
-          <li key={key} className="list-none">
-            <Badge>{t(key)}</Badge>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

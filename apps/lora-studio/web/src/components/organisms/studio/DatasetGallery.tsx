@@ -24,8 +24,8 @@ import type { DatasetPhase } from "./stage-model";
  *
  * In Review each image carries a tick box and its own Regenerate and Remove. The two
  * buttons show on hover or focus with a mouse, and stay shown on a touch screen. Under
- * each image the likeness check's score sits quietly; an image still drifted after its
- * automatic re-roll says so, and keeps its buttons shown.
+ * each image the likeness check's score sits quietly; an image that drifted says so,
+ * and keeps its buttons shown.
  */
 export type ReviewTileActions = {
   selected: ReadonlySet<string>;

@@ -7,8 +7,8 @@ import {
 import { buildPathname } from "../../storage/domain/storage-port.js";
 
 /**
- * Subject asks a character for 3 to 5 photos, including a profile and a back view. The
- * database's references_position_check holds the same ceiling.
+ * A workflow holds at most five reference photos. The database's
+ * references_position_check holds the same ceiling.
  */
 export const MAX_REFERENCES = 5;
 const ALLOWED_CONTENT_TYPES = new Set(["image/png", "image/jpeg"]);

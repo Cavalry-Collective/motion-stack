@@ -4,8 +4,8 @@ import { completeAllJobs, pngFile, primary, signIn, startLora } from "./helpers"
 
 /**
  * Flow: expand path (specs/test-flows.md, flow 1), in the browser: one reference to a
- * reviewed dataset, with the shot prompts read before generating and one image removed
- * and brought back by keyboard. Runs on desktop and at phone width (playwright.config.ts projects).
+ * reviewed dataset, then one image removed and brought back by keyboard. Runs on
+ * desktop and at phone width (playwright.config.ts projects).
  *
  * Needs the isolated test-mode stack in apps/lora-studio/RUNNING.md § 5: the real buttons submit RunPod
  * jobs, and only the stub keeps them free. Job completion is the one step played over
@@ -18,8 +18,6 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
   const id = await startLora(page, { name: `Expand ${Date.now()}`, type: "Character" });
 
   await test.step("Subject — one reference, then continue", async () => {
-    // Real views beat invented ones, so a character is asked for 3 to 5 photos and the views that help.
-    await expect(page.getByText("3 to 5 photos help most: a front view, a profile and a back view.", { exact: false })).toBeVisible();
     // The tab names the LoRA and the stage.
     await expect(page).toHaveTitle(/^Expand \d+ · Subject · LoRA Studio$/);
     // Continue with no photo says what to do, visibly, under the photos.
@@ -34,7 +32,7 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`/w/${id}/dataset`));
   });
 
-  await test.step("Dataset — the fixed shot mix, edit shot prompts first, generate", async () => {
+  await test.step("Dataset — the fixed shot mix, then generate", async () => {
     // Standard effort: the researched 6/6/4 split, with no Focus control to move.
     await expect(page.getByText("6 close-up · 6 bust · 4 full body")).toBeVisible();
     await expect(page.getByRole("slider")).toHaveCount(0);
@@ -43,9 +41,6 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
     await expect(primary(page)).toBeDisabled();
     await expect(page.getByText("Generate the dataset first")).toBeVisible();
 
-    await page.getByRole("button", { name: "Edit shot prompts first" }).click();
-    await expect(page.getByRole("button", { name: "Rewrite shot prompts…" })).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByRole("button", { name: "Regenerate all" })).toHaveCount(0);
     await page.getByRole("button", { name: "Generate dataset" }).click();
   });
 

@@ -47,7 +47,6 @@ import { countItems, hasCaption, runningCaptionJob } from "../wizard/dataset-mod
 import {
   MAX_DATASET_SIZE,
   catalogAxesForType,
-  estimateJobMinutes,
   initialAxesDraft,
   normalizeAxesCatalog,
   plannedImageCount,
@@ -106,8 +105,8 @@ const COMPOSED_TYPE = "character";
 const CAPTION_STYLE = "natural_language";
 
 type Busy = "writing" | "starting" | "stopping" | "retrying" | "continuing" | null;
-/** What a write of the shot prompts is for: to read and edit them, to generate straight after, or a rewrite. */
-type WritingFor = "edit" | "generate" | "rewrite";
+/** What a write of the shot prompts is for: to generate straight after, or a rewrite. */
+type WritingFor = "generate" | "rewrite";
 
 /**
  * Where a failed action's message sits: beside the control that failed (apps/lora-studio/web/
@@ -549,8 +548,8 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     return generatePlan(workflow.id, { preserveHandEdited, guidance });
   }
 
-  /** Edit shot prompts first, and Rewrite shot prompts…: write, then stop on the prompts to read them. */
-  const write = (purpose: "edit" | "rewrite", preserveHandEdited: boolean, guidance?: string) => {
+  /** Rewrite shot prompts…: write, then stop on the prompts to read them. */
+  const write = (purpose: "rewrite", preserveHandEdited: boolean, guidance?: string) => {
     setWritingFor(purpose);
     return run("writing", "dataset.write_error", async () => {
       applyPlan(await writePrompts(preserveHandEdited, guidance), "instructions");
@@ -960,17 +959,10 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   ) : (
     <GenerateActions
       connect={generateConnect}
-      estimate={promptsWritten ? t("dataset.generate_estimate", { count: toGenerate, minutes: estimateJobMinutes(toGenerate) }) : null}
       reason={generateReason}
       disabled={busy !== null || composition.saving || planPending}
       generating={busy === "starting" || (busy === "writing" && writingFor === "generate")}
-      writingToEdit={busy === "writing" && writingFor === "edit"}
       onGenerate={() => void generateDataset()}
-      onEditFirst={
-        phase === "compose" && (promptsWritten || connections.planner)
-          ? () => void (promptsWritten ? setPhaseParam("instructions") : write("edit", true))
-          : undefined
-      }
     />
   );
 
@@ -985,38 +977,32 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
 
   const bar =
     phase === "compose" ? (
-      <>
-        <CompositionPhase
-          mix={composed && plan ? { close: bandCounts("close"), bust: bandCounts("bust"), body: bandCounts("body") } : null}
-          catalog={catalog}
-          axes={axesDraft}
-          onAxes={handleAxes}
-          locked={hasItems || busy === "writing"}
-          clothing={
-            workflow.type === "character" ? (
-              <ClothingChoice workflow={workflow} locked={hasItems} save={saveClothing} />
-            ) : null
-          }
-        />
-        {generateActions}
-      </>
+      <CompositionPhase
+        mix={composed && plan ? { close: bandCounts("close"), bust: bandCounts("bust"), body: bandCounts("body") } : null}
+        catalog={catalog}
+        axes={axesDraft}
+        onAxes={handleAxes}
+        locked={hasItems || busy === "writing"}
+        clothing={
+          workflow.type === "character" ? (
+            <ClothingChoice workflow={workflow} locked={hasItems} save={saveClothing} />
+          ) : null
+        }
+      />
     ) : phase === "instructions" ? (
-      <>
-        <InstructionsPhase
-          writing={busy === "writing"}
-          count={renderable}
-          withPhoto={addsReferencePhoto(plannedSlots)}
-          writtenFor={
-            composed ? [t("dataset.clothing_summary", { choice: t(CLOTHING_LABEL_KEY[workflow.clothingMode]) })] : []
-          }
-          editedCount={editedCount}
-          disabled={busy !== null || !connections.planner}
-          onChangeComposition={hasItems ? undefined : () => setPhaseParam("compose", { history: "push" })}
-          onRewrite={() => setGuidanceOpen(true)}
-          rewriteRef={rewriteButton}
-        />
-        {generateActions}
-      </>
+      <InstructionsPhase
+        writing={busy === "writing"}
+        count={renderable}
+        withPhoto={addsReferencePhoto(plannedSlots)}
+        writtenFor={
+          composed ? [t("dataset.clothing_summary", { choice: t(CLOTHING_LABEL_KEY[workflow.clothingMode]) })] : []
+        }
+        editedCount={editedCount}
+        disabled={busy !== null || !connections.planner}
+        onChangeComposition={hasItems ? undefined : () => setPhaseParam("compose", { history: "push" })}
+        onRewrite={() => setGuidanceOpen(true)}
+        rewriteRef={rewriteButton}
+      />
     ) : phase === "generating" ? (
       <div className="grid gap-3">
         <GenerationPhase progress={progress} bands={bandProgress(entries)} rampUp={rampUp} />
@@ -1233,6 +1219,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
                       />
                     </Disclosure>
                   ) : null}
+                  {phase === "compose" || phase === "instructions" ? generateActions : null}
                   {errorAt("bar")}
                 </Inset>
               ) : null}
