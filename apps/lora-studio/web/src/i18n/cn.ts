@@ -487,7 +487,7 @@ export const cn: Record<keyof typeof en, string> = {
   "prompt_box.from_image": "从图片生成提示词",
   "prompt_box.drop": "把图片拖到这里",
   "prompt_box.drop_hint": "或粘贴到提示词里",
-  "prompt_box.added": "已把图片转成的文字加入提示词。",
+  "prompt_box.replaced": "提示词已换成图片转成的文字。",
   "prompt_box.error": "无法读取这张图片，请换一张。",
   "test.rating_error": "无法保存你的评分。",
   "test.rendering": "渲染中…",

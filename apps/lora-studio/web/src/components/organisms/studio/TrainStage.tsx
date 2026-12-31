@@ -511,7 +511,6 @@ export function TrainStage({
       {trained && target && connections.runpod ? (
         <OwnPromptPanel
           workflowId={workflow.id}
-          triggerWord={workflow.triggerWord}
           target={target}
           batches={results.batches}
           onRendered={results.reload}

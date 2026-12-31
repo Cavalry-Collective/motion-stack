@@ -12,29 +12,13 @@ import { suggestPrompt } from "@/services/preview";
 import { readReferenceImage } from "./reference-image";
 
 /**
- * The words an image was turned into, added after what the box already holds. The
- * writer leads every prompt with the trigger word, so that lead is dropped when the box
- * already has words: the trigger word, if the creator typed it, is already there.
- */
-export function appendImageWords(current: string, imageWords: string, triggerWord: string | null): string {
-  const typed = current.trim().replace(/,$/, "");
-  if (!typed) return imageWords.trim();
-  let words = imageWords.trim();
-  if (triggerWord && words.toLowerCase().startsWith(triggerWord.toLowerCase())) {
-    words = words.slice(triggerWord.length).replace(/^[\s,.]+/, "");
-  }
-  return words ? `${typed}, ${words}` : typed;
-}
-
-/**
  * The image prompt, the same box wherever a picture is made from words: Review's own
  * prompt and Train's post-training test. A picture dropped on the box, pasted into it,
- * or chosen with "Create prompt from image" turns into words for the box. The picture
- * then goes, since the render works from words alone.
+ * or chosen with "Create prompt from image" replaces the prompt with words from that
+ * picture. The picture then goes, since the render works from words alone.
  */
 export function PromptBox({
   workflowId,
-  triggerWord,
   label,
   value,
   onChange,
@@ -47,7 +31,6 @@ export function PromptBox({
   rows = 3,
 }: {
   workflowId: string;
-  triggerWord: string | null;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -65,20 +48,22 @@ export function PromptBox({
   const id = useId();
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [added, setAdded] = useState(false);
+  const [replaced, setReplaced] = useState(false);
   const [error, setError] = useState<{ cause: unknown; retry: () => void } | null>(null);
 
   async function fromImage(file: File) {
     setReading(true);
     setError(null);
-    setAdded(false);
+    setReplaced(false);
     try {
       const image = await readReferenceImage(file);
       const words = await suggestPrompt(workflowId, {
         reference_image: { data: image.data, content_type: image.contentType },
       });
-      onChange(appendImageWords(value, words, triggerWord));
-      setAdded(true);
+      const next = words.trim();
+      if (!next) return;
+      onChange(next);
+      setReplaced(true);
     } catch (cause) {
       setError({ cause, retry: () => void fromImage(file) });
     } finally {
@@ -134,7 +119,7 @@ export function PromptBox({
           disabled={disabled}
           className={cn("text-300", dragging && "border-foreground bg-accent")}
           onChange={(event) => {
-            setAdded(false);
+            setReplaced(false);
             onChange(event.target.value);
           }}
           onPaste={handlePaste}
@@ -155,9 +140,9 @@ export function PromptBox({
           busy={reading}
           onFiles={(files) => takeImage(Array.from(files).find((file) => file.type.startsWith("image/")) ?? null)}
         />
-        {added ? (
+        {replaced ? (
           <span aria-live="polite" className="text-caption text-muted-foreground">
-            {t("prompt_box.added")}
+            {t("prompt_box.replaced")}
           </span>
         ) : null}
       </div>

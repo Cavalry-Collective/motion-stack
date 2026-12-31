@@ -201,11 +201,11 @@ describe("TrainStage", () => {
     expect(updateWorkflow).toHaveBeenLastCalledWith("wf-1", { test_prompts: null });
     await user.click(screen.getByRole("button", { name: "Remove prompt 2" }));
     expect(screen.queryByRole("button", { name: "Remove prompt 1" })).toBe(null);
-    // A dropped or pasted image becomes words in the prompt. A text paste stays text.
+    // A dropped or pasted image replaces the prompt. A text paste stays text.
     const prompt = screen.getByRole("textbox", { name: "Prompt 1" });
     const pose = new File(["pixels"], "pose.png", { type: "image/png" });
     fireEvent.drop(screen.getByText("Drop an image here"), { dataTransfer: { files: [pose], items: [] } });
-    await waitFor(() => expect((prompt as HTMLTextAreaElement).value).toBe("ava_lora, portrait, standing at a station"));
+    await waitFor(() => expect((prompt as HTMLTextAreaElement).value).toBe("ava_lora, standing at a station"));
     expect(suggestPrompt).toHaveBeenCalledTimes(1);
     fireEvent.paste(prompt, {
       clipboardData: {
@@ -214,8 +214,10 @@ describe("TrainStage", () => {
       },
     });
     await waitFor(() => expect(suggestPrompt).toHaveBeenCalledTimes(2));
+    expect((prompt as HTMLTextAreaElement).value).toBe("ava_lora, standing at a station");
     fireEvent.paste(prompt, { clipboardData: { files: [], items: [{ kind: "string", type: "text/plain", getAsFile: () => null }] } });
     expect(suggestPrompt).toHaveBeenCalledTimes(2);
+    expect((prompt as HTMLTextAreaElement).value).toBe("ava_lora, standing at a station");
     unmount3();
 
     // With no RunPod key, training cannot start; the action opens RunPod's connection instead.

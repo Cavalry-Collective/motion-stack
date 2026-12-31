@@ -37,13 +37,11 @@ const RENDER_SIZE = 1024;
  */
 export function OwnPromptPanel({
   workflowId,
-  triggerWord,
   target,
   batches,
   onRendered,
 }: {
   workflowId: string;
-  triggerWord: string | null;
   target: Pick<TrainingTarget, "id" | "family">;
   batches: PreviewBatch[];
   onRendered: () => void;
@@ -101,7 +99,6 @@ export function OwnPromptPanel({
         <div className="grid content-start gap-2">
           <PromptBox
             workflowId={workflowId}
-            triggerWord={triggerWord}
             label={t("own.label")}
             value={description}
             placeholder={t("own.placeholder")}

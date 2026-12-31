@@ -103,7 +103,6 @@ export function TestPromptCard({
           <li key={row.id}>
             <PromptBox
               workflowId={workflow.id}
-              triggerWord={workflow.triggerWord}
               label={t("train.test_prompt_label", { number: index + 1 })}
               rows={2}
               value={row.text}
