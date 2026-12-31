@@ -10,7 +10,14 @@ Status: research finished, no test renders run. Prices and rankings were read on
 2. **Build a Scene tool first.** It is the "remixer": pick several trained LoRAs, set a strength for each, write a prompt, and keep the best image.
 3. **Rent the video model through an API.** Do not host one yet. The leading models change monthly, and most of them are closed.
 4. **Edit in an existing video editor.** Export numbered clips and a shot list. Do not build a timeline.
-5. **Settle the image licence before choosing a model family.** See "Licences".
+5. **Keep SDXL, Flux and Krea all open.** The films are non-commercial. Check the licence again before a film earns money.
+
+## Decisions
+
+- **The films are non-commercial.** Flux and Krea stay available. Ad revenue, sponsorship or paid work would reopen the licence question.
+- **Characters are realistic.** Prefer video models that accept realistic AI faces. Seedance is unlikely to suit.
+- **Films are vertical, 9:16.** Render every still in that shape.
+- **No test renders for now.** The model choice and the second-character route stay unproven.
 
 ## How AI video generation works
 
@@ -100,7 +107,7 @@ Stills, voice and music are extra.
 
 This is a reading of the published terms, not legal advice.
 
-- **Flux and Krea checkpoints.** The FLUX [dev] licence allows commercial use of images, but limits running the model to non-commercial purposes, which exclude revenue-generating activity [15]. A film made to earn money probably needs a paid licence. Black Forest Labs' current self-service plans do not mention FLUX.1 [dev] or Krea, so ask their sales team [16].
+- **Flux and Krea checkpoints.** The FLUX [dev] licence allows commercial use of images, but limits running the model to non-commercial purposes, which exclude revenue-generating activity [15]. The planned non-commercial films appear to fit. A film made to earn money probably needs a paid licence. Black Forest Labs' current self-service plans do not mention FLUX.1 [dev] or Krea, so ask their sales team [16].
 - **SDXL.** Secondary sources say the base model allows commercial use, with some banned uses. Fine-tuned checkpoints can carry their own terms.
 - **Qwen-Image-Edit 2511.** Secondary sources list it as Apache 2.0.
 - **Disclosure.** YouTube and TikTok require labels on realistic AI content, and the EU AI Act's transparency rules have applied since August 2026 [2]. Check the rules for each platform before publishing.
@@ -117,9 +124,9 @@ This is a reading of the published terms, not legal advice.
 
 Out of scope: a timeline editor, music generation, hosting a video model, and training video LoRAs.
 
-## Proposed test renders
+## Test renders, on hold
 
-These answer the questions that research cannot. Nothing here has been run.
+These answer the questions that research cannot. None has been run, and each needs approval before any spending.
 
 | Test | Question | What to run | Expected cost |
 |---|---|---|---|
@@ -133,10 +140,9 @@ These answer the questions that research cannot. Nothing here has been run.
 
 ## Open questions
 
-1. Will the films earn money? This decides whether Flux and Krea need a paid licence.
-2. Are characters realistic or stylised? Realistic faces trigger more video model filters.
-3. How much dialogue is there? Speaking shots narrow the choice of model.
-4. Is the film vertical or widescreen? Stills must be rendered in the final shape.
+1. How much dialogue is there? Speaking shots narrow the choice of model.
+2. Which video model keeps a realistic face best? Test A answers this.
+3. Does the edit pass keep two characters distinct? Test B answers this.
 
 ## Confidence
 
