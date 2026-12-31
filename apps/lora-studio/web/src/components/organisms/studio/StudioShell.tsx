@@ -83,9 +83,22 @@ type StudioViewAction =
   | { type: "loaded"; workflow: WorkflowDetail; viewKey: string }
   | { type: "applied"; workflow: Workflow };
 
+/** A reload that left before the copy on screen. Equal times still apply. */
+function snapshotIsOlder(incoming: string, current: string): boolean {
+  const incomingAt = Date.parse(incoming);
+  const currentAt = Date.parse(current);
+  return Number.isFinite(incomingAt) && Number.isFinite(currentAt) && currentAt > incomingAt;
+}
+
 function studioViewReducer(view: StudioView, action: StudioViewAction): StudioView {
   if (action.type === "applied") {
     return view.workflow ? { ...view, workflow: { ...view.workflow, ...action.workflow } } : view;
+  }
+  // A photo upload re-reads the LoRA while a name save is still in flight. A reply
+  // from before that save must not put the previous name back. The first fetch still
+  // replaces a stored visit, which is the copy the screen is waiting to confirm.
+  if (view.confirmed && view.workflow && snapshotIsOlder(action.workflow.updatedAt, view.workflow.updatedAt)) {
+    return { ...view, stored: null, loadedFor: action.viewKey };
   }
   const differs = view.stored !== null && JSON.stringify(view.stored) !== JSON.stringify(action.workflow);
   return {

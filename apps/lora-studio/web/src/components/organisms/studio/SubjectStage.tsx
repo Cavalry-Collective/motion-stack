@@ -179,10 +179,14 @@ export function SubjectStage({ workflow, refresh, applyWorkflow, setSaveState }:
 
   const [name, setName] = useState(workflow?.name ?? "");
   const [nameFrom, setNameFrom] = useState(workflow?.name ?? "");
-  // A rename made elsewhere (the studio header, another tab) replaces the field's text.
+  // A photo upload re-reads the LoRA and can hand back the name from before this edit.
+  // Keep what the creator has typed. Take a rename only when the field still shows the
+  // previous saved name (the header, or another tab).
   if (workflow && workflow.name !== nameFrom) {
+    const typed = name;
+    const saved = nameFrom;
     setNameFrom(workflow.name);
-    setName(workflow.name);
+    if (typed === saved) setName(workflow.name);
   }
   const [typedTrigger, setTypedTrigger] = useState(workflow?.triggerWord ?? "");
   const [triggerTouched, setTriggerTouched] = useState(

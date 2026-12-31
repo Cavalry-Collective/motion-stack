@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,12 +45,15 @@ function lora(currentStep: string): WorkflowDetail {
   } as WorkflowDetail;
 }
 
-function Board({ segment, locked }: StudioShellChildProps) {
+function Board({ segment, locked, refresh }: StudioShellChildProps) {
   return (
     <div>
       <span>board: {segment}</span>
       <span>locked: {String(locked)}</span>
       <button type="button">Save</button>
+      <button type="button" onClick={() => void refresh()}>
+        Reload
+      </button>
     </div>
   );
 }
@@ -170,10 +173,44 @@ describe("StudioShell", () => {
     // A press on the stored picture could act on a state that has moved on.
     expect(screen.getByText("board: review").closest("[inert]")).not.toBe(null);
 
-    answer({ ...lora("captions"), name: "Ava 2" });
+    answer({ ...lora("captions"), name: "Ava 2", updatedAt: "2026-10-25T09:00:00.000Z" });
     expect(await screen.findByText("board: captions")).toBeTruthy();
     expect(screen.getByText("board: captions").closest("[inert]")).toBe(null);
     expect(screen.getAllByRole("textbox", { name: "LoRA name" })[0]).toHaveProperty("value", "Ava 2");
+
+    // A photo upload re-reads the LoRA while the name save is still settling. A copy
+    // from before that save must not put the previous name back.
+    const user = userEvent.setup();
+    let finishReload!: (workflow: WorkflowDetail) => void;
+    getWorkflowMock.mockReturnValueOnce(new Promise((resolve) => (finishReload = resolve)));
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    await act(async () => {
+      finishReload({ ...lora("review"), name: "Ava", updatedAt: "2026-10-24T09:00:00.000Z" });
+    });
+    expect(screen.getByText("board: captions")).toBeTruthy();
+    expect(screen.getAllByRole("textbox", { name: "LoRA name" })[0]).toHaveProperty("value", "Ava 2");
+
+    getWorkflowMock.mockResolvedValueOnce({
+      ...lora("captions"),
+      name: "Ava 3",
+      updatedAt: "2026-10-26T09:00:00.000Z",
+    });
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("textbox", { name: "LoRA name" })[0]).toHaveProperty("value", "Ava 3"),
+    );
+    expect(screen.getByText("board: captions")).toBeTruthy();
+
+    // The same timestamp still applies, so a reload is not stuck on the first copy.
+    getWorkflowMock.mockResolvedValueOnce({
+      ...lora("captions"),
+      name: "Ava 4",
+      updatedAt: "2026-10-26T09:00:00.000Z",
+    });
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("textbox", { name: "LoRA name" })[0]).toHaveProperty("value", "Ava 4"),
+    );
   });
 
   it("sends a stage the LoRA has not reached to the one it has", async () => {

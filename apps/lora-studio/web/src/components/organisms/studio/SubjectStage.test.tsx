@@ -402,6 +402,37 @@ describe("SubjectStage on a saved LoRA", () => {
 
   it("uploads a reference and offers no slot past the fifth", async () => {
     const user = userEvent.setup();
+    function NameThenReload() {
+      const [workflow, setWorkflow] = useState(lora());
+      return (
+        <>
+          <button type="button" onClick={() => setWorkflow((current) => lora({ ...current, name: "Ava 2" }))}>
+            Rename on the server
+          </button>
+          <button type="button" onClick={() => setWorkflow(lora())}>
+            Reload the LoRA
+          </button>
+          <SubjectStage workflow={workflow} {...shell} />
+          <Address />
+        </>
+      );
+    }
+    const named = render(
+      <Routes>
+        <Route path="*" element={<NameThenReload />} />
+      </Routes>,
+      { route: "/w/wf-1/subject" },
+    );
+    const nameBox = () => screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+    // A reload that carries a new saved name still fills a field the creator has not changed.
+    await user.click(screen.getByRole("button", { name: "Rename on the server" }));
+    expect(nameBox().value).toBe("Ava 2");
+    await user.type(nameBox(), " Lin");
+    // The photo upload reloads the LoRA with the name from before this edit. The typed name stays.
+    await user.click(screen.getByRole("button", { name: "Reload the LoRA" }));
+    expect(nameBox().value).toBe("Ava 2 Lin");
+    named.unmount();
+
     let finishFourth: (value: Reference) => void = () => {};
     addReferenceMock
       .mockResolvedValueOnce({ ...reference(3), workflowId: "wf-1" })
