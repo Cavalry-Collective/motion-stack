@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { RefreshCw, Trash2, Undo2 } from "lucide-react";
 
 import { Badge } from "@/components/atoms/Badge";
 import { Button } from "@/components/atoms/Button";
@@ -23,7 +23,8 @@ import type { DatasetPhase } from "./stage-model";
  * Generate adds to the set unedited, is not a tile: the Review bar shows it.
  *
  * In Review each image carries a tick box and its own Regenerate and Remove. The two
- * buttons show on hover or focus with a mouse, and stay shown on a touch screen. Under
+ * buttons show on hover or focus with a mouse, and stay shown on a touch screen. A
+ * removed image stays in place, gray, with Restore shown in place of those two. Under
  * each image the likeness check's score sits quietly; an image that drifted says so,
  * and keeps its buttons shown.
  */
@@ -32,6 +33,9 @@ export type ReviewTileActions = {
   onToggle: (key: string) => void;
   onRegenerate: (entry: GalleryEntry) => void;
   onRemove: (entry: GalleryEntry) => void;
+  /** Item ids set aside. Their photo stays, gray, with Restore in place of Remove. */
+  removed: ReadonlySet<string>;
+  onRestore: (entry: GalleryEntry) => void;
   disabled: boolean;
 };
 
@@ -142,6 +146,7 @@ function GalleryTile({
   const edited = slot?.handEdited || slot?.tuned;
   const likeness = phase === "review" ? likenessCheck(item) : null;
   const drifted = likeness?.status === "drifted";
+  const removed = Boolean(review && item && review.removed.has(item.id));
 
   const below =
     phase === "instructions" && slot?.instruction ? (
@@ -174,6 +179,7 @@ function GalleryTile({
           <span className="font-medium">{t("dataset.status_waiting")}</span>
         ) : null
       }
+      muted={removed}
       selected={selected}
       onSelect={onSelect}
       selectLabel={t("dataset.tile_open", { label })}
@@ -184,28 +190,34 @@ function GalleryTile({
           <span
             className={cn(
               "flex gap-1 transition-opacity duration-fast",
-              drifted ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100",
+              removed || drifted ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100",
             )}
           >
+            {removed ? null : (
+              <Button
+                size="sm"
+                aria-label={t("dataset.tile_regenerate", { label })}
+                title={t("dataset.regenerate")}
+                disabled={review.disabled || busy}
+                onClick={() => review.onRegenerate(entry)}
+                className="w-(--control-height-sm) px-[0px]"
+              >
+                <RefreshCw aria-hidden className="size-(--icon-size-sm)" />
+              </Button>
+            )}
             <Button
               size="sm"
-              aria-label={t("dataset.tile_regenerate", { label })}
-              title={t("dataset.regenerate")}
-              disabled={review.disabled || busy}
-              onClick={() => review.onRegenerate(entry)}
-              className="w-(--control-height-sm) px-[0px]"
-            >
-              <RefreshCw aria-hidden className="size-(--icon-size-sm)" />
-            </Button>
-            <Button
-              size="sm"
-              aria-label={t("dataset.tile_remove", { label })}
-              title={t("dataset.remove")}
+              aria-label={t(removed ? "dataset.tile_restore" : "dataset.tile_remove", { label })}
+              title={t(removed ? "dataset.restore" : "dataset.remove")}
               disabled={review.disabled}
-              onClick={() => review.onRemove(entry)}
+              onClick={() => (removed ? review.onRestore(entry) : review.onRemove(entry))}
               className="w-(--control-height-sm) px-[0px]"
             >
-              <Trash2 aria-hidden className="size-(--icon-size-sm)" />
+              {removed ? (
+                <Undo2 aria-hidden className="size-(--icon-size-sm)" />
+              ) : (
+                <Trash2 aria-hidden className="size-(--icon-size-sm)" />
+              )}
             </Button>
           </span>
         ) : undefined

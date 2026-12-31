@@ -134,6 +134,8 @@ export type TileProps = {
    * in a tile already on screen plays it; a list drawn from stored images stays still.
    */
   arrived?: boolean;
+  /** The picture stays, but reads as set aside: gray, so it can be brought back. */
+  muted?: boolean;
   className?: string;
 };
 
@@ -156,6 +158,7 @@ export function Tile({
   selectId,
   transitionName,
   arrived = false,
+  muted = false,
   className,
 }: TileProps) {
   const currentUrl = imageUrl || null;
@@ -221,6 +224,7 @@ export function Tile({
             // the blur's soft edge past the frame, which would otherwise show as a
             // translucent border inside it.
             busy && "scale-105 blur-sm",
+            muted && "grayscale opacity-40",
             // Hidden until it has loaded, so it never paints half-decoded over the
             // placeholder; then it drops into the slot, in turn with its batch.
             holding && !revealing && "opacity-0",

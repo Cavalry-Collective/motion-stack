@@ -302,9 +302,9 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   const [captionRequest, setCaptionRequest] = useState(false);
   const firstPlanStarted = useRef(false);
   /**
-   * Removing images is undone from a toast, so the delete waits for the toast to go.
-   * Until then the images are only hidden here. A batch is deleted when its toast closes
-   * without Undo, when the creator moves on to training, or when the stage unmounts.
+   * A removed review image stays in the gallery, gray, until Restore. The delete waits
+   * for Continue to train, or for leaving the stage. The toast's Undo puts that batch
+   * back; closing the toast does not delete it.
    */
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   const pendingRemovals = useRef(new Map<number, string[]>());
@@ -337,7 +337,8 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   } = useDatasetItems(workflow.id, {
     pollWhile: busy === "starting" || captionRequest || captionJobSeen,
   });
-  // Images waiting on Undo, or deleted and not yet gone from the list, are not shown or counted.
+  // Set-aside images, and ones deleted but not yet gone from the list, stay out of the
+  // counts. The gallery still draws a set-aside photo, gray.
   const items = useMemo(() => listedItems.filter((item) => !hiddenIds.has(item.id)), [listedItems, hiddenIds]);
   // The header's jobs menu reloads after each submit below, so new work is listed at once.
   const { reload: reloadJobs } = useJobsInFlight();
@@ -457,11 +458,8 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     });
   }
 
-  // Built from the listed images and then thinned, so a slot whose image is hidden for
-  // Undo reads as removed rather than as an image still to be made.
-  const entries = galleryEntries(slots, phase === "generating" || phase === "review" ? listedItems : []).filter(
-    (entry) => !(entry.item && hiddenIds.has(entry.item.id)),
-  );
+  // A set-aside photo stays in the gallery so it can be restored. Counts use `items`.
+  const entries = galleryEntries(slots, phase === "generating" || phase === "review" ? listedItems : []);
   const referencePhoto = entries.find(isReferencePhoto) ?? null;
   const selected = entries.find((entry) => entry.key === imageKey) ?? null;
   // A phone's sheet stays mounted, closed, after it is dismissed, so Radix can play its
@@ -698,8 +696,8 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   }
 
   /**
-   * Deletes one batch of removed images once its Undo has passed. Only a batch still
-   * pending is deleted, so the toast closing after a Continue cannot delete it twice. A
+   * Deletes one batch still waiting. Continue calls this; closing the toast does not.
+   * A batch already undone or restored is skipped, so it cannot be deleted twice. A
    * failed delete shows the images again and says so in the bar.
    */
   async function deleteRemoval(batch: number) {
@@ -725,9 +723,8 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   }
 
   /**
-   * The removed tiles leave the gallery, so focus moves to the tile that takes their place,
-   * the one before them when they were last, or the gallery when none is left, rather than
-   * dropping to the top of the page.
+   * Focus moves to the next tile, the one before these when they were last, or the gallery
+   * when none is left, rather than dropping to the top of the page. The photos stay, gray.
    */
   function handOffFocus(removed: GalleryEntry[]) {
     const keys = new Set(removed.map((entry) => entry.key));
@@ -751,9 +748,9 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     (tile ?? gallerySection.current)?.focus();
   });
 
-  /** Takes images out of the set at once, with Undo in a toast instead of a confirm. */
+  /** Takes images out of the counts at once. They stay on screen, gray, until Restore. */
   function removeImages(removed: GalleryEntry[]) {
-    const ids = removed.flatMap((entry) => (entry.item ? [entry.item.id] : []));
+    const ids = removed.flatMap((entry) => (entry.item && !hiddenIds.has(entry.item.id) ? [entry.item.id] : []));
     if (ids.length === 0) return;
     const batch = nextRemoval.current++;
     pendingRemovals.current.set(batch, ids);
@@ -763,8 +760,19 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
     handOffFocus(removed);
     showToast(tCount("dataset.removed", ids.length), {
       action: { label: t("dataset.undo"), onAction: () => undoRemoval(batch), undo: true },
-      onClose: () => void deleteRemoval(batch),
     });
+  }
+
+  /** Puts set-aside images back. An empty batch is dropped, so Continue will not delete them. */
+  function restoreImages(ids: readonly string[]) {
+    if (ids.length === 0) return;
+    const dropping = new Set(ids);
+    setHiddenIds((current) => new Set([...current].filter((id) => !dropping.has(id))));
+    for (const [batch, batchIds] of pendingRemovals.current) {
+      const left = batchIds.filter((id) => !dropping.has(id));
+      if (left.length === 0) pendingRemovals.current.delete(batch);
+      else if (left.length !== batchIds.length) pendingRemovals.current.set(batch, left);
+    }
   }
 
   /**
@@ -843,7 +851,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
   function regenerateImages(chosen: GalleryEntry[]) {
     for (const entry of chosen) {
       const item = entry.item;
-      if (!item) continue;
+      if (!item || hiddenIds.has(item.id)) continue;
       void withTile(
         entry.key,
         item.status === "failed" ? "dataset.retry_image_error" : "dataset.regenerate_image_error",
@@ -968,7 +976,7 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
 
   // Counts show only for a problem: a set that holds fewer images than were planned.
   const plannedImages = plan ? plannedCount(plannedSlots) : 0;
-  const keptImages = entries.filter((entry) => entry.slot && entry.item).length;
+  const keptImages = entries.filter((entry) => entry.slot && entry.item && !hiddenIds.has(entry.item.id)).length;
   const shortfall =
     phase === "review" && !uploaded && plan && keptImages < plannedImages
       ? { count: keptImages, planned: plannedImages, belowMinimum: counts.generated < MIN_TRAINING_IMAGES }
@@ -1109,7 +1117,12 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
           { saves: false },
         )
       }
-      onRemove={() => removeEntry(drawerEntry)}
+      removed={Boolean(drawerEntry.item && hiddenIds.has(drawerEntry.item.id))}
+      onRemove={() => {
+        const id = drawerEntry.item?.id;
+        if (id && hiddenIds.has(id)) restoreImages([id]);
+        else removeEntry(drawerEntry);
+      }}
     />
   ) : null;
 
@@ -1140,6 +1153,10 @@ export function DatasetStage({ workflow, refresh, applyWorkflow, setSaveState }:
                 onToggle: toggleTicked,
                 onRegenerate: (entry) => regenerateImages([entry]),
                 onRemove: (entry) => removeImages([entry]),
+                removed: hiddenIds,
+                onRestore: (entry) => {
+                  if (entry.item) restoreImages([entry.item.id]);
+                },
                 disabled: busy !== null,
               }
             : undefined

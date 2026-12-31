@@ -59,6 +59,7 @@ export function ImageDrawer({
   phase,
   busy,
   canRemove,
+  removed = false,
   asSheet,
   open = true,
   actionError,
@@ -74,6 +75,8 @@ export function ImageDrawer({
   phase: DatasetPhase;
   busy: boolean;
   canRemove: boolean;
+  /** The photo is set aside. The footer offers Restore, and the picture is gray. */
+  removed?: boolean;
   /** Render as a bottom sheet over the grid (narrow screens) instead of a side panel. */
   asSheet: boolean;
   /**
@@ -184,6 +187,7 @@ export function ImageDrawer({
           className={cn(
             "block h-auto w-auto max-w-full object-contain",
             asSheet ? "max-h-[calc(var(--spacing-6)*2)]" : "max-h-[calc(var(--spacing-6)*5)]",
+            removed && "grayscale opacity-40",
           )}
         />
         {redoing ? (
@@ -251,7 +255,7 @@ export function ImageDrawer({
     </Button>
   );
 
-  const refineShown = phase === "review" && Boolean(item) && !failed;
+  const refineShown = phase === "review" && Boolean(item) && !failed && !removed;
   const captionShown = refineShown && Boolean(item?.caption);
   // A failure or a slow write is reported under the control that started it, so it is in
   // view beside what the creator just touched. The rest share the action footer.
@@ -270,7 +274,7 @@ export function ImageDrawer({
     ) : null;
   const feedbackFor = (place: typeof feedbackAt) => (feedbackAt === place ? feedback : null);
 
-  const regenerateShown = phase === "review" && Boolean(item) && !yourPhoto;
+  const regenerateShown = phase === "review" && Boolean(item) && !yourPhoto && !removed;
   const hasActions = phase === "instructions" || regenerateShown || canRemove;
 
   const changeFields = refineShown ? (
@@ -420,13 +424,13 @@ export function ImageDrawer({
               {canRemove ? (
                 <Button
                   size="sm"
-                  variant="danger"
+                  variant={removed ? "secondary" : "danger"}
                   className="ml-auto"
                   busy={busyOn("remove")}
                   disabled={busy && !busyOn("remove")}
                   onClick={press("remove", onRemove)}
                 >
-                  {t("dataset.remove_image")}
+                  {t(removed ? "dataset.restore" : "dataset.remove_image")}
                 </Button>
               ) : null}
             </div>

@@ -565,19 +565,33 @@ describe("Review", () => {
     await user.click(screen.getAllByRole("button", { name: /^Regenerate / })[0]);
     expect(regenerateItem).toHaveBeenCalledWith("item-S01", { instruction: "Turn S01 to the light." });
 
-    // Remove takes the image out at once, with Undo in place of a confirm, and focus
-    // moves to the tile that takes its place.
+    // Remove keeps the photo, gray, with Restore in place of Remove. Focus moves on.
     await user.click(screen.getAllByRole("button", { name: /^Remove / })[1]);
     expect(screen.queryByRole("alertdialog")).toBe(null);
-    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(12);
+    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(13);
+    expect(document.querySelectorAll("img.grayscale")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Restore / })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Regenerate / })).toHaveLength(12);
     await waitFor(() => expect(document.activeElement?.id).toBe("dataset-tile-S03"));
     // Counts show only for a problem: the set is now under its plan.
     expect(screen.getByText("2 of 3 images. Training works best with all 3.")).toBeTruthy();
-    // Undo is a key press away, without travelling to the toast.
+    // Undo is a key press away, and the toast closing does not delete.
     expect((await screen.findByRole("button", { name: "Undo" })).getAttribute("aria-keyshortcuts")).toBe("Control+Z Meta+Z");
     await user.keyboard("{Control>}z{/Control}");
-    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(13);
+    expect(document.querySelectorAll("img.grayscale")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /^Restore / })).toBe(null);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBe(null));
+    expect(screen.queryByText(/Training works best/)).toBe(null);
+    expect(deleteItem).not.toHaveBeenCalled();
+    // Restore on the tile does the same, including from the open photo.
+    await user.click(screen.getAllByRole("button", { name: /^Remove / })[1]);
+    await user.click(screen.getAllByRole("button", { name: /^Open / })[1]);
+    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove image" })).toBe(null);
+    expect(screen.queryByRole("button", { name: "Regenerate image" })).toBe(null);
+    await user.click(screen.getByRole("button", { name: /^Restore / }));
+    expect(document.querySelectorAll("img.grayscale")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /^Restore / })).toBe(null);
     expect(screen.queryByText(/Training works best/)).toBe(null);
     expect(deleteItem).not.toHaveBeenCalled();
 
@@ -595,7 +609,9 @@ describe("Review", () => {
     await user.click(screen.getAllByRole("checkbox", { name: /^Select / })[0]);
     await user.click(screen.getAllByRole("checkbox", { name: /^Select / })[2]);
     await user.click(screen.getByRole("button", { name: "Remove selected" }));
-    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(11);
+    expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(13);
+    expect(screen.getAllByRole("button", { name: /^Restore / })).toHaveLength(2);
+    expect(document.querySelectorAll("img.grayscale")).toHaveLength(2);
     expect(await screen.findByText("2 images removed")).toBeTruthy();
     // Moving on to training deletes what Undo could still have brought back.
     await user.click(primary());

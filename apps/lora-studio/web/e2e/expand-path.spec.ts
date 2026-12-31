@@ -73,9 +73,12 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
     const first = tiles.first();
     await first.hover();
     await page.getByRole("button", { name: /^Remove / }).first().click();
-    await expect(tiles).toHaveCount(before - 1);
-    // Focus moves to the tile that took the removed one's place, not to the top of the page.
-    await expect(tiles.first()).toBeFocused();
+    // The photo stays, gray, so it can be restored after the toast has gone.
+    await expect(tiles).toHaveCount(before);
+    await expect(page.locator("img.grayscale")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /^Restore / })).toBeVisible();
+    // Focus moves to the next tile, not to the top of the page.
+    await expect(tiles.nth(1)).toBeFocused();
     await expect(page.getByText(/^15 of 16 images\. Training works best with all 16\./)).toBeVisible();
     // The toast rises clear of the bottom action bar on a phone.
     const undo = page.getByRole("button", { name: "Undo" });
@@ -85,6 +88,8 @@ test("Expand path: reference to a reviewed dataset", async ({ page }) => {
     // Undo is a key press away while the toast is open.
     await page.keyboard.press("ControlOrMeta+z");
     await expect(tiles).toHaveCount(before);
+    await expect(page.getByRole("button", { name: /^Restore / })).toHaveCount(0);
+    await expect(page.locator("img.grayscale")).toHaveCount(0);
     await expect(page.getByText(/Training works best/)).toHaveCount(0);
     await expect(undo).toHaveCount(0);
   });
