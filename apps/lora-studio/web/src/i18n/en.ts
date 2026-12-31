@@ -489,6 +489,8 @@ export const en = {
   "test.prompt_own": "Render sends this prompt as it is. Change your words to write a new one.",
   "test.render": "Render",
   "prompt_box.from_image": "Create prompt from image",
+  "prompt_box.drop": "Drop an image here",
+  "prompt_box.drop_hint": "Or paste one into the prompt",
   "prompt_box.added": "Words from your image were added to the prompt.",
   "prompt_box.error": "Couldn't read that image. Try another.",
   "test.rating_error": "Couldn't save your rating.",

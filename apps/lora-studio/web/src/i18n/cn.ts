@@ -485,6 +485,8 @@ export const cn: Record<keyof typeof en, string> = {
   "test.prompt_own": "渲染时将按原样发送此提示词。修改描述即可重新生成。",
   "test.render": "渲染",
   "prompt_box.from_image": "从图片生成提示词",
+  "prompt_box.drop": "把图片拖到这里",
+  "prompt_box.drop_hint": "或粘贴到提示词里",
   "prompt_box.added": "已把图片转成的文字加入提示词。",
   "prompt_box.error": "无法读取这张图片，请换一张。",
   "test.rating_error": "无法保存你的评分。",

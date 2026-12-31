@@ -1,13 +1,12 @@
-import { useId, useRef, useState } from "react";
-import type { ReactNode, Ref } from "react";
+import { useId, useState } from "react";
+import type { ClipboardEvent, DragEvent, ReactNode, Ref } from "react";
 
-import { Upload } from "lucide-react";
-
-import { Button } from "@/components/atoms/Button";
 import { Label } from "@/components/atoms/Label";
 import { Textarea } from "@/components/atoms/Textarea";
 import { ActionError } from "@/components/molecules/ActionError";
+import { Dropzone, imageFileFromTransfer } from "@/components/molecules/Dropzone";
 import { t } from "@/i18n";
+import { cn } from "@/lib/cn";
 import { suggestPrompt } from "@/services/preview";
 
 import { readReferenceImage } from "./reference-image";
@@ -29,9 +28,9 @@ export function appendImageWords(current: string, imageWords: string, triggerWor
 
 /**
  * The image prompt, the same box wherever a picture is made from words: Review's own
- * prompt and Train's post-training test. "Create prompt from image" turns a picture into
- * words for the box and then lets the picture go, since the render works from words
- * alone.
+ * prompt and Train's post-training test. A picture dropped on the box, pasted into it,
+ * or chosen with "Create prompt from image" turns into words for the box. The picture
+ * then goes, since the render works from words alone.
  */
 export function PromptBox({
   workflowId,
@@ -64,8 +63,8 @@ export function PromptBox({
   rows?: number;
 }) {
   const id = useId();
-  const fileInput = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [added, setAdded] = useState(false);
   const [error, setError] = useState<{ cause: unknown; retry: () => void } | null>(null);
 
@@ -87,6 +86,24 @@ export function PromptBox({
     }
   }
 
+  function takeImage(file: File | null) {
+    if (!file || disabled || reading) return;
+    void fromImage(file);
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const file = imageFileFromTransfer(event.clipboardData);
+    if (!file) return;
+    event.preventDefault();
+    takeImage(file);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    takeImage(imageFileFromTransfer(event.dataTransfer));
+  }
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -96,47 +113,47 @@ export function PromptBox({
         {headerAction}
       </div>
       {description}
-      <Textarea
-        id={id}
-        ref={textareaRef}
-        rows={rows}
-        value={value}
-        placeholder={placeholder}
-        disabled={disabled}
-        className="text-300"
-        onChange={(event) => {
-          setAdded(false);
-          onChange(event.target.value);
-        }}
-        onKeyDown={(event) => {
-          if (!onSubmit || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+      <div
+        className="grid gap-2"
+        onDragOver={(event) => {
           event.preventDefault();
-          onSubmit();
+          if (!disabled && !reading) setDragging(true);
         }}
-      />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button
-          size="sm"
-          busy={reading}
-          disabled={disabled || reading}
-          onClick={() => fileInput.current?.click()}
-        >
-          <Upload aria-hidden className="size-(--icon-size-sm)" />
-          {t("prompt_box.from_image")}
-        </Button>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          aria-label={t("prompt_box.from_image")}
-          className="sr-only"
-          tabIndex={-1}
+        onDragLeave={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+          setDragging(false);
+        }}
+        onDrop={handleDrop}
+      >
+        <Textarea
+          id={id}
+          ref={textareaRef}
+          rows={rows}
+          value={value}
+          placeholder={placeholder}
+          disabled={disabled}
+          className={cn("text-300", dragging && "border-foreground bg-accent")}
           onChange={(event) => {
-            const file = event.target.files?.[0];
-            // Cleared so picking the same file again still fires.
-            event.target.value = "";
-            if (file) void fromImage(file);
+            setAdded(false);
+            onChange(event.target.value);
           }}
+          onPaste={handlePaste}
+          onKeyDown={(event) => {
+            if (!onSubmit || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+            event.preventDefault();
+            onSubmit();
+          }}
+        />
+        <Dropzone
+          size="row"
+          title={t("prompt_box.drop")}
+          hint={t("prompt_box.drop_hint")}
+          browseLabel={t("prompt_box.from_image")}
+          inputLabel={t("prompt_box.from_image")}
+          accept="image/jpeg,image/png,image/webp"
+          disabled={disabled}
+          busy={reading}
+          onFiles={(files) => takeImage(Array.from(files).find((file) => file.type.startsWith("image/")) ?? null)}
         />
         {added ? (
           <span aria-live="polite" className="text-caption text-muted-foreground">

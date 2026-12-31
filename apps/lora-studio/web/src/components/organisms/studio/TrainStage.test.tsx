@@ -1,9 +1,9 @@
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { rateRender } from "@/services/preview";
+import { rateRender, suggestPrompt } from "@/services/preview";
 import type { PreviewBatch } from "@/services/preview";
 import { createTarget, getRetrainProposal, shipRun, startTraining, terminateRun } from "@/services/training";
 import type { Checkpoint, Run, TrainingTarget } from "@/services/training";
@@ -34,6 +34,10 @@ vi.mock("@/services/training", async (importOriginal) => ({
 vi.mock("@/services/preview", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/preview")>()),
   rateRender: vi.fn(async () => undefined),
+  suggestPrompt: vi.fn(async () => "ava_lora, standing at a station"),
+}));
+vi.mock("./reference-image", () => ({
+  readReferenceImage: vi.fn(async () => ({ data: "abc", contentType: "image/png", previewUrl: "" })),
 }));
 vi.mock("@/services/publishing", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/publishing")>()),
@@ -179,7 +183,8 @@ describe("TrainStage", () => {
     expect(screen.getByRole("heading", { name: "Post-training image test" })).toBeTruthy();
     const values = () => screen.getAllByRole("textbox", { name: /^Prompt \d$/ }).map((box) => (box as HTMLTextAreaElement).value);
     expect(values()).toEqual(["ava_lora, portrait", "ava_lora, at a night market"]);
-    expect(screen.getAllByRole("button", { name: "Create prompt from image" })).toHaveLength(2);
+    expect(screen.getAllByText("Drop an image here")).toHaveLength(2);
+    expect(screen.getAllByLabelText("Create prompt from image")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Reset to defaults" })).toBe(null);
     await user.type(screen.getByRole("textbox", { name: "Prompt 1" }), ", smiling");
     await user.click(screen.getByRole("button", { name: "Remove prompt 2" }));
@@ -196,6 +201,21 @@ describe("TrainStage", () => {
     expect(updateWorkflow).toHaveBeenLastCalledWith("wf-1", { test_prompts: null });
     await user.click(screen.getByRole("button", { name: "Remove prompt 2" }));
     expect(screen.queryByRole("button", { name: "Remove prompt 1" })).toBe(null);
+    // A dropped or pasted image becomes words in the prompt. A text paste stays text.
+    const prompt = screen.getByRole("textbox", { name: "Prompt 1" });
+    const pose = new File(["pixels"], "pose.png", { type: "image/png" });
+    fireEvent.drop(screen.getByText("Drop an image here"), { dataTransfer: { files: [pose], items: [] } });
+    await waitFor(() => expect((prompt as HTMLTextAreaElement).value).toBe("ava_lora, portrait, standing at a station"));
+    expect(suggestPrompt).toHaveBeenCalledTimes(1);
+    fireEvent.paste(prompt, {
+      clipboardData: {
+        files: [],
+        items: [{ kind: "file", type: "image/png", getAsFile: () => new File(["pixels"], "shot.png", { type: "image/png" }) }],
+      },
+    });
+    await waitFor(() => expect(suggestPrompt).toHaveBeenCalledTimes(2));
+    fireEvent.paste(prompt, { clipboardData: { files: [], items: [{ kind: "string", type: "text/plain", getAsFile: () => null }] } });
+    expect(suggestPrompt).toHaveBeenCalledTimes(2);
     unmount3();
 
     // With no RunPod key, training cannot start; the action opens RunPod's connection instead.

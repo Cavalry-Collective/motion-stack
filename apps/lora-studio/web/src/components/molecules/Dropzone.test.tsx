@@ -25,6 +25,20 @@ describe("Dropzone", () => {
     expect(screen.getByText("Browse files").getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("hands a pasted image over, and leaves a text paste alone", () => {
+    const onFiles = vi.fn();
+    render(
+      <Dropzone title="Drop photos here" browseLabel="Browse files" inputLabel="Add a photo" accept="image/png" onFiles={onFiles} />,
+    );
+    const zone = screen.getByText("Drop photos here").parentElement!;
+    const file = new File(["x"], "a.png", { type: "image/png" });
+    fireEvent.paste(zone, { clipboardData: { files: [], items: [{ kind: "file", type: "image/png", getAsFile: () => file }] } });
+    expect(onFiles).toHaveBeenCalledTimes(1);
+    expect(onFiles.mock.calls[0][0][0].name).toBe("a.png");
+    fireEvent.paste(zone, { clipboardData: { files: [], items: [{ kind: "string", type: "text/plain", getAsFile: () => null }] } });
+    expect(onFiles).toHaveBeenCalledTimes(1);
+  });
+
   it("takes no new files while an upload is in flight, and says it is busy without greying out", () => {
     const onFiles = vi.fn();
     drop(onFiles, false, true);

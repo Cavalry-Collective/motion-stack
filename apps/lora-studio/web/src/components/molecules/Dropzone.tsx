@@ -1,15 +1,47 @@
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
-import type { ChangeEvent, DragEvent, ReactNode } from "react";
+import type { ChangeEvent, ClipboardEvent, DragEvent, ReactNode } from "react";
 
 import { Button } from "@/components/atoms/Button";
 import { cn } from "@/lib/cn";
 
 /**
+ * The first image on a drop or a paste. A text paste has none, so the caller leaves
+ * that paste alone.
+ */
+export function imageFileFromTransfer(data: DataTransfer | null): File | null {
+  if (!data) return null;
+  const files = data.files ? Array.from(data.files) : [];
+  const listed = files.find((file) => file.type.startsWith("image/"));
+  if (listed) return listed;
+  const items = data.items ? Array.from(data.items) : [];
+  for (const item of items) {
+    if (item.kind === "file" && item.type.startsWith("image/")) {
+      const file = item.getAsFile();
+      if (file) return file;
+    }
+  }
+  return null;
+}
+
+/** Callers read this with Array.from or an index. jsdom has no DataTransfer. */
+function fileListWith(file: File): FileList {
+  return {
+    0: file,
+    length: 1,
+    item: (index: number) => (index === 0 ? file : null),
+    *[Symbol.iterator]() {
+      yield file;
+    },
+  } as FileList;
+}
+
+/**
  * The drag-or-browse file target (design/wizard-upload.html): a dashed drop area
  * that lights up while a drag hovers it, with a browse button whose hidden input
- * covers it. One molecule so Upload and References can't drift — the drop, the
- * drag styling and the input-overlay quirk live here once.
+ * covers it. A pasted image is a file too. One molecule so Upload and References
+ * can't drift — the drop, the paste, the drag styling and the input-overlay quirk
+ * live here once.
  */
 export function Dropzone({
   title,
@@ -49,8 +81,18 @@ export function Dropzone({
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
+    event.stopPropagation();
     setDragging(false);
     if (!refusing && event.dataTransfer.files.length > 0) onFiles(event.dataTransfer.files);
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
+    if (refusing) return;
+    const file = imageFileFromTransfer(event.clipboardData);
+    if (!file) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onFiles(fileListWith(file));
   }
 
   function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
@@ -67,6 +109,7 @@ export function Dropzone({
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
+      onPaste={handlePaste}
       className={cn(
         "rounded-2 border-dashed border-border-strong bg-muted",
         size === "area"
