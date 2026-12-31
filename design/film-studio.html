@@ -1,0 +1,380 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Motion Stack Film Studio</title><style>
+
+:root {
+  color-scheme: light;
+
+  /* ════════════════ 1 · PRIMITIVE ════════════════ */
+
+  /* Colour — purple-cast neutral, Cavalry red, violet / green / amber */
+  --white: #ffffff;
+
+  --gray-50:  #f6f4f8;
+  --gray-200: #e6e2ec;
+  --gray-300: #cfc9d8;
+  --gray-400: #aaa2b3;
+  --gray-600: #665e72;
+  --gray-900: #171320;
+
+  --red-50:  #fff1f0;
+  --red-200: #ffb3ad;
+  --red-300: #ff3b30;  /* the brand red — graphics & large accents (3.5:1 on white) */
+  --red-400: #e02b20;  /* interactive Cavalry red — 4.6:1 on white */
+  --red-500: #b8231a;
+  --red-600: #8f1b14;
+
+  --violet-50:  #f4effe;
+  --violet-200: #c9b0f8;
+  --violet-400: #7c3aed;  /* brand-exact */
+  --violet-600: #4f1fa3;
+
+  --green-50:  #e9f9f2;
+  --green-200: #7fe0bd;
+  --green-400: #0b8157;
+  --green-600: #085c41;
+
+  --amber-50:  #fef5e6;
+  --amber-200: #fbd38d;
+  --amber-400: #f59e0b;  /* brand-exact — graphics only (2.2:1 on white) */
+  --amber-600: #8a5c06;
+
+  /* Type — Space Grotesk for titles/headings, Inter for everything else;
+     both fall back to the system stack when not loaded */
+  --font-family-base: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+  --font-family-display: "Space Grotesk", var(--font-family-base);
+  --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --font-size-100: 0.75rem;   /* 12 — caption, overline          */
+  --font-size-200: 0.875rem;  /* 14 — labels, tables, dense UI   */
+  --font-size-300: 1rem;      /* 16 — body (the default)         */
+  --font-size-400: 1.25rem;   /* 20 — headings                   */
+  --font-size-500: 1.75rem;   /* 28 — page title                 */
+  --font-size-600: 2.5rem;    /* 40 — display: covers, heroes    */
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.25;  /* headings, controls */
+  --line-height-base: 1.5;    /* body copy          */
+  --tracking-tight: -0.02em;  /* titles             */
+  --tracking-caps: 0.06em;    /* uppercase overlines */
+  /* Tabular digits in tables/metrics: font-variant-numeric: tabular-nums */
+
+  /* Space — 6 steps. Every margin, padding, and gap is one of these. */
+  --space-1: 0.25rem;  /*  4 — inside controls          */
+  --space-2: 0.5rem;   /*  8 — icon↔label, tight groups */
+  --space-3: 1rem;     /* 16 — component padding, gaps  */
+  --space-4: 1.5rem;   /* 24 — between components       */
+  --space-5: 2rem;     /* 32 — between sections         */
+  --space-6: 4rem;     /* 64 — page-level rhythm        */
+
+  /* Shape — concentric nesting: outer radius = inner radius + padding */
+  --radius-1: 0.25rem;   /*  4 — badges, chips, checkboxes */
+  --radius-2: 0.5rem;    /*  8 — buttons, inputs, cards    */
+  --radius-3: 0.75rem;   /* 12 — modals, sheets, panels    */
+  --radius-round: 9999px;
+
+  --border-1: 1px;   /* default          */
+  --border-2: 2px;   /* selected, focus  */
+
+  /* Elevation — shadow and z-band travel together */
+  --shadow-1: 0 1px 2px rgba(23, 19, 32, 0.08);    /* raised: cards            */
+  --shadow-2: 0 4px 16px rgba(23, 19, 32, 0.12);   /* overlay: menus, popovers */
+  --shadow-3: 0 16px 48px rgba(23, 19, 32, 0.22);  /* modal: dialogs, sheets   */
+
+  --z-chrome: 100;   /* sticky header / bottom nav */
+  --z-popover: 200;  /* menus, dropdowns           */
+  --z-overlay: 300;  /* scrims, sheets             */
+  --z-modal: 400;    /* dialogs                    */
+  --z-toast: 500;    /* toasts                     */
+  --z-tooltip: 600;  /* above everything           */
+
+  /* Motion — reduced motion collapses all to 0 */
+  --duration-fast: 150ms;  /* state feedback: press, toggle */
+  --duration-base: 250ms;  /* reveals: menu, tooltip, fade  */
+  --duration-slow: 500ms;  /* large surfaces: sheet, modal  */
+  --duration-pulse: 2000ms; /* skeleton pulse cycle          */
+  --duration-transit: 300ms; /* travel: tile to drawer, sheet rise */
+  --stagger-step: 40ms;     /* gap between pieces arriving in turn */
+  --stagger-row: 30ms;      /* gap between table rows arriving in turn */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);    /* default (exits too) */
+  --ease-decelerate: cubic-bezier(0, 0, 0.2, 1);  /* entrances           */
+
+  /* Focus — one visible ring everywhere */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* Sizing */
+  --icon-size-xs: 0.75rem;     /* 12 — dense meta, table chips */
+  --icon-size-sm: 1rem;        /* 16 — inline with text        */
+  --icon-size-md: 1.25rem;     /* 20 — buttons, controls       */
+  --icon-size-lg: 1.5rem;      /* 24 — navigation, features    */
+  --touch-target-min: 2.75rem; /* 44 — touch form factors      */
+
+  /* Layout */
+  --breakpoint-sm: 40rem;      /*  640 — informational copy  */
+  --breakpoint-lg: 64rem;      /* 1024 — informational copy  */
+  --container-content: 72rem;  /* standard pages             */
+  --container-narrow: 42rem;   /* reading, focused flows     */
+  --measure: 65ch;             /* body copy cap              */
+
+  /* ════════════════ 2 · SEMANTIC ════════════════ */
+
+  --background: var(--white);
+  --foreground: var(--gray-900);
+  --card: var(--white);
+  --card-foreground: var(--gray-900);
+  --popover: var(--white);
+  --popover-foreground: var(--gray-900);
+  --scrim: rgba(23, 19, 32, 0.4);
+
+  --muted: var(--gray-50);            /* quiet surface: subtle bg, chrome     */
+  --muted-foreground: var(--gray-600);
+  --foreground-disabled: var(--gray-400);
+  --foreground-inverse: var(--white); /* text on a dark (foreground) surface  */
+
+  --border: var(--gray-200);
+  --border-strong: var(--gray-300);
+  --input: var(--gray-300);           /* form-control border                  */
+  --ring: var(--red-400);
+
+  /* Primary — the single primary action per view; links share the hue */
+  --primary: var(--red-400);
+  --primary-hover: var(--red-500);
+  --primary-active: var(--red-600);
+  --primary-subtle: var(--red-50);
+  --primary-foreground: var(--white);
+  --link: var(--red-400);
+
+  /* Secondary & accent — quiet interactive surfaces (accent = the
+     hover/selected surface in shadcn's vocabulary, never the CTA) */
+  --secondary: var(--gray-50);
+  --secondary-foreground: var(--gray-900);
+  --accent: var(--gray-50);
+  --accent-foreground: var(--gray-900);
+
+  /* Intent — never colour alone; pair with text or an icon */
+  --success: var(--green-400);
+  --success-strong: var(--green-600);   /* text on the subtle tint — formula step 600 */
+  --success-subtle: var(--green-50);
+  --success-border: var(--green-200);
+  --warning: var(--amber-600);
+  --warning-subtle: var(--amber-50);
+  --warning-border: var(--amber-200);
+  --destructive: var(--red-400);
+  --destructive-strong: var(--red-600); /* text on the subtle tint — formula step 600 */
+  --destructive-subtle: var(--red-50);
+  --destructive-border: var(--red-200);
+  --destructive-foreground: var(--white);
+  --info: var(--violet-400);
+  --info-subtle: var(--violet-50);
+  --info-border: var(--violet-200);
+
+  --radius: var(--radius-2);          /* shadcn's base radius alias */
+
+  --text-body: var(--font-size-300);
+  --text-caption: var(--font-size-100);
+
+  /* The shared layout applies these; pages never re-derive them */
+  --gutter-screen: var(--space-3);
+  --side-nav-width: 9rem;      /* fixed nav rail from sm up; collapses below */
+  --header-height: 3.5rem;
+  --header-clearance: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+  --bottom-nav-height: 3.5rem; /* mobile-first form factors */
+  --bottom-nav-clearance: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+
+  /* Page rhythm — fixed by the screen archetype (design-guide.html →
+     Screen archetypes); pages never re-decide these gaps */
+  --page-title-gap: var(--space-4);   /* page-header block → first content */
+  --page-section-gap: var(--space-5); /* between content sections in a page */
+
+  /* ════════════════ 3 · COMPONENT ════════════════ */
+
+  --control-height: 2.25rem;    /* 36 — shadcn's default control size (h-9)     */
+  --control-height-sm: 2rem;    /* 32 — dense contexts: table toolbars (h-8)    */
+  --control-radius: var(--radius-2);
+  --control-padding-x: var(--space-3);
+  --control-padding-x-sm: var(--space-2); /* pairs with --control-height-sm */
+
+  /* Box model — a container's inner padding; one size per column.
+     The spacing scale governs space BETWEEN siblings, boxes the space WITHIN. */
+  --box-padding-sm: var(--space-2);  /* dense tables, chips           */
+  --box-padding: var(--space-3);     /* cards, dialogs, widgets (default) */
+  --box-padding-lg: var(--space-4);  /* spacious panels, sheets       */
+
+  /* Placeholder figures on the Plan step — semantic roles, so a dark remap retints them */
+  --figure-ink: var(--muted-foreground);
+  --figure-skin: var(--card);
+  --figure-hair: var(--foreground-disabled);
+  --figure-cloth: var(--border);
+  --figure-shoe: var(--border-strong);
+}
+
+/* Reduced motion — essential feedback never rides on motion alone */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+    --duration-pulse: 0ms;
+    --duration-transit: 0ms;
+    --stagger-step: 0ms;
+    --stagger-row: 0ms;
+  }
+}
+</style>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--muted);color:var(--foreground);font:400 var(--font-size-200)/var(--line-height-base) var(--font-family-base);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}h1{font:700 var(--font-size-500)/1.25 var(--font-family-display);letter-spacing:var(--tracking-tight)}h2{font:700 var(--font-size-300)/1.25 var(--font-family-display)}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+svg.ic{width:1rem;height:1rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cap{font-size:var(--font-size-100);color:var(--muted-foreground)}.num{font-variant-numeric:tabular-nums}.err{color:var(--destructive);font-size:var(--font-size-100)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:var(--control-height);padding:0 var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-2);background:var(--card);font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--accent)}.btn:disabled{color:var(--foreground-disabled)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}.btn.primary:hover:not(:disabled){background:var(--primary-hover)}.btn.primary:disabled{opacity:.45;color:var(--primary-foreground)}
+.btn.ghost{border-color:transparent;background:transparent}.btn.icon{width:var(--control-height-sm);min-height:var(--control-height-sm);padding:0}
+.field{display:grid;gap:var(--space-1)}.field>label,.lab{font-weight:500}
+input[type=text],input[type=number],input[type=search],textarea,select{width:100%;min-height:var(--control-height);padding:var(--space-1) var(--space-2);border:1px solid var(--input);border-radius:var(--radius-2);background:var(--card)}
+textarea{resize:vertical;padding:var(--space-2);line-height:1.45}input[type=range]{width:100%;accent-color:var(--foreground);margin:0}input[type=checkbox]{accent-color:var(--foreground);width:1rem;height:1rem;margin:0}
+.badge{display:inline-flex;align-items:center;gap:var(--space-1);padding:0 var(--space-2);border-radius:var(--radius-1);background:var(--muted);color:var(--muted-foreground);font-size:var(--font-size-100);line-height:1.25rem;white-space:nowrap}
+.badge.ok{background:var(--success-subtle);color:var(--success-strong)}.badge.warn{background:var(--warning-subtle);color:var(--warning)}.badge.bad{background:var(--destructive-subtle);color:var(--destructive-strong)}
+.top{position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:var(--space-3);height:var(--header-height);padding:0 var(--space-3);background:var(--card);border-bottom:1px solid var(--border)}
+.brand{display:inline-flex;align-items:center;gap:var(--space-2);border:0;background:none;padding:0;font:700 var(--font-size-300)/1 var(--font-family-display);white-space:nowrap}.brand i{width:.625rem;height:.625rem;border-radius:50%;background:var(--red-300)}
+.top .end{margin-left:auto}
+.studio{display:grid;grid-template-columns:14rem minmax(0,1fr)}
+.rail{position:sticky;top:var(--header-height);height:calc(100vh - var(--header-height));display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-3);background:var(--card);border-right:1px solid var(--border)}
+.back{align-self:start;padding:0 var(--space-2);color:var(--muted-foreground);font-weight:400}.rail .film{padding:0 var(--space-2);font:700 var(--font-size-300)/1.3 var(--font-family-display);overflow-wrap:anywhere}
+.stages{list-style:none;margin:var(--space-2) 0 0;padding:0;display:grid;gap:2px}
+.stage{width:100%;display:grid;grid-template-columns:1.5rem 1fr;gap:var(--space-2);align-items:center;padding:var(--space-2);border:0;border-radius:var(--radius-2);background:none;text-align:left;color:var(--foreground)}
+.stage:hover:not(:disabled),.stage[aria-current]{background:var(--accent)}.stage:disabled{color:var(--foreground-disabled)}.stage b{display:block;font-weight:500}.stage small{display:block;font-size:var(--font-size-100);color:var(--muted-foreground)}
+.dot{display:grid;place-items:center;width:1.5rem;height:1.5rem;border:1px solid var(--border-strong);border-radius:50%;font-size:var(--font-size-100)}.done .dot{background:var(--success-subtle);border-color:var(--success-border);color:var(--success-strong)}.stage[aria-current] .dot{background:var(--foreground);border-color:var(--foreground);color:var(--foreground-inverse)}
+.page{width:100%;max-width:76rem;margin:0 auto;padding:var(--space-4);display:grid;gap:var(--space-4);align-content:start}
+.head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap}.row{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}.between{justify-content:space-between}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-2);box-shadow:var(--shadow-1)}.pad{padding:var(--space-3);display:grid;gap:var(--space-3);align-content:start}
+.empty{display:grid;justify-items:center;gap:var(--space-2);padding:var(--space-5) var(--space-3);border:1px dashed var(--border-strong);border-radius:var(--radius-2);text-align:center;color:var(--muted-foreground)}.empty strong{color:var(--foreground)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th{padding:var(--space-2);text-align:left;font-size:var(--font-size-100);font-weight:500;color:var(--muted-foreground);background:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap}td{padding:var(--space-2);border-bottom:1px solid var(--border)}tr:last-child td{border-bottom:0}
+.link{border:0;background:none;padding:0;font-weight:500;text-align:left}.link:hover{text-decoration:underline}
+.pic{position:relative;display:block;width:100%;aspect-ratio:9/16;border-radius:var(--radius-2);overflow:hidden;background:var(--gray-200)}.pic>svg{display:block;width:100%;height:100%}
+.ph{display:grid;place-items:center;height:100%;color:var(--muted-foreground);font-size:var(--font-size-100);text-align:center;padding:var(--space-1)}
+.busy{background:linear-gradient(90deg,var(--gray-200),var(--gray-50),var(--gray-200));background-size:200% 100%;animation:sh 1.6s linear infinite}@keyframes sh{to{background-position:-200% 0}}
+.flow{display:grid}.step{display:grid;grid-template-columns:1.5rem 9rem minmax(0,1fr) auto;gap:var(--space-3);align-items:center;padding:var(--space-3);border-bottom:1px solid var(--border)}.step:last-child{border-bottom:0}.step>div b{font-weight:500}
+.minis{display:flex;gap:var(--space-1);overflow:hidden}.minis .pic{width:2.25rem;flex:none;border-radius:var(--radius-1)}
+.beats{display:grid;gap:var(--space-3)}.beat{display:grid;grid-template-columns:8rem minmax(0,1fr);gap:var(--space-3);align-items:start}.beat label{padding-top:var(--space-2);font-weight:500}
+.cast{display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:var(--space-3)}.cast .card{overflow:hidden}.cast .pic{aspect-ratio:1;border-radius:0}.cast .pad{gap:var(--space-1)}
+.strip{display:flex;gap:var(--space-2);overflow-x:auto;padding:3px}.chip{position:relative;flex:none;width:3.75rem;padding:0;border:0;background:none;border-radius:var(--radius-2);text-align:center}.chip[aria-pressed=true] .pic{outline:2px solid var(--foreground);outline-offset:1px}
+.mark{position:absolute;right:var(--space-1);top:var(--space-1);display:grid;place-items:center;width:1.125rem;height:1.125rem;border-radius:50%;background:var(--success);color:#fff}.mark svg{width:.7rem;height:.7rem;stroke-width:3}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 21rem;gap:var(--space-4);align-items:start}
+.view{display:grid;grid-template-columns:minmax(0,17rem) minmax(0,1fr);gap:var(--space-3);align-items:start}.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(6rem,1fr));gap:var(--space-2)}
+.opt{position:relative;padding:0;border:0;background:none;border-radius:var(--radius-2);text-align:left}.opt[aria-pressed=true] .pic{outline:2px solid var(--foreground);outline-offset:2px}.opt .cap{display:block;margin-top:var(--space-1)}
+.lora{display:grid;gap:var(--space-1);padding-bottom:var(--space-2);border-bottom:1px solid var(--border)}.lora .row{flex-wrap:nowrap}.lora b{font-weight:500}.lora .row>div{min-width:0;flex:1}
+.playing>svg{animation:kb 5s linear infinite alternate}@keyframes kb{from{transform:scale(1)}to{transform:scale(1.14) translateY(-2%)}}
+.line{position:absolute;left:8%;right:8%;bottom:9%;text-align:center;color:#fff;font-weight:500;text-shadow:0 1px 3px #000,0 0 8px #000}
+.play{position:absolute;inset:0;margin:auto;width:2.75rem;height:2.75rem;border:0;border-radius:50%;background:rgba(23,19,32,.65);color:#fff;display:grid;place-items:center}.play svg{fill:currentColor}
+.filmgrid{display:grid;grid-template-columns:minmax(0,19rem) minmax(0,1fr);gap:var(--space-4);align-items:start}.segs{display:flex;gap:2px}.segs button{height:1rem;padding:6px 0;border:0;background:none;min-width:0}.segs i{display:block;height:4px;border-radius:2px;background:var(--border-strong)}.segs .on i{background:var(--foreground)}
+.order{list-style:none;margin:0;padding:0}.order li{display:grid;grid-template-columns:1.25rem 1.75rem minmax(0,1fr) auto auto;gap:var(--space-2);align-items:center;padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--border)}.order .pic{border-radius:var(--radius-1)}.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.check{display:flex;gap:var(--space-2);align-items:center}
+dialog{width:min(40rem,calc(100vw - 2rem));max-height:none;padding:var(--space-4);border:0;border-radius:var(--radius-3);box-shadow:var(--shadow-3);color:inherit}dialog::backdrop{background:var(--scrim)}dialog form{display:grid;gap:var(--space-3)}
+.toast{position:fixed;left:50%;bottom:var(--space-4);transform:translateX(-50%);z-index:500;padding:var(--space-2) var(--space-3);border-radius:var(--radius-2);background:var(--foreground);color:var(--foreground-inverse);box-shadow:var(--shadow-2)}.toast:empty{display:none}
+.shots input,.shots select{min-width:0}.shots .act{min-width:15rem}.shots .ln{min-width:10rem}.shots .sec{width:4rem}.shots .pic{width:2.25rem;border-radius:var(--radius-1)}.shots select{min-width:6.5rem}
+@media(max-width:64rem){.work{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:52rem){.studio{grid-template-columns:minmax(0,1fr)}.rail{position:static;height:auto;flex-direction:row;align-items:center;overflow-x:auto;border-right:0;border-bottom:1px solid var(--border);padding:var(--space-2)}.rail .film,.stage small{display:none}.stages{display:flex;margin:0}.stage{width:auto;grid-template-columns:auto auto}.back{flex:none}}
+@media(max-width:40rem){.page{padding:var(--space-3)}.btn,.stage,input[type=text],input[type=number],input[type=search],select{min-height:var(--touch-target-min)}.btn.icon{width:var(--touch-target-min)}.step{grid-template-columns:1.5rem minmax(0,1fr) auto}.step .what{grid-column:2/-1;grid-row:2}.beat{grid-template-columns:1fr;gap:var(--space-1)}.view{grid-template-columns:minmax(0,1fr)}.view>.pic,.view>div>.pic{max-width:15rem;margin:auto}.filmgrid{grid-template-columns:minmax(0,1fr)}.cast{grid-template-columns:repeat(2,minmax(0,1fr))}
+.shots thead{display:none}.shots table,.shots tbody{display:block}.shots tr{display:grid;grid-template-columns:auto auto 1fr auto;gap:var(--space-2);padding:var(--space-3);border-bottom:1px solid var(--border)}.shots td{border:0;padding:0}.shots .wide{grid-column:1/-1}.shots td.size{grid-column:3/-1}.shots td.tools{grid-column:3/-1;justify-self:end}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body><div id="app"></div><dialog id="dlg"></dialog><div class="toast" role="status" id="toast"></div>
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const P={left:"m15 18-6-6 6-6",check:"m5 12 5 5L20 7",plus:"M12 5v14M5 12h14",x:"M18 6 6 18M6 6l12 12",up:"m6 15 6-6 6 6",down:"m6 9 6 6 6-6",play:"M7 4v16l13-8z",pause:"M7 4h3v16H7zM14 4h3v16h-3z",trash:"M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const money=n=>"$"+n.toFixed(2),clock=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+const LORAS=[["mei","Mei","Character","sdxl"],["lin","Lin","Character","sdxl"],["coat","Yellow raincoat","Clothing","sdxl"],["pier","Old ferry pier","Location","sdxl"],["grain","35mm night film","Style","sdxl"],["overshoulder","Over the shoulder","Camera angle","sdxl"],["joan","Auntie Joan","Character","flux"],["market","Night market","Location","flux"]].map(([id,name,type,fam])=>({id,name,type,fam}));
+const FAM={sdxl:"SDXL",flux:"Flux",krea:"Krea"},lora=id=>LORAS.find(l=>l.id===id);
+const MODELS={omni:{name:"Gemini Omni Flash",res:"720p, with sound",cost:s=>s*.07},kling:{name:"Kling 4.0",res:"1080p, with sound",cost:s=>s*.235},wan:{name:"Wan 2.2",res:"720p, silent",cost:s=>s<=5?.35:.56}};
+const BEATS=["Opening","Something happens","It gets harder","Turning point","Ending"];
+/* placeholder pictures: a place, a framing and whoever is in the shot */
+function person(id,x,y,k){const c={mei:["#e9b92f","#2a1d1a"],lin:["#7d8fa8","#1d1a22"]}[id]||["#b26a5a","#2b211e"];return `<g transform="translate(${x} ${y}) scale(${k})"><path d="M-34 160C-36 74-26 44 0 44S36 74 34 160z" fill="${c[0]}"/><path d="M-9 26h18v24q-9 9-18 0z" fill="#c98f72"/><path d="M-21 8C-23-20 23-20 21 8L23 40Q12 46 13 20H-13Q-12 46-23 40z" fill="${c[1]}"/><ellipse cy="10" rx="14.5" ry="19" fill="#dba587"/><path d="M-15 6Q-12-14 3-12T15 6Q6 0 1-5-5 3-15 6" fill="${c[1]}"/><path d="M-7 10h4M3 10h4M-4 20q4 2 8 0" stroke="#5b352a" stroke-width="1.4" fill="none"/></g>`}
+function art(sh,seed=1,who=sh.who){const j=(seed*37%23)-11,p=sh.place,sky={pier:["#152540","#2d4b68"],terminal:["#4d3d33","#a07b51"],gangway:["#1c2c44","#546879"]}[p]||["#40384c","#8b7d92"],u="g"+sh.id+seed+who.length+Math.random().toString(36).slice(2,6);
+let b=`<rect width="180" height="320" fill="url(#${u})"/>`;
+if(p==="terminal")b+=`<path d="M0 235h180v85H0z" fill="#30261f"/><rect x="${22+j}" y="42" width="136" height="42" rx="3" fill="#1d1a17"/><path d="M${32+j} 55h70M${32+j} 65h90M${32+j} 75h54" stroke="#f1b94e" stroke-width="3"/>`;
+else b+=`<path d="M0 185h180v60H0z" fill="#0f1f33"/><path d="M0 238 180 228v92H0z" fill="#2b2c33"/>`+[25,85,150].map((x,i)=>`<path d="M${x+j} 232V${90+i*18}" stroke="#0c1320" stroke-width="3"/><circle cx="${x+j}" cy="${90+i*18}" r="16" fill="#ffd98a" opacity=".18"/><circle cx="${x+j}" cy="${90+i*18}" r="4" fill="#ffe3a6"/>`).join("");
+if(sh.ferry)b+=`<g transform="translate(${j} 0)"><path d="M20 190h140l-16 26H36z" fill="#dde3e8"/><path d="M44 164h92v26H44z" fill="#b8c2cc"/><path d="M52 176h76" stroke="#ffd98a" stroke-width="6" stroke-dasharray="7 6"/></g>`;
+if(p==="gangway")b+=`<path d="M0 270 180 215M0 235 180 180" stroke="#aab4bd" stroke-width="4"/>`;
+const k={Wide:.55,Medium:1.35,Close:2.5}[sh.size],y={Wide:186,Medium:130,Close:120}[sh.size],n=who.length;
+b+=who.map((w,i)=>person(w,90+j*(n>1?.3:1)+(n>1?(i?1:-1)*(sh.size==="Wide"?17:40):0),y,n>1&&sh.size!=="Wide"?k*.8:k)).join("");
+return `<svg viewBox="0 0 180 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${u}" x2="0" y2="1"><stop stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs>${b}</svg>`}
+let nid=100;
+const baseStack=(f,sh)=>f.cast.filter(id=>{const l=lora(id);return l.type==="Character"?id===sh.who[0]:l.type!=="Clothing"||sh.who[0]==="mei"}).map(id=>({id,w:lora(id).type==="Character"?.9:lora(id).type==="Style"?.5:.7}));
+function shot(f,action,size,place,who,sec,line="",x={}){const s={id:++nid,action,size,place,who,sec,line,ferry:false,opts:[],kept:null,sel:0,takes:[],keptTake:null,takeSel:0,seed:null,model:"omni",motion:"",fail:false,busy:0,...x};s.prompt=x.prompt||action;s.stack=baseStack(f,s);return s}
+const opt=(s,seed,all)=>({seed,prompt:s.prompt,stack:s.stack.map(x=>({...x})),who:all?s.who.slice():s.who.slice(0,1)});
+const ferry={id:"ferry",name:"The Last Ferry",idea:"Two sisters who have not spoken in years meet on the night one of them is leaving the city for good.",len:60,fam:"sdxl",cast:["mei","lin","coat","pier","grain"],beats:["Mei waits alone at the pier with one bag.","A message she sent has no reply, and the last ferry is due.","The ferry arrives and boarding begins.","Lin runs in from the rain with Mei's old letter.","The ferry leaves. The sisters stay on the pier."],shots:[],sub:true,music:"",exported:false};
+ferry.shots=[["Mei walks along the empty pier under the lamps","Wide","pier",["mei"],6],["Mei looks up at the departure board","Medium","terminal",["mei"],5],["Mei reads her unanswered message","Close","terminal",["mei"],5,"You said you'd come."],["The last ferry pulls in","Wide","pier",[],6,"",{ferry:true}],["Mei picks up her bag and turns to the gangway","Medium","gangway",["mei"],6],["Lin runs into the terminal, soaked","Medium","terminal",["lin"],5],["Lin calls out across the hall","Close","terminal",["lin"],4,"Mei! Wait."],["The sisters face each other on the gangway","Medium","gangway",["mei","lin"],8,"I kept your letter."],["Mei lowers her bag and smiles","Close","gangway",["mei"],6],["The ferry leaves without them","Wide","pier",["mei","lin"],9,"",{ferry:true}]].map(a=>shot(ferry,...a));
+ferry.shots.forEach((s,i)=>{if(i<8){s.opts=[3,8,14,21].map(n=>opt(s,n+i));if(i<7){s.kept=i%3;s.sel=i%3}}if(i===8)s.fail=true;if(i<5){s.takes=[{model:"omni",sec:s.sec},{model:i===2?"kling":"omni",sec:s.sec}];if(i<4)s.keptTake=s.takeSel=i===2?1:0}s.motion=["Slow push in as she walks","She lifts her head, camera still","Her thumb hovers over the screen","Ferry glides in from the right","Camera follows her turn"][i]||""});
+const market={id:"market",name:"Night Market",idea:"A stallholder cooks one last dish for a customer she has loved for thirty years.",len:120,fam:"flux",cast:[],beats:["Joan opens her stall at dusk.","A familiar face joins the queue.","The gas runs out before the order.","The whole market lends a flame.","He finally asks her name."],shots:[],sub:true,music:"",exported:false};
+const films=[ferry,market];let playing=false,pos=0,timer=null,takePlay=false,q="";
+const route=()=>{const[,a,b,c]=location.hash.split("/");return{film:films.find(f=>f.id===a),stage:b||"overview",n:+c||0}};
+const go=h=>{stop();takePlay=false;location.hash=h};
+const spend=f=>f.shots.flatMap(s=>s.takes).reduce((t,x)=>t+(x.fail?0:MODELS[x.model].cost(x.sec)),0);
+const total=f=>f.shots.reduce((t,s)=>t+(+s.sec||0),0),stills=f=>f.shots.filter(s=>s.kept!=null).length,clips=f=>f.shots.filter(s=>s.keptTake!=null).length;
+const ST=[["story","Story"],["cast","Cast"],["shots","Shots"],["stills","Stills"],["clips","Clips"],["film","Film"]];
+function info(f){const n=f.shots.length,b=f.beats.filter(Boolean).length;return{story:{open:1,done:b===5,s:b?`${b} beats`:"Not started"},cast:{open:b>0,done:f.cast.length>0,s:f.cast.length?`${f.cast.length} LoRAs`:"Not started"},shots:{open:f.cast.length>0,done:n>0,s:n?`${n} shots, ${clock(total(f))}`:"Not started"},stills:{open:n>0,done:n>0&&stills(f)===n,s:n?`${stills(f)} of ${n} kept`:"Not started"},clips:{open:stills(f)>0,done:n>0&&clips(f)===n,s:n?`${clips(f)} of ${n} kept`:"Not started"},film:{open:clips(f)>0,done:f.exported,s:f.exported?"Exported":"Not exported"}}}
+const pic=(inner,cls="")=>`<span class="pic ${cls}">${inner}</span>`;
+const shotPic=(s,cls)=>s.kept!=null?pic(art(s,s.opts[s.kept].seed,s.opts[s.kept].who),cls):pic(`<span class="ph">–</span>`,cls);
+const btn=(act,label,cls="",x="")=>`<button type="button" class="btn ${cls}" data-act="${act}" ${x}>${label}</button>`;
+const head=(t,r="",id="")=>`<div class="head" id="${id}-head"><h1>${t}</h1><div class="row">${r}</div></div>`;
+const empty=(t,b)=>`<div class="empty"><strong>${t}</strong>${b}</div>`;
+
+const V={
+films:()=>`<main class="page" id="films">${head("Films",btn("new",ic("plus")+"New film","primary"),"films")}<div class="field" style="max-width:20rem"><input id="film-search" type="search" placeholder="Search films" aria-label="Search films" value="${esc(q)}"></div><div class="card scroll"><table><thead><tr><th>Film</th><th>Now at</th><th>Length</th><th>Clips</th><th>Video spend</th></tr></thead><tbody>${films.filter(f=>f.name.toLowerCase().includes(q.toLowerCase())).map(f=>{const i=info(f),now=ST.find(([k])=>!i[k].done);return `<tr><td><button class="link" data-go="#/${f.id}">${esc(f.name)}</button></td><td>${now?now[1]:"Exported"}</td><td class="num">${f.shots.length?clock(total(f)):"—"}</td><td class="num">${f.shots.length?clips(f)+" of "+f.shots.length:"—"}</td><td class="num">${f.shots.some(s=>s.takes.length)?money(spend(f)):"—"}</td></tr>`}).join("")||`<tr><td colspan="5">No films match.</td></tr>`}</tbody></table></div></main>`,
+overview(f){const i=info(f),next=ST.find(([k])=>!i[k].done);const what={story:esc(f.idea)||"—",cast:f.cast.map(c=>esc(lora(c).name)).join(", ")||"—",shots:f.shots.length?`${clock(total(f))} of ${clock(f.len)}`:"—",stills:f.shots.length?`<span class="minis">${f.shots.map(s=>shotPic(s)).join("")}</span>`:"—",clips:f.shots.length?`<span class="minis">${f.shots.map(s=>s.keptTake!=null?shotPic(s):pic('<span class="ph">–</span>')).join("")}</span>`:"—",film:f.exported?"Exported":"—"};
+return head(esc(f.name),next?`<button class="btn primary" data-go="#/${f.id}/${next[0]}">Continue: ${next[1]}</button>`:"","overview")+`<div class="card flow">${ST.map(([k,l],n)=>`<div class="step ${i[k].done?"done":""}" id="step-${k}"><span class="dot">${i[k].done?ic("check"):n+1}</span><div><b>${l}</b><div class="cap">${i[k].s}</div></div><div class="what">${what[k]}</div><button class="btn" data-go="#/${f.id}/${k}" ${i[k].open?"":"disabled"}>Open</button></div>`).join("")}</div>`},
+story:f=>head("Story",`<button class="btn primary" data-go="#/${f.id}/cast" ${f.beats.some(Boolean)?"":"disabled"}>Continue to cast</button>`,"story")+`<div class="card pad" id="idea-card"><div class="field"><label for="idea">Idea</label><textarea id="idea" rows="3" data-f="idea" placeholder="Who is it about, and what changes?">${esc(f.idea)}</textarea><span class="err" id="idea-err"></span></div><div class="row"><label for="len" class="lab">Length</label><select id="len" data-f="len" style="width:auto">${[30,60,120,180].map(n=>`<option value="${n}" ${n===f.len?"selected":""}>${n<60?n+" seconds":n/60+(n===60?" minute":" minutes")}</option>`).join("")}</select>${btn("outline",f.beats.some(Boolean)?"Rewrite outline":"Write outline")}</div></div>${f.beats.some(Boolean)?`<div class="card pad beats" id="beats"><h2>Outline</h2>${BEATS.map((b,i)=>`<div class="beat"><label for="beat${i}">${b}</label><textarea id="beat${i}" rows="2" data-beat="${i}">${esc(f.beats[i])}</textarea></div>`).join("")}</div>`:""}`,
+cast:f=>head("Cast",`${btn("pick",ic("plus")+"Add LoRA")}<button class="btn primary" data-go="#/${f.id}/shots" ${f.cast.length?"":"disabled"}>Continue to shots</button>`,"cast")+`<div class="row" id="family"><label class="lab" for="fam">Model family</label><select id="fam" data-f="fam" style="width:auto" ${f.cast.length?"disabled":""}>${Object.entries(FAM).map(([k,v])=>`<option value="${k}" ${k===f.fam?"selected":""}>${v}</option>`).join("")}</select>${f.cast.length?`<span class="cap">Remove every LoRA to change family</span>`:""}</div>${f.cast.length?`<div class="cast" id="cast-grid">${f.cast.map(id=>{const l=lora(id),s={id:0,size:l.type==="Location"||l.type==="Style"?"Wide":"Medium",place:"pier",who:l.type==="Character"?[id]:l.type==="Clothing"?["mei"]:[],ferry:l.type==="Location"};return `<div class="card" id="cast-${id}">${pic(art(s,5))}<div class="pad"><div class="row between"><b>${esc(l.name)}</b>${btn("uncast",ic("x"),"icon ghost",`data-id="${id}" aria-label="Remove ${esc(l.name)}"`)}</div><span class="cap">${l.type}</span></div></div>`}).join("")}</div>`:empty("No one is cast yet",btn("pick","Add LoRA"))}`,
+shots:f=>head("Shots",`${f.shots.length?btn("addshot",ic("plus")+"Add shot"):""}<button class="btn primary" data-go="#/${f.id}/stills" ${f.shots.length?"":"disabled"}>Continue to stills</button>`,"shots")+(f.shots.length?`<div class="row" id="runtime"><b class="num">${clock(total(f))}</b><span class="cap">of ${clock(f.len)}</span>${total(f)>f.len?`<span class="badge warn">${total(f)-f.len}s over</span>`:""}</div><div class="card scroll shots" id="shot-table"><table><thead><tr><th>#</th><th>Still</th><th>What happens</th><th>Framing</th><th>Who</th><th>Spoken line</th><th>Seconds</th><th></th></tr></thead><tbody>${f.shots.map((s,i)=>`<tr id="shot-${s.id}"><td class="num">${i+1}</td><td>${shotPic(s)}</td><td class="wide act"><input type="text" aria-label="What happens in shot ${i+1}" data-s="${i}" data-k="action" value="${esc(s.action)}"></td><td class="size"><select aria-label="Framing" data-s="${i}" data-k="size">${["Wide","Medium","Close"].map(z=>`<option ${z===s.size?"selected":""}>${z}</option>`).join("")}</select></td><td class="wide"><select aria-label="Who is in shot ${i+1}" data-s="${i}" data-k="who">${whoOpts(f).map(o=>`<option value="${o.join()}" ${o.join()===s.who.join()?"selected":""}>${o.map(w=>esc(lora(w).name)).join(", ")||"No one"}</option>`).join("")}</select></td><td class="wide ln"><input type="text" aria-label="Spoken line" placeholder="No line" data-s="${i}" data-k="line" value="${esc(s.line)}"></td><td class="sec"><input type="number" min="3" max="15" aria-label="Seconds" data-s="${i}" data-k="sec" value="${s.sec}"></td><td class="tools"><div class="row" style="flex-wrap:nowrap">${btn("mv",ic("up"),"icon ghost",`data-i="${i}" data-d="-1" aria-label="Move up" ${i?"":"disabled"}`)}${btn("mv",ic("down"),"icon ghost",`data-i="${i}" data-d="1" aria-label="Move down" ${i<f.shots.length-1?"":"disabled"}`)}${btn("rmshot",ic("trash"),"icon ghost",`data-i="${i}" aria-label="Delete shot ${i+1}"`)}</div></td></tr>`).join("")}</tbody></table></div>`:empty("No shots yet",btn("split","Split the outline into shots","primary"))),
+stills(f,n){const s=f.shots[n],o=s.opts[s.sel],miss=o?s.who.filter(w=>!o.who.includes(w)):[],ch=s.stack.filter(x=>lora(x.id).type==="Character").length;
+return head("Stills",`<button class="btn" data-go="#/${f.id}/clips/${n}" ${s.kept!=null?"":"disabled"}>Animate this shot</button>`,"stills")+strip(f,n,"stills")+`<div class="work"><div class="card pad" id="still-view"><div><h2>Shot ${n+1}</h2><p>${esc(s.action)}</p></div>${s.busy?`<div class="opts">${[1,2,3,4].map(()=>pic("","busy")).join("")}</div>`:o?`<div class="view"><div id="still-main">${pic(art(s,o.seed,o.who))}</div><div class="pad" style="padding:0"><div class="opts" id="still-options">${s.opts.map((p,i)=>`<button type="button" class="opt" data-act="sel" data-i="${i}" aria-pressed="${i===s.sel}">${pic(art(s,p.seed,p.who))}${i===s.kept?`<span class="mark">${ic("check")}</span>`:""}<span class="cap num">Seed ${p.seed}</span></button>`).join("")}</div>${miss.length?`<div class="row" id="second-person"><span class="badge warn">${miss.map(w=>lora(w).name).join(", ")} missing</span>${btn("addperson",`Add ${lora(miss[0]).name}`,"primary")}</div>`:""}<div class="row">${s.kept===s.sel?`<span class="badge ok">Kept</span>`:btn("keep","Keep this still",miss.length?"":"primary",miss.length?"disabled":"")}${btn("reuse","Remix this still")}</div></div></div>`:s.fail?`<div class="empty"><strong>The render failed</strong><span>The GPU ran out of memory. Your settings are kept.</span>${btn("render","Try again")}</div>`:empty("No stills yet",`<span>Render four options and keep one.</span>`)}</div>
+<div class="card pad" id="remix"><h2>Remix</h2><div id="lora-stack" style="display:grid;gap:var(--space-2)">${s.stack.map((x,i)=>`<div class="lora"><div class="row"><div><b>${esc(lora(x.id).name)}</b> <span class="cap">${lora(x.id).type}</span></div><output class="num" id="w${i}">${x.w.toFixed(2)}</output>${btn("unstack",ic("x"),"icon ghost",`data-i="${i}" aria-label="Remove ${esc(lora(x.id).name)}"`)}</div><input type="range" min="0" max="1.5" step=".05" value="${x.w}" data-w="${i}" aria-label="${esc(lora(x.id).name)} strength"></div>`).join("")||`<span class="cap">No LoRAs. The base model renders alone.</span>`}</div>${ch>1?`<span class="badge warn" style="white-space:normal">Two characters can blend into one face</span>`:""}${btn("stack",ic("plus")+"Add LoRA")}<div class="field"><label for="prompt">Prompt</label><textarea id="prompt" rows="4" data-k="prompt" data-s="${n}">${esc(s.prompt)}</textarea></div><div class="field"><label for="seed">Seed</label><input id="seed" type="number" min="1" placeholder="Random" data-k="seed" data-s="${n}" value="${s.seed??""}"></div>${btn("render",s.busy?"Rendering":"Render 4 stills",o&&s.kept==null&&!miss.length?"":(miss.length?"":"primary"),s.busy?"disabled":"")}</div></div>`},
+clips(f,n){const s=f.shots[n],t=s.takes[s.takeSel],m=MODELS[s.model],cost=m.cost(+s.sec);
+return head("Clips",`<button class="btn" data-go="#/${f.id}/film" ${clips(f)?"":"disabled"}>Watch the film</button>`,"clips")+strip(f,n,"clips")+(s.kept==null?empty(`Shot ${n+1} has no still`,`<button class="btn primary" data-go="#/${f.id}/stills/${n}">Make the still</button>`):`<div class="work"><div class="card pad" id="clip-view"><div><h2>Shot ${n+1}</h2><p>${esc(s.action)}</p></div><div class="view"><div id="clip-main">${s.busy?pic("","busy"):`<span class="pic ${takePlay?"playing":""}">${art(s,s.opts[s.kept].seed,s.opts[s.kept].who)}${t&&s.line&&takePlay?`<span class="line">${esc(s.line)}</span>`:""}${t?`<button class="play" data-act="taketoggle" aria-label="${takePlay?"Pause":"Play"} take">${ic(takePlay?"pause":"play")}</button>`:""}</span>`}</div><div class="pad" style="padding:0">${s.takes.length?`<div class="opts" id="takes">${s.takes.map((x,i)=>`<button type="button" class="opt" data-act="take" data-i="${i}" aria-pressed="${i===s.takeSel}">${shotPic(s)}${i===s.keptTake?`<span class="mark">${ic("check")}</span>`:""}<span class="cap">Take ${i+1}<br>${MODELS[x.model].name}<br><span class="num">${x.sec}s, ${money(MODELS[x.model].cost(x.sec))}</span></span></button>`).join("")}</div><div class="row">${s.takeSel===s.keptTake?`<span class="badge ok">Kept</span>`:btn("keeptake","Keep this take","primary")}</div>`:empty("No takes yet",`<span>The still is the opening frame.</span>`)}</div></div></div>
+<div class="card pad" id="animate"><h2>Animate</h2><div class="field"><label for="motion">Movement</label><textarea id="motion" rows="3" data-k="motion" data-s="${n}" placeholder="One action and one camera move">${esc(s.motion)}</textarea></div><div class="field"><label for="line">Spoken line</label><input type="text" id="line" data-k="line" data-s="${n}" placeholder="No line" value="${esc(s.line)}"></div><div class="field"><label for="model">Video model</label><select id="model" data-k="model" data-s="${n}">${Object.entries(MODELS).map(([k,v])=>`<option value="${k}" ${k===s.model?"selected":""}>${v.name}: ${v.res}</option>`).join("")}</select>${s.line&&s.model==="wan"?`<span class="err">This model is silent, so the line will not be spoken.</span>`:""}</div><div class="field"><label for="secs">Seconds</label><input type="number" id="secs" min="3" max="15" data-k="sec" data-s="${n}" value="${s.sec}"></div>${btn("make",s.busy?"Making 2 takes":`Make 2 takes, ${money(cost*2)}`,s.takes.length&&s.keptTake==null?"":"primary",s.busy?"disabled":"")}</div></div>`)},
+film(f){const ready=f.shots.filter(s=>s.keptTake!=null),s=ready[pos]||ready[0],miss=f.shots.length-ready.length;if(!s)return head("Film","","film")+empty("No clips kept yet",`<button class="btn primary" data-go="#/${f.id}/clips">Go to clips</button>`);
+return head("Film",btn("export",f.exported?"Export again":"Export film","primary",miss?"disabled":"")+btn("pack","Download shot list"),"film")+`<div class="filmgrid"><div class="card pad" id="player"><span class="pic ${playing?"playing":""}">${art(s,s.opts[s.kept].seed,s.opts[s.kept].who)}${f.sub&&s.line?`<span class="line">${esc(s.line)}</span>`:""}</span><div class="segs">${ready.map((x,i)=>`<button style="flex:${x.sec}" data-act="seek" data-i="${i}" class="${i<=pos?"on":""}" aria-label="Go to shot ${f.shots.indexOf(x)+1}"><i></i></button>`).join("")}</div><div class="row between">${btn("filmplay",ic(playing?"pause":"play")+(playing?"Pause":"Play"))}<span class="num cap">Shot ${f.shots.indexOf(s)+1}, ${clock(ready.reduce((a,x)=>a+ +x.sec,0))} ready</span></div></div><div style="display:grid;gap:var(--space-4)"><div class="card" id="film-order"><div class="pad"><div class="row between"><h2>Shots</h2>${miss?`<span class="badge warn">${miss} without a clip</span>`:`<span class="badge ok">All clips ready</span>`}</div></div><ol class="order">${f.shots.map((x,i)=>`<li><span class="num">${i+1}</span>${shotPic(x)}<span class="trunc">${esc(x.action)}</span><span class="num cap">${x.sec}s</span>${x.keptTake!=null?`<span class="badge ok">Ready</span>`:`<button class="btn" data-go="#/${f.id}/${x.kept!=null?"clips":"stills"}/${i}">${x.kept!=null?"Animate":"Make still"}</button>`}</li>`).join("")}</ol></div><div class="card pad" id="sound"><h2>Sound and subtitles</h2><div class="row between"><div><b class="lab">Music</b><div class="cap">${f.music?esc(f.music):"None"}</div></div><label class="btn">${f.music?"Replace":"Add a track"}<input class="sr" type="file" accept="audio/*" id="music"></label></div><label class="check"><input type="checkbox" id="sub" ${f.sub?"checked":""}> Burn in subtitles</label></div></div></div>`}};
+function whoOpts(f){const c=LORAS.filter(l=>l.type==="Character"&&(f.cast.includes(l.id)||f.shots.some(s=>s.who.includes(l.id)))).map(l=>l.id);return[[],...c.map(x=>[x]),...c.flatMap((x,i)=>c.slice(i+1).map(y=>[x,y]))]}
+function strip(f,n,st){return `<div class="strip" id="${st}-strip">${f.shots.map((s,i)=>`<button class="chip" data-go="#/${f.id}/${st}/${i}" aria-pressed="${i===n}" aria-label="Shot ${i+1}">${shotPic(s)}${(st==="stills"?s.kept:s.keptTake)!=null?`<span class="mark">${ic("check")}</span>`:""}<span class="cap num">${i+1}</span></button>`).join("")}</div>`}
+function draw(){const{film:f,stage,n}=route(),sx=$(".strip")?.scrollLeft,rx=$(".rail")?.scrollLeft,top=`<header class="top"><button class="brand" data-go="#/"><i></i>Motion Stack Film Studio</button><span class="end cap num">${f&&f.shots.some(s=>s.takes.length)?"Video spend "+money(spend(f)):""}</span></header>`;
+if(!f){$("#app").innerHTML=top+V.films();return}
+const i=info(f);let st=V[stage]&&stage!=="films"?stage:"overview";if(st!=="overview"&&!i[st].open)st="overview";const k=Math.min(n,Math.max(0,f.shots.length-1));
+$("#app").innerHTML=top+`<div class="studio"><nav class="rail" aria-label="Film stages"><button class="btn ghost back" data-go="#/">${ic("left")}Films</button><div class="film">${esc(f.name)}</div><ol class="stages"><li><button class="stage" data-go="#/${f.id}/overview" ${st==="overview"?'aria-current="step"':""}><span></span><span><b>Overview</b></span></button></li>${ST.map(([key,l],x)=>`<li><button class="stage ${i[key].done?"done":""}" id="nav-${key}" data-go="#/${f.id}/${key}" ${st===key?'aria-current="step"':""} ${i[key].open?"":"disabled"}><span class="dot">${i[key].done&&st!==key?ic("check"):x+1}</span><span><b>${l}</b><small>${i[key].s}</small></span></button></li>`).join("")}</ol></nav><main class="page" id="${st}">${V[st](f,k)}</main></div>`;
+if($(".strip"))$(".strip").scrollLeft=sx||0;if($(".rail"))$(".rail").scrollLeft=rx||0;for(const[box,el]of[[".rail",".stage[aria-current]"],[".strip",".chip[aria-pressed=true]"]]){const b=$(box),c=$(el);if(!b||!c)continue;const B=b.getBoundingClientRect(),C=c.getBoundingClientRect();if(C.right>B.right)b.scrollLeft+=C.right-B.right+8;else if(C.left<B.left)b.scrollLeft-=B.left-C.left+8}}
+let tt;function toast(m){$("#toast").textContent=m;clearTimeout(tt);tt=setTimeout(()=>$("#toast").textContent="",2600)}
+function stop(){playing=false;clearTimeout(timer)}
+function tick(f){clearTimeout(timer);const r=f.shots.filter(s=>s.keptTake!=null);timer=setTimeout(()=>{if(pos<r.length-1){pos++;draw();tick(f)}else{stop();pos=0;draw()}},r[pos].sec*400)}
+function picker(f,s){const d=$("#dlg");d.innerHTML=`<form method="dialog"><div class="row between"><h2>Add LoRA</h2><button class="btn icon ghost" aria-label="Close">${ic("x")}</button></div><div class="card scroll"><table><thead><tr><th>LoRA</th><th>Type</th><th>Family</th><th></th></tr></thead><tbody>${LORAS.map(l=>{const has=s?s.stack.some(x=>x.id===l.id):f.cast.includes(l.id),ok=l.fam===f.fam;return `<tr><td>${esc(l.name)}</td><td>${l.type}</td><td>${FAM[l.fam]}</td><td style="text-align:right">${has?`<span class="cap">Added</span>`:ok?`<button class="btn" value="${l.id}">Add</button>`:`<span class="cap">Needs ${FAM[l.fam]}</span>`}</td></tr>`}).join("")}</tbody></table></div></form>`;d.returnValue="";d.onclose=()=>{const id=d.returnValue;if(!id)return;if(s)s.stack.push({id,w:.7});else f.cast.push(id);draw()};d.showModal()}
+document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g){go(g.dataset.go);return}const b=e.target.closest("[data-act]");if(!b)return;const{film:f,n}=route(),s=f?.shots[Math.min(n,f.shots.length-1)],i=+b.dataset.i,a=b.dataset.act;
+if(a==="new"){const d=$("#dlg");d.innerHTML=`<form method="dialog"><h2>New film</h2><div class="field"><label for="nm">Name</label><input id="nm" type="text" required maxlength="80"></div><div class="row" style="justify-content:flex-end"><button class="btn" value="" formnovalidate>Cancel</button><button class="btn primary" value="ok">Create film</button></div></form>`;d.returnValue="";d.onclose=()=>{if(d.returnValue!=="ok")return;const nf={id:"f"+ ++nid,name:$("#nm").value.trim()||"Untitled film",idea:"",len:60,fam:"sdxl",cast:[],beats:["","","","",""],shots:[],sub:true,music:"",exported:false};films.unshift(nf);go(`#/${nf.id}/story`)};d.showModal();return}
+if(a==="outline"){if(!f.idea.trim()){$("#idea-err").textContent="Write an idea first.";$("#idea").focus();return}f.beats=["We meet the lead in an ordinary moment.","Something arrives that they cannot ignore.","Their first answer makes it worse.","They choose what matters most.","The same place, changed."];}
+if(a==="pick")return picker(f);if(a==="stack")return picker(f,s);
+if(a==="uncast")f.cast=f.cast.filter(x=>x!==b.dataset.id);
+if(a==="split"){const lead=f.cast.filter(c=>lora(c).type==="Character").slice(0,1),sec=Math.min(15,Math.round(f.len/10));f.shots=f.beats.flatMap((t,k)=>[shot(f,t,"Wide","pier",k===0?lead:lead,sec),shot(f,t,"Close","terminal",lead,sec)])}
+if(a==="addshot"){f.shots.push(shot(f,"New shot","Medium","pier",f.cast.filter(c=>lora(c).type==="Character").slice(0,1),5));draw();const x=document.querySelectorAll('[data-k="action"]');x[x.length-1].select();return}
+if(a==="mv"){const j=i+ +b.dataset.d;[f.shots[i],f.shots[j]]=[f.shots[j],f.shots[i]]}
+if(a==="rmshot"){const[x]=f.shots.splice(i,1);toast(`Deleted “${x.action}”`)}
+if(a==="sel")s.sel=i;if(a==="keep"){if(s.kept!==s.sel){s.takes=[];s.keptTake=null;s.takeSel=0}s.kept=s.sel}
+if(a==="reuse"){const o=s.opts[s.sel];s.stack=o.stack.map(x=>({...x}));s.prompt=o.prompt;s.seed=o.seed;toast("LoRAs, prompt and seed filled in")}
+if(a==="unstack")s.stack.splice(i,1);
+if(a==="render"){s.busy=1;s.fail=false;setTimeout(()=>{s.busy=0;const base=s.seed||Math.ceil(Math.random()*900);const k=s.opts.length;s.opts.push(...[0,1,2,3].map(x=>opt(s,base+x)));s.sel=k;draw()},1500)}
+if(a==="addperson"){const o=s.opts[s.sel];s.busy=1;setTimeout(()=>{s.busy=0;s.opts.push({...o,who:s.who.slice()});s.sel=s.opts.length-1;draw()},1300)}
+if(a==="make"){s.busy=1;takePlay=false;setTimeout(()=>{s.busy=0;const k=s.takes.length;s.takes.push({model:s.model,sec:+s.sec},{model:s.model,sec:+s.sec});s.takeSel=k;draw()},1700)}
+if(a==="take"){s.takeSel=i;takePlay=false}if(a==="keeptake")s.keptTake=s.takeSel;if(a==="taketoggle")takePlay=!takePlay;
+if(a==="filmplay"){if(playing)stop();else{playing=true;tick(f)}}if(a==="seek"){pos=i;if(playing)tick(f)}
+if(a==="export"){b.disabled=true;b.textContent="Exporting";setTimeout(()=>{f.exported=true;draw();toast("Film exported")},1600);return}
+if(a==="pack"){const c=v=>`"${String(v).replace(/"/g,'""')}"`,rows=[["Shot","What happens","Framing","Line","Seconds","Model"],...f.shots.map((x,k)=>[k+1,x.action,x.size,x.line,x.sec,x.keptTake!=null?MODELS[x.takes[x.keptTake].model].name:""])];const u=URL.createObjectURL(new Blob([rows.map(r=>r.map(c).join(",")).join("\n")],{type:"text/csv"}));Object.assign(document.createElement("a"),{href:u,download:f.name+" shot list.csv"}).click();return}
+draw()});
+document.addEventListener("input",e=>{const t=e.target,{film:f,n}=route();if(t.id==="film-search"){q=t.value;draw();const x=$("#film-search");x.focus();x.setSelectionRange(q.length,q.length);return}if(!f)return;if(t.dataset.f==="idea")f.idea=t.value;if(t.dataset.beat)f.beats[t.dataset.beat]=t.value;if(t.dataset.w){const v=+t.value;f.shots[n].stack[t.dataset.w].w=v;$("#w"+t.dataset.w).textContent=v.toFixed(2)}if(t.dataset.k&&t.tagName!=="SELECT"&&t.dataset.k!=="sec")f.shots[t.dataset.s][t.dataset.k]=t.dataset.k==="seed"?(+t.value||null):t.value});
+document.addEventListener("change",e=>{const t=e.target,{film:f}=route();if(!f)return;if(t.dataset.f==="len")f.len=+t.value;else if(t.dataset.f==="fam")f.fam=t.value;else if(t.dataset.k==="sec"){f.shots[t.dataset.s].sec=Math.min(15,Math.max(3,Math.round(+t.value)||3));draw()}else if(t.dataset.k==="who"){const x=f.shots[t.dataset.s];x.who=t.value?t.value.split(","):[];x.stack=baseStack(f,x);draw()}else if(t.tagName==="SELECT"&&t.dataset.k){f.shots[t.dataset.s][t.dataset.k]=t.value;draw()}else if(t.id==="sub"){f.sub=t.checked;draw()}else if(t.id==="music"&&t.files[0]){f.music=t.files[0].name;draw()}});
+addEventListener("hashchange",()=>{draw();scrollTo(0,0)});if(!location.hash)history.replaceState(null,"","#/ferry/overview");draw();
+</script></body></html>
