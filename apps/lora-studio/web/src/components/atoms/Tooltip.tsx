@@ -10,8 +10,8 @@ import { cn } from "@/lib/cn";
  * hand-rolled one gets wrong.
  *
  * The provider is per-instance rather than app-wide: nothing here needs tooltips to
- * share a delay, and a local provider keeps the app shell free of a concern only fields
- * use so far. Move it up if a screen ever wants a row of them.
+ * share a delay, and a local provider keeps the app shell free of a concern only a few
+ * controls use. Move it up if a screen ever wants them to share a delay.
  *
  * A tooltip is never the only carrier of its text — it appears on hover and focus, so
  * anything that must always be available belongs in the accessibility tree too (see

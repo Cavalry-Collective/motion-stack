@@ -1,12 +1,13 @@
-import { cloneElement, useId, useRef, useState } from "react";
+import { cloneElement, useId } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { ErrorText } from "@/components/atoms/ErrorText";
 import { HelpText } from "@/components/atoms/HelpText";
 import { Label } from "@/components/atoms/Label";
-import { Tooltip } from "@/components/atoms/Tooltip";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
+
+import { HelpTip } from "./HelpTip";
 
 /**
  * Label + control + help + error, wired together (apps/lora-studio/web/CLAUDE.md "Forms"):
@@ -84,8 +85,6 @@ export function Field({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const countId = `${id}-count`;
-  const [helpOpen, setHelpOpen] = useState(false);
-  const helpOpenAtPress = useRef<boolean | null>(null);
 
   const counter =
     typeof count === "number" && typeof max === "number" ? (
@@ -120,34 +119,7 @@ export function Field({
           <>
             {/* Beside the mark, top-aligned with it: above, the tip would cover the field
                 before this one, and to the left it could cross into a side rail. */}
-            <Tooltip content={help} side="right" align="start" open={helpOpen} onOpenChange={setHelpOpen}>
-              <button
-                type="button"
-                aria-label={t("field.help_aria")}
-                // Radix opens a tooltip on hover and focus only, never on a tap, so a phone
-                // could not read the help. A press toggles it. Radix closes the tip on
-                // pointer down, before the click, so the toggle reads the state from then.
-                onPointerDown={() => {
-                  helpOpenAtPress.current = helpOpen;
-                }}
-                onClick={(event) => {
-                  // Stops Radix's own close-on-click, which would undo the toggle.
-                  event.preventDefault();
-                  const wasOpen = helpOpenAtPress.current ?? helpOpen;
-                  helpOpenAtPress.current = null;
-                  setHelpOpen(!wasOpen);
-                }}
-                className={cn(
-                  "relative grid size-(--icon-size-md) flex-none place-items-center rounded-round border border-border",
-                  // A 44 px hit area on touch, without changing how the 20 px mark looks.
-                  "pointer-coarse:after:absolute pointer-coarse:after:inset-[calc((var(--icon-size-md)-var(--touch-target-min))/2)] pointer-coarse:after:content-['']",
-                  "font-mono text-caption leading-none text-muted-foreground",
-                  "transition-colors duration-fast ease-standard hover:border-border-strong hover:text-foreground active:bg-muted",
-                )}
-              >
-                ?
-              </button>
-            </Tooltip>
+            <HelpTip content={help} label={t("field.help_aria")} />
             <span id={helpId} className="sr-only">
               {help}
             </span>

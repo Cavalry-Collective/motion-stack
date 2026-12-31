@@ -19,6 +19,7 @@ import {
   TableHeaderCell,
 } from "@/components/molecules/DataTable";
 import { ErrorState } from "@/components/molecules/ErrorState";
+import { HelpTip } from "@/components/molecules/HelpTip";
 import { SectionHead } from "@/components/molecules/SectionHead";
 import { SkeletonGroup } from "@/components/molecules/SkeletonGroup";
 import { PageHeader } from "@/components/templates/Page";
@@ -842,21 +843,29 @@ function TrainingProgress({
       </p>
       {pct !== null ? <ProgressBar intent="info" value={pct} label={`${pct}%`} active /> : null}
       <dl className="m-[0px] grid grid-cols-2 gap-x-4 gap-y-2 text-200 sm:grid-cols-4">
-        {[
-          [t("train.summary_dataset"), photoRepeats > 0 ? t("train.summary_images_photo", { count: imageCount, repeats: photoRepeats }) : t("train.summary_images", { count: imageCount })],
-          [t("train.summary_base"), target.checkpointDisplay ?? target.checkpointId],
-          [t("train.summary_rank"), String(params.network_dim)],
-          [t("train.summary_lr"), formatLearningRate(params.lr)],
-          [t("train.summary_batch"), String(params.batch_size)],
-          [t("train.summary_save_every"), t("train.summary_epochs", { count: params.save_every })],
-          [t("train.summary_steps"), formatCount(totalSteps)],
-          [t("train.summary_cost"), t("train.summary_cost_value", { time: formatMinutes(estimate.seconds), usd: formatUsd(estimate.usd) })],
-        ].map(([term, value]) => (
-          <div key={term} className="grid min-w-[0px] gap-1">
-            <dt className="text-caption text-muted-foreground">{term}</dt>
-            <dd className="m-[0px] [overflow-wrap:anywhere] tabular-nums">{value}</dd>
-          </div>
-        ))}
+        {(
+          [
+            ["train.summary_dataset", "train.summary_dataset_help", photoRepeats > 0 ? t("train.summary_images_photo", { count: imageCount, repeats: photoRepeats }) : t("train.summary_images", { count: imageCount })],
+            ["train.summary_base", "train.summary_base_help", target.checkpointDisplay ?? target.checkpointId],
+            ["train.summary_rank", "train.summary_rank_help", String(params.network_dim)],
+            ["train.summary_lr", "train.summary_lr_help", formatLearningRate(params.lr)],
+            ["train.summary_batch", "train.summary_batch_help", String(params.batch_size)],
+            ["train.summary_save_every", "train.summary_save_every_help", t("train.summary_epochs", { count: params.save_every })],
+            ["train.summary_steps", "train.summary_steps_help", formatCount(totalSteps)],
+            ["train.summary_cost", "train.summary_cost_help", t("train.summary_cost_value", { time: formatMinutes(estimate.seconds), usd: formatUsd(estimate.usd) })],
+          ] as const
+        ).map(([termKey, helpKey, value]) => {
+          const term = t(termKey);
+          return (
+            <div key={termKey} className="grid min-w-[0px] gap-1">
+              <dt className="flex items-center gap-1 text-caption text-muted-foreground">
+                <span>{term}</span>
+                <HelpTip content={t(helpKey)} label={t("train.summary_help", { term })} />
+              </dt>
+              <dd className="m-[0px] [overflow-wrap:anywhere] tabular-nums">{value}</dd>
+            </div>
+          );
+        })}
       </dl>
     </Card>
   );

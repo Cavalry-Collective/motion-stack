@@ -282,8 +282,12 @@ describe("TrainStage", () => {
     const card = screen.getByRole("heading", { name: "Training Version 1" }).closest("[aria-live]")!;
     expect(within(card as HTMLElement).getByText("Epoch 3 of 10 · step 480 / 1,600")).toBeTruthy();
     for (const [term, value] of [["Dataset", "20 images"], ["Base model", "SDXL 1.0 base"], ["Rank", "16"], ["Learning rate", "1e-4"], ["Batch size", "1"], ["Checkpoint every", "2 epochs"]]) {
-      expect(within(card as HTMLElement).getByText(term).nextElementSibling!.textContent).toBe(value);
+      const cell = within(card as HTMLElement).getByText(term).closest("div")!;
+      expect(cell.querySelector("dd")!.textContent).toBe(value);
     }
+    expect(within(card as HTMLElement).getAllByRole("button", { name: /^More about / })).toHaveLength(8);
+    await user.pointer({ keys: "[TouchA]", target: within(card as HTMLElement).getByRole("button", { name: "More about Rank" }) });
+    expect((await screen.findByRole("tooltip")).textContent).toMatch(/higher rank holds more detail/);
     progress.unmount();
 
     // Before any training step, the header says where the GPU worker is.
