@@ -1,0 +1,382 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LoRA Studio Remix</title><style>
+
+:root {
+  color-scheme: light;
+
+  /* ════════════════ 1 · PRIMITIVE ════════════════ */
+
+  /* Colour — purple-cast neutral, Cavalry red, violet / green / amber */
+  --white: #ffffff;
+
+  --gray-50:  #f6f4f8;
+  --gray-200: #e6e2ec;
+  --gray-300: #cfc9d8;
+  --gray-400: #aaa2b3;
+  --gray-600: #665e72;
+  --gray-900: #171320;
+
+  --red-50:  #fff1f0;
+  --red-200: #ffb3ad;
+  --red-300: #ff3b30;  /* the brand red — graphics & large accents (3.5:1 on white) */
+  --red-400: #e02b20;  /* interactive Cavalry red — 4.6:1 on white */
+  --red-500: #b8231a;
+  --red-600: #8f1b14;
+
+  --violet-50:  #f4effe;
+  --violet-200: #c9b0f8;
+  --violet-400: #7c3aed;  /* brand-exact */
+  --violet-600: #4f1fa3;
+
+  --green-50:  #e9f9f2;
+  --green-200: #7fe0bd;
+  --green-400: #0b8157;
+  --green-600: #085c41;
+
+  --amber-50:  #fef5e6;
+  --amber-200: #fbd38d;
+  --amber-400: #f59e0b;  /* brand-exact — graphics only (2.2:1 on white) */
+  --amber-600: #8a5c06;
+
+  /* Type — Space Grotesk for titles/headings, Inter for everything else;
+     both fall back to the system stack when not loaded */
+  --font-family-base: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+  --font-family-display: "Space Grotesk", var(--font-family-base);
+  --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --font-size-100: 0.75rem;   /* 12 — caption, overline          */
+  --font-size-200: 0.875rem;  /* 14 — labels, tables, dense UI   */
+  --font-size-300: 1rem;      /* 16 — body (the default)         */
+  --font-size-400: 1.25rem;   /* 20 — headings                   */
+  --font-size-500: 1.75rem;   /* 28 — page title                 */
+  --font-size-600: 2.5rem;    /* 40 — display: covers, heroes    */
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.25;  /* headings, controls */
+  --line-height-base: 1.5;    /* body copy          */
+  --tracking-tight: -0.02em;  /* titles             */
+  --tracking-caps: 0.06em;    /* uppercase overlines */
+  /* Tabular digits in tables/metrics: font-variant-numeric: tabular-nums */
+
+  /* Space — 6 steps. Every margin, padding, and gap is one of these. */
+  --space-1: 0.25rem;  /*  4 — inside controls          */
+  --space-2: 0.5rem;   /*  8 — icon↔label, tight groups */
+  --space-3: 1rem;     /* 16 — component padding, gaps  */
+  --space-4: 1.5rem;   /* 24 — between components       */
+  --space-5: 2rem;     /* 32 — between sections         */
+  --space-6: 4rem;     /* 64 — page-level rhythm        */
+
+  /* Shape — concentric nesting: outer radius = inner radius + padding */
+  --radius-1: 0.25rem;   /*  4 — badges, chips, checkboxes */
+  --radius-2: 0.5rem;    /*  8 — buttons, inputs, cards    */
+  --radius-3: 0.75rem;   /* 12 — modals, sheets, panels    */
+  --radius-round: 9999px;
+
+  --border-1: 1px;   /* default          */
+  --border-2: 2px;   /* selected, focus  */
+
+  /* Elevation — shadow and z-band travel together */
+  --shadow-1: 0 1px 2px rgba(23, 19, 32, 0.08);    /* raised: cards            */
+  --shadow-2: 0 4px 16px rgba(23, 19, 32, 0.12);   /* overlay: menus, popovers */
+  --shadow-3: 0 16px 48px rgba(23, 19, 32, 0.22);  /* modal: dialogs, sheets   */
+
+  --z-chrome: 100;   /* sticky header / bottom nav */
+  --z-popover: 200;  /* menus, dropdowns           */
+  --z-overlay: 300;  /* scrims, sheets             */
+  --z-modal: 400;    /* dialogs                    */
+  --z-toast: 500;    /* toasts                     */
+  --z-tooltip: 600;  /* above everything           */
+
+  /* Motion — reduced motion collapses all to 0 */
+  --duration-fast: 150ms;  /* state feedback: press, toggle */
+  --duration-base: 250ms;  /* reveals: menu, tooltip, fade  */
+  --duration-slow: 500ms;  /* large surfaces: sheet, modal  */
+  --duration-pulse: 2000ms; /* skeleton pulse cycle          */
+  --duration-transit: 300ms; /* travel: tile to drawer, sheet rise */
+  --stagger-step: 40ms;     /* gap between pieces arriving in turn */
+  --stagger-row: 30ms;      /* gap between table rows arriving in turn */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);    /* default (exits too) */
+  --ease-decelerate: cubic-bezier(0, 0, 0.2, 1);  /* entrances           */
+
+  /* Focus — one visible ring everywhere */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* Sizing */
+  --icon-size-xs: 0.75rem;     /* 12 — dense meta, table chips */
+  --icon-size-sm: 1rem;        /* 16 — inline with text        */
+  --icon-size-md: 1.25rem;     /* 20 — buttons, controls       */
+  --icon-size-lg: 1.5rem;      /* 24 — navigation, features    */
+  --touch-target-min: 2.75rem; /* 44 — touch form factors      */
+
+  /* Layout */
+  --breakpoint-sm: 40rem;      /*  640 — informational copy  */
+  --breakpoint-lg: 64rem;      /* 1024 — informational copy  */
+  --container-content: 72rem;  /* standard pages             */
+  --container-narrow: 42rem;   /* reading, focused flows     */
+  --measure: 65ch;             /* body copy cap              */
+
+  /* ════════════════ 2 · SEMANTIC ════════════════ */
+
+  --background: var(--white);
+  --foreground: var(--gray-900);
+  --card: var(--white);
+  --card-foreground: var(--gray-900);
+  --popover: var(--white);
+  --popover-foreground: var(--gray-900);
+  --scrim: rgba(23, 19, 32, 0.4);
+
+  --muted: var(--gray-50);            /* quiet surface: subtle bg, chrome     */
+  --muted-foreground: var(--gray-600);
+  --foreground-disabled: var(--gray-400);
+  --foreground-inverse: var(--white); /* text on a dark (foreground) surface  */
+
+  --border: var(--gray-200);
+  --border-strong: var(--gray-300);
+  --input: var(--gray-300);           /* form-control border                  */
+  --ring: var(--red-400);
+
+  /* Primary — the single primary action per view; links share the hue */
+  --primary: var(--red-400);
+  --primary-hover: var(--red-500);
+  --primary-active: var(--red-600);
+  --primary-subtle: var(--red-50);
+  --primary-foreground: var(--white);
+  --link: var(--red-400);
+
+  /* Secondary & accent — quiet interactive surfaces (accent = the
+     hover/selected surface in shadcn's vocabulary, never the CTA) */
+  --secondary: var(--gray-50);
+  --secondary-foreground: var(--gray-900);
+  --accent: var(--gray-50);
+  --accent-foreground: var(--gray-900);
+
+  /* Intent — never colour alone; pair with text or an icon */
+  --success: var(--green-400);
+  --success-strong: var(--green-600);   /* text on the subtle tint — formula step 600 */
+  --success-subtle: var(--green-50);
+  --success-border: var(--green-200);
+  --warning: var(--amber-600);
+  --warning-subtle: var(--amber-50);
+  --warning-border: var(--amber-200);
+  --destructive: var(--red-400);
+  --destructive-strong: var(--red-600); /* text on the subtle tint — formula step 600 */
+  --destructive-subtle: var(--red-50);
+  --destructive-border: var(--red-200);
+  --destructive-foreground: var(--white);
+  --info: var(--violet-400);
+  --info-subtle: var(--violet-50);
+  --info-border: var(--violet-200);
+
+  --radius: var(--radius-2);          /* shadcn's base radius alias */
+
+  --text-body: var(--font-size-300);
+  --text-caption: var(--font-size-100);
+
+  /* The shared layout applies these; pages never re-derive them */
+  --gutter-screen: var(--space-3);
+  --side-nav-width: 9rem;      /* fixed nav rail from sm up; collapses below */
+  --header-height: 3.5rem;
+  --header-clearance: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+  --bottom-nav-height: 3.5rem; /* mobile-first form factors */
+  --bottom-nav-clearance: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+
+  /* Page rhythm — fixed by the screen archetype (design-guide.html →
+     Screen archetypes); pages never re-decide these gaps */
+  --page-title-gap: var(--space-4);   /* page-header block → first content */
+  --page-section-gap: var(--space-5); /* between content sections in a page */
+
+  /* ════════════════ 3 · COMPONENT ════════════════ */
+
+  --control-height: 2.25rem;    /* 36 — shadcn's default control size (h-9)     */
+  --control-height-sm: 2rem;    /* 32 — dense contexts: table toolbars (h-8)    */
+  --control-radius: var(--radius-2);
+  --control-padding-x: var(--space-3);
+  --control-padding-x-sm: var(--space-2); /* pairs with --control-height-sm */
+
+  /* Box model — a container's inner padding; one size per column.
+     The spacing scale governs space BETWEEN siblings, boxes the space WITHIN. */
+  --box-padding-sm: var(--space-2);  /* dense tables, chips           */
+  --box-padding: var(--space-3);     /* cards, dialogs, widgets (default) */
+  --box-padding-lg: var(--space-4);  /* spacious panels, sheets       */
+
+  /* Placeholder figures on the Plan step — semantic roles, so a dark remap retints them */
+  --figure-ink: var(--muted-foreground);
+  --figure-skin: var(--card);
+  --figure-hair: var(--foreground-disabled);
+  --figure-cloth: var(--border);
+  --figure-shoe: var(--border-strong);
+}
+
+/* Reduced motion — essential feedback never rides on motion alone */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+    --duration-pulse: 0ms;
+    --duration-transit: 0ms;
+    --stagger-step: 0ms;
+    --stagger-row: 0ms;
+  }
+}
+</style>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--muted);color:var(--foreground);font:400 var(--font-size-200)/var(--line-height-base) var(--font-family-base);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p{margin:0}h1{font:700 var(--font-size-500)/1.25 var(--font-family-display);letter-spacing:var(--tracking-tight)}h2{font:700 var(--font-size-300)/1.25 var(--font-family-display)}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+svg.ic{width:1rem;height:1rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cap{font-size:var(--font-size-100);color:var(--muted-foreground)}.num{font-variant-numeric:tabular-nums}.err{color:var(--destructive);font-size:var(--font-size-100)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:var(--control-height);padding:0 var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-2);background:var(--card);font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--accent)}.btn:disabled{color:var(--foreground-disabled)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}.btn.primary:hover:not(:disabled){background:var(--primary-hover)}.btn.primary:disabled{opacity:.45;color:var(--primary-foreground)}
+.btn.ghost{border-color:transparent;background:transparent}.btn.icon{width:var(--control-height-sm);min-height:var(--control-height-sm);padding:0}
+.field{display:grid;gap:var(--space-1)}.field>label,.lab{font-weight:500}
+input[type=text],input[type=number],input[type=search],textarea,select{width:100%;min-height:var(--control-height);padding:var(--space-1) var(--space-2);border:1px solid var(--input);border-radius:var(--radius-2);background:var(--card)}
+textarea{resize:vertical;padding:var(--space-2);line-height:1.45}input[type=range]{width:100%;accent-color:var(--foreground);margin:0}input[type=checkbox]{accent-color:var(--foreground);width:1rem;height:1rem;margin:0}
+.badge{display:inline-flex;align-items:center;gap:var(--space-1);padding:0 var(--space-2);border-radius:var(--radius-1);background:var(--muted);color:var(--muted-foreground);font-size:var(--font-size-100);line-height:1.25rem;white-space:nowrap}
+.badge.ok{background:var(--success-subtle);color:var(--success-strong)}.badge.warn{background:var(--warning-subtle);color:var(--warning)}.badge.bad{background:var(--destructive-subtle);color:var(--destructive-strong)}
+.top{position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:var(--space-3);height:var(--header-height);padding:0 var(--space-3);background:var(--card);border-bottom:1px solid var(--border)}
+.brand{display:inline-flex;align-items:center;gap:var(--space-2);border:0;background:none;padding:0;font:700 var(--font-size-300)/1 var(--font-family-display);white-space:nowrap}.brand i{width:.625rem;height:.625rem;border-radius:50%;background:var(--red-300)}
+.top .end{margin-left:auto}
+.nav{display:flex;gap:var(--space-1)}.nav>*{padding:var(--space-1) var(--space-2);border-radius:var(--radius-2);color:var(--muted-foreground);text-decoration:none;font-weight:500}.nav a[aria-current]{background:var(--accent);color:var(--foreground)}
+.row{display:flex;align-items:center;gap:var(--space-2)}.wrap{flex-wrap:wrap}.between{justify-content:space-between}
+.bench{display:grid;grid-template-columns:21rem minmax(0,1fr) 17rem;height:calc(100vh - var(--header-height));min-height:36rem}
+.side{display:flex;flex-direction:column;min-height:0;background:var(--card)}#make{border-right:1px solid var(--border)}#results{border-left:1px solid var(--border)}
+.body{flex:1;min-height:0;overflow-y:auto;padding:var(--space-3);display:grid;gap:var(--space-4);align-content:start}.foot{padding:var(--space-3);border-top:1px solid var(--border);display:grid;gap:var(--space-2)}.foot .btn{width:100%}
+.sec{display:grid;gap:var(--space-2)}
+.lora{display:grid;gap:var(--space-1);padding:var(--space-2);border:1px solid var(--border);border-radius:var(--radius-2)}.lora .nm{flex:1;min-width:0}.lora b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lora.off{background:var(--muted)}.lora.off b{color:var(--muted-foreground)}
+.lora output{width:2.25rem;text-align:right}
+.switch{appearance:none;position:relative;width:2rem!important;height:1.125rem!important;border-radius:var(--radius-round);background:var(--border-strong);cursor:pointer;flex:none;transition:background var(--duration-fast)}.switch:before{content:"";position:absolute;top:2px;left:2px;width:.875rem;height:.875rem;border-radius:50%;background:var(--card);transition:transform var(--duration-fast)}.switch:checked{background:var(--foreground)}.switch:checked:before{transform:translateX(.875rem)}.switch:disabled{opacity:.5;cursor:default}
+.seg{display:flex;border:1px solid var(--border-strong);border-radius:var(--radius-2);overflow:hidden}.seg button{flex:1;min-height:var(--control-height-sm);padding:0 var(--space-3);border:0;background:var(--card);font-weight:500}.seg button+button{border-left:1px solid var(--border-strong)}.seg button[aria-pressed=true]{background:var(--foreground);color:var(--foreground-inverse)}
+summary{cursor:pointer;font-weight:500}details[open] summary{margin-bottom:var(--space-3)}details .in{display:grid;gap:var(--space-3)}.two{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2)}
+.refrow{display:flex;align-items:center;gap:var(--space-2)}.refrow .pic{width:2.5rem;flex:none}.refrow span:nth-child(2){flex:1}
+.pic{position:relative;display:block;aspect-ratio:9/16;border-radius:var(--radius-2);overflow:hidden;background:var(--gray-200)}.pic.sq{aspect-ratio:1}.pic.wide{aspect-ratio:16/9}.pic>svg{display:block;width:100%;height:100%}
+.ph{display:grid;place-items:center;align-content:center;gap:var(--space-1);height:100%;padding:var(--space-1);color:var(--muted-foreground);font-size:var(--font-size-100);text-align:center}
+.busy{background:linear-gradient(90deg,var(--gray-200),var(--gray-50),var(--gray-200));background-size:200% 100%;animation:sh 1.6s linear infinite}@keyframes sh{to{background-position:-200% 0}}
+#stage{min-width:0;min-height:0;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-bottom:1px solid var(--border);background:var(--card);min-height:3.25rem;flex-wrap:wrap}.bar .end{margin-left:auto}
+.canvas{flex:1;min-height:0;display:grid;place-items:center;padding:var(--space-3)}.canvas>.pic{height:100%;max-width:100%;box-shadow:var(--shadow-2)}.canvas>.pic.wide{height:auto;width:100%}
+.recipe{padding:var(--space-3);border-top:1px solid var(--border);background:var(--card);display:grid;gap:var(--space-2)}.recipe p{max-width:var(--measure);overflow-wrap:anywhere}
+.cmp{flex:1;min-height:0;overflow:auto;padding:var(--space-3);display:grid;gap:var(--space-3);align-content:start}.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-3);max-width:60rem}.four>div{display:grid;gap:var(--space-2);align-content:start}.four .btn{width:100%;padding:0 var(--space-1)}.cur .pic{outline:2px solid var(--foreground);outline-offset:2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2)}.thumb{position:relative;padding:0;border:0;background:none;border-radius:var(--radius-2);min-width:0}.thumb[aria-pressed=true] .pic{outline:2px solid var(--foreground);outline-offset:2px}
+.star{position:absolute;right:var(--space-1);top:var(--space-1);display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--card)}.star svg,.on svg.st{fill:var(--amber-400);stroke:var(--amber-400)}
+.empty{display:grid;justify-items:center;gap:var(--space-2);padding:var(--space-4) var(--space-2);text-align:center;color:var(--muted-foreground)}.empty strong{color:var(--foreground)}
+.link{border:0;background:none;padding:0;font-weight:500;text-decoration:underline;text-underline-offset:2px}
+dialog{width:min(32rem,calc(100vw - 2rem));max-height:none;padding:var(--space-4);border:0;border-radius:var(--radius-3);box-shadow:var(--shadow-3);color:inherit}dialog::backdrop{background:var(--scrim)}dialog .sec{gap:var(--space-3)}
+.picks{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:var(--radius-2)}.picks li{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3)}.picks li+li{border-top:1px solid var(--border)}.picks .nm{flex:1;min-width:0}.picks b{font-weight:500}
+.toast{position:fixed;left:50%;bottom:var(--space-4);transform:translateX(-50%);z-index:500;display:flex;gap:var(--space-3);max-width:calc(100vw - 2rem);padding:var(--space-2) var(--space-3);border-radius:var(--radius-2);background:var(--foreground);color:var(--foreground-inverse);box-shadow:var(--shadow-2)}.toast:empty{display:none}
+.tabs{display:none}
+@media(max-width:75rem){.bench{grid-template-columns:20rem minmax(0,1fr);height:auto}.side .body{overflow:visible}#results{grid-column:2;border-left:0;border-top:1px solid var(--border)}#make{grid-row:1/3}.canvas>.pic{height:auto;width:min(100%,22rem)}.canvas>.pic.wide{width:100%}.grid{grid-template-columns:repeat(auto-fill,minmax(7rem,1fr))}.foot{position:sticky;bottom:0;background:var(--card)}}
+@media(max-width:52rem){.tabs{display:block;padding:var(--space-2) var(--space-3);background:var(--card);border-bottom:1px solid var(--border)}.bench{display:block;min-height:0}.bench[data-tab=make] #stage,.bench[data-tab=make] #results,.bench[data-tab=pics] #make{display:none}#make{border:0}.four{grid-template-columns:1fr 1fr}.btn,input[type=text],input[type=number],input[type=search],select,.seg button{min-height:var(--touch-target-min)}.btn.icon{width:var(--touch-target-min)}.nav>*{padding:var(--space-2)}.top{gap:var(--space-2)}.brand{font-size:var(--font-size-200)}.bar .lbl{display:none}.bar .btn.txt{padding:0 var(--space-2)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<header class="top"><span class="brand"><i></i>LoRA Studio</span><nav class="nav" aria-label="Main"><span>Workflows</span><a href="#" aria-current="page">Remix</a><span>Settings</span></nav></header>
+<h1 class="sr">Remix</h1><div class="tabs"><div class="seg" id="tabs"></div></div>
+<main class="bench" id="bench" data-tab="make"><section class="side" id="make" aria-label="Make pictures"></section><section id="stage" aria-label="Selected picture"></section><section class="side" id="results" aria-label="Results"></section></main>
+<dialog id="dlg" aria-labelledby="dt"></dialog><div class="toast" role="status" id="toast"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])),copy=x=>JSON.parse(JSON.stringify(x));
+const P={plus:"M12 5v14M5 12h14",x:"M18 6 6 18M6 6l12 12",trash:"M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14",star:"m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z",remix:"M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3",cmp:"M4 4h6v16H4zM14 4h6v16h-6z",img:"M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4",down:"M12 3v12M7 10l5 5 5-5M4 21h16",back:"m15 18-6-6 6-6"};
+const ic=(n,c="")=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const FAM={sdxl:"SDXL",flux:"Flux",krea:"Krea"};
+const L=[["mei","Mei v2","Character","sdxl","m3i_woman",.9],["lin","Lin v1","Character","sdxl","l1n_woman",.9],["coat","Yellow raincoat","Clothing","sdxl","yellow raincoat",.7],["pier","Old ferry pier","Location","sdxl","ferry pier",.7],["grain","35mm night film","Style","sdxl","35mm night",.5],["neon","Neon rain","Style","sdxl","neon rain",.6],["joan","Auntie Joan v1","Character","flux","j0an_woman",.9],["market","Night market","Location","flux","night market",.7]].map(([id,name,type,fam,trig,w])=>({id,name,type,fam,trig,w}));
+const lo=id=>L.find(l=>l.id===id);
+/* placeholder art reacts to the recipe, so strengths can be compared */
+const mix=(a,b,t)=>"#"+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,"0")).join("");
+let gid=0;
+function art(r,seed){const w=id=>{const s=r.stack.find(x=>x.id===id&&x.on);return s?Math.min(1,s.w):0},has=x=>new RegExp(x,"i").test(r.prompt),j=seed*37%25-12,u="g"+ ++gid,mk=w("market")||has("market"),ch=["mei","lin","joan"].find(w),cw=ch?w(ch):0;
+let a=mix("#56606e","#14233c",.5+w("grain")/2),b=mix("#9aa3ad","#355674",.4+w("grain")/2);a=mix(a,"#3b0f5e",w("neon"));b=mix(b,"#e0457b",w("neon")*.8);
+const hair=mix("#7a5a42",{mei:"#1d1216",lin:"#0f1526",joan:"#d8d3cf"}[ch]||"#7a5a42",cw),top=mix(w("coat")?"#7b8290":ch==="joan"?"#a8483c":"#6f7787","#f2bd22",w("coat"));
+const close=has("close|portrait"),run=has("running|runs"),k=close?2.5:run?1:1.3,y=close?120:150;
+let g=`<rect width="180" height="320" fill="url(#${u})"/>`;
+if(mk)g+=`<path d="M0 240h180v80H0z" fill="#2a2024"/>`+[0,62,124].map((x,i)=>`<path d="M${x+j} 130h54l6 22h-66z" fill="${["#c0392b","#d98e2b","#2b7a78"][i]}"/><path d="M${x+j} 152h54v88h-54z" fill="#46343a"/><circle cx="${x+j+27}" cy="168" r="6" fill="#ffd98a"/>`).join("");
+else g+=`<path d="M0 190h180v60H0z" fill="#0f1f33" opacity="${.35+w("pier")*.6}"/><path d="M0 242 180 232v88H0z" fill="#2b2c33"/>`+[25,88,152].map((x,i)=>`<path d="M${x+j} 236V${90+i*16}" stroke="#0c1320" stroke-width="3"/><circle cx="${x+j}" cy="${90+i*16}" r="17" fill="#ffd98a" opacity=".2"/><circle cx="${x+j}" cy="${90+i*16}" r="4" fill="#ffe3a6"/>`).join("");
+if(w("neon"))g+=Array.from({length:26},(_,i)=>`<path d="M${i*47%180} ${i*83%300}l-4 18" stroke="#9fe8ff" stroke-width="1" opacity="${w("neon")*.7}"/>`).join("");
+g+=`<g transform="translate(${90+j*.8} ${y}) rotate(${run?10:0}) scale(${k})"><path d="M-34 160C-36 74-26 44 0 44S36 74 34 160z" fill="${top}"/><path d="M-9 26h18v24q-9 9-18 0z" fill="#c98f72"/><path d="M-21 8C-23-20 23-20 21 8L23 ${ch==="joan"?24:40}Q12 46 13 20H-13Q-12 46-23 ${ch==="joan"?24:40}z" fill="${hair}"/><ellipse cy="10" rx="14.5" ry="19" fill="#dba587"/><path d="M-15 6Q-12-14 3-12T15 6Q6 0 1-5-5 3-15 6" fill="${hair}"/><path d="M-7 10h4M3 10h4M-4 20q4 2 8 0" stroke="#5b352a" stroke-width="1.4" fill="none"/></g>`;
+if(w("grain"))g+=Array.from({length:90},(_,i)=>`<circle cx="${(i*71+seed)%180}" cy="${i*113%320}" r=".9" fill="#fff" opacity="${w("grain")*.45}"/>`).join("");
+return `<svg viewBox="0 0 180 320" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Placeholder for: ${esc(r.prompt)}"><defs><linearGradient id="${u}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>${g}</svg>`}
+const st=(...a)=>a.map(([id,w,on=true])=>({id,w,on}));
+const base=x=>({fam:"sdxl",stack:[],prompt:"",ref:null,shape:"9:16",seed:null,steps:30,guide:6,avoid:"",...x});
+let nid=0;const pic=(r,seed,x={})=>({id:++nid,r:{...copy(r),seed},star:false,state:"ok",...x});
+const pierR=base({stack:st(["mei",.9],["coat",.7],["pier",.7],["grain",.5]),prompt:"Mei waiting alone on a ferry pier at night, light rain"});
+const runR=base({...copy(pierR),prompt:"Mei running along a ferry pier at night, light rain"});
+const neonR=base({stack:st(["mei",.85],["neon",.6],["scarf",.6]),prompt:"Close portrait of Mei in a red scarf under neon signs"});
+const joanR=base({fam:"flux",stack:st(["joan",.9],["market",.7]),prompt:"Auntie Joan behind her stall at a night market",steps:28,guide:3.5});
+let pics=[pic(runR,5124),pic(runR,5125,{star:true}),pic(runR,5126),pic(runR,5127,{state:"fail"}),pic(pierR,3308,{star:true}),pic(pierR,3309),pic(pierR,3310),pic(pierR,3311),pic(neonR,771),pic(neonR,772,{star:true}),pic(joanR,90),pic(joanR,91)];
+let form=copy(pierR),count=4,sel=2,tab="make",filter="all",q="",adv=false,err="",cmp=null,pq="",undo=null,tt;
+if(location.hash==="#empty"){pics=[];form=base({});sel=null}
+const cur=()=>pics.find(p=>p.id===sel),name=id=>lo(id)?.name||"Red scarf",shape=r=>({"1:1":"sq","16:9":"wide"}[r.shape]||"");
+const fits=x=>lo(x.id)?.fam===form.fam,active=()=>form.stack.filter(x=>x.on&&fits(x));
+function toast(m,u){clearTimeout(tt);undo=u;$("#toast").innerHTML=esc(m)+(u?` <button class="link" data-a="undo">Undo</button>`:"");tt=setTimeout(()=>{$("#toast").innerHTML="";undo=null},6000)}
+const B=(a,l,c="",x="")=>`<button type="button" class="btn ${c}" data-a="${a}" ${x}>${l}</button>`;
+function frame(p){if(p.state==="busy")return `<span class="pic busy ${shape(p.r)}"><span class="ph">Making</span></span>`;if(p.state==="fail")return `<span class="pic ${shape(p.r)}"><span class="ph">Failed</span></span>`;return `<span class="pic ${shape(p.r)}">${art(p.r,p.r.seed)}</span>`}
+function drawMake(){const y=$("#make .body")?.scrollTop||0;
+const rows=form.stack.map((x,i)=>{const l=lo(x.id),ok=fits(x);return `<div class="lora ${x.on&&ok?"":"off"}"><div class="row"><div class="nm"><b>${esc(l.name)}</b><span class="cap">${ok?`${l.type} · ${esc(l.trig)}`:`Needs ${FAM[l.fam]}`}</span></div><input type="checkbox" class="switch" role="switch" id="on${i}" data-c="on" data-i="${i}" aria-label="Use ${esc(l.name)}" ${x.on&&ok?"checked":""} ${ok?"":"disabled"}><button class="btn ghost icon" data-a="rm" data-i="${i}" aria-label="Remove ${esc(l.name)}">${ic("x")}</button></div>${ok?`<div class="row"><input type="range" id="w${i}" data-c="w" data-i="${i}" min="0" max="1.5" step="0.05" value="${x.w}" aria-label="${esc(l.name)} strength" ${x.on?"":"disabled"}><output class="num" id="o${i}">${x.w.toFixed(2)}</output></div>`:""}</div>`}).join("");
+const ref=pics.find(p=>p.id===form.ref);
+$("#make").innerHTML=`<div class="body">
+<div class="field"><label for="fam">Model</label><select id="fam" data-c="fam">${Object.entries(FAM).map(([k,v])=>`<option value="${k}" ${k===form.fam?"selected":""}>${v}</option>`).join("")}</select></div>
+<div class="sec"><div class="row between"><h2>LoRAs</h2>${B("add",ic("plus")+"Add LoRA","","id=\"add\"")}</div>${rows||`<p class="cap">No LoRAs added</p>`}</div>
+<div class="field"><label for="prompt">Prompt</label><textarea id="prompt" data-c="prompt" rows="4" ${err?'aria-invalid="true" aria-describedby="perr"':""}>${esc(form.prompt)}</textarea>${err?`<span class="err" id="perr">${err}</span>`:""}</div>
+<div class="sec"><span class="lab">Reference picture</span>${ref?`<div class="refrow"><span class="pic">${art(ref.r,ref.r.seed)}</span><span class="cap">Picture ${ref.r.seed}</span><button class="btn ghost icon" data-a="unref" aria-label="Remove reference">${ic("x")}</button></div>`:B("pickref",ic("img")+"Choose from results","",pics.some(p=>p.state==="ok")?"":"disabled")}</div>
+<details id="adv" ${adv?"open":""}><summary>Advanced</summary><div class="in">
+<div class="field"><label for="shape">Shape</label><select id="shape" data-c="shape">${[["9:16","Vertical 9:16"],["1:1","Square 1:1"],["16:9","Wide 16:9"]].map(([v,t])=>`<option value="${v}" ${v===form.shape?"selected":""}>${t}</option>`).join("")}</select></div>
+<div class="field"><label for="seed">Seed</label><div class="row"><input type="number" id="seed" data-c="seed" min="0" placeholder="Random" value="${form.seed??""}">${B("rand","Random","",form.seed==null?"disabled":"")}</div></div>
+<div class="two"><div class="field"><label for="steps">Steps</label><input type="number" id="steps" data-c="steps" min="1" max="60" value="${form.steps}"></div><div class="field"><label for="guide">Guidance</label><input type="number" id="guide" data-c="guide" min="1" max="15" step="0.5" value="${form.guide}"></div></div>
+${form.fam==="sdxl"?`<div class="field"><label for="avoid">Avoid</label><input type="text" id="avoid" data-c="avoid" value="${esc(form.avoid)}"></div>`:""}</div></details></div>
+<div class="foot"><div class="row between"><span class="lab">Pictures</span><div class="seg">${[1,2,4].map(n=>`<button data-a="count" data-n="${n}" aria-pressed="${n===count}" aria-label="${n} picture${n>1?"s":""}">${n}</button>`).join("")}</div></div>${B("make",`Make ${count} picture${count>1?"s":""}`,"primary")}</div>`;
+$("#make .body").scrollTop=y;$("#adv").ontoggle=e=>adv=e.target.open}
+function drawStage(){const p=cur(),s=$("#stage");
+if(!p){s.innerHTML=`<div class="canvas"><div class="empty"><strong>No picture selected</strong></div></div>`;return}
+if(cmp)return drawCompare(s,p);
+const ok=p.state==="ok",t=(a,i,l,c="",x="")=>B(a,ic(i)+`<span class="lbl">${l}</span>`,"txt "+c,`aria-label="${l}" ${x}`);
+s.innerHTML=`<div class="bar">${ok?t("star","star",p.star?"Starred":"Star",p.star?"on":"",`aria-pressed="${p.star}"`).replace('class="ic ','class="ic st '):""}${p.state!=="busy"?B("remix",ic("remix")+"Remix","txt"):""}${ok&&p.r.stack.some(x=>x.on&&lo(x.id))?B("cmp",ic("cmp")+"Compare","txt"):""}${ok?t("useref","img","Use as reference"):""}<span class="end row">${p.state==="busy"?B("cancel","Cancel"):`<button class="btn ghost icon" data-a="del" aria-label="Delete picture">${ic("trash")}</button>`}</span></div>
+<div class="canvas">${p.state==="fail"?`<div class="empty"><strong>This picture failed</strong><span>The GPU ran out of memory.</span>${B("retry","Try again")}</div>`:frame(p)}</div>
+<div class="recipe"><p>${esc(p.r.prompt)}</p><div class="row wrap">${p.r.stack.filter(x=>x.on).map(x=>`<span class="badge ${lo(x.id)?"":"warn"}">${esc(name(x.id))} ${lo(x.id)?x.w.toFixed(2):"deleted"}</span>`).join("")}<span class="cap num">${FAM[p.r.fam]} · seed ${p.r.seed}</span></div></div>`}
+function drawCompare(s,p){const list=p.r.stack.filter(x=>x.on&&lo(x.id)),x=list.find(x=>x.id===cmp.id);
+s.innerHTML=`<div class="bar">${B("cmpx",ic("back")+"Back","ghost")}<h2>Compare strength</h2></div><div class="cmp"><div class="field" style="max-width:18rem"><label for="cl">LoRA</label><select id="cl" data-c="cl">${list.map(l=>`<option value="${l.id}" ${l.id===cmp.id?"selected":""}>${esc(name(l.id))}</option>`).join("")}</select></div>
+<div class="four">${cmp.ws.map((w,i)=>{const r=copy(p.r);r.stack.find(l=>l.id===cmp.id).w=w;const same=w===x.w;return `<div class="${same?"cur":""}">${cmp.done||same?`<span class="pic ${shape(r)}">${art(r,r.seed)}</span>`:`<span class="pic busy ${shape(r)}"><span class="ph">Making</span></span>`}<div class="row between"><b class="num">${w.toFixed(2)}</b>${same?`<span class="badge">Original</span>`:""}</div>${B("usew","Remix this","",`data-n="${i}" aria-label="Remix at strength ${w.toFixed(2)}" ${cmp.done||same?"":"disabled"}`)}</div>`}).join("")}</div>${cmp.done?"":B("cmpgo","Make 3 comparison pictures","primary",cmp.busy?"disabled":"").replace('class="btn','style="justify-self:start" class="btn')}</div>`}
+function drawResults(){const list=pics.filter(p=>(filter==="all"||p.star)&&(!q||(p.r.prompt+" "+p.r.stack.map(x=>name(x.id)).join(" ")).toLowerCase().includes(q.toLowerCase())));
+if(!$("#q"))$("#results").innerHTML=`<div class="body"><div class="sec"><div class="seg" id="flt"></div><input type="search" id="q" data-c="q" placeholder="Search" aria-label="Search pictures"></div><div id="list"></div></div>`;
+const n=pics.filter(p=>p.star).length;$("#flt").innerHTML=[["all","All",pics.length],["star","Starred",n]].map(([k,t,c])=>`<button data-a="flt" data-n="${k}" aria-pressed="${k===filter}">${t} <span class="num">${c}</span></button>`).join("");
+$("#list").innerHTML=list.length?`<div class="grid">${list.map(p=>`<button class="thumb" data-a="sel" data-n="${p.id}" aria-pressed="${p.id===sel}" aria-label="${esc(p.r.prompt)}, seed ${p.r.seed}${p.star?", starred":""}">${frame(p)}${p.star?`<span class="star">${ic("star")}</span>`:""}</button>`).join("")}</div>`:`<div class="empty"><strong>${q?"No matches":filter==="star"?"No starred pictures":"No pictures yet"}</strong></div>`}
+function drawTabs(){$("#bench").dataset.tab=tab;$("#tabs").innerHTML=[["make","Make"],["pics","Pictures"]].map(([k,t])=>`<button data-a="tab" data-n="${k}" aria-pressed="${k===tab}">${t}</button>`).join("")}
+function draw(){const e=document.activeElement,id=e?.id,a=e?.dataset?.a,n=e?.dataset?.n;drawMake();drawStage();drawResults();drawTabs();const f=id?document.getElementById(id):a?$(`[data-a="${a}"]${n?`[data-n="${n}"]`:""}`):null;if(f&&f!==document.activeElement)f.focus({preventScroll:true})}
+const seedNew=()=>Math.floor(Math.random()*90000)+10000;
+function start(list){list.forEach((p,i)=>setTimeout(()=>{if(p.state==="busy"){p.state="ok";draw()}},1500+i*900))}
+function load(r){const before={form:copy(form)},gone=r.stack.filter(x=>!lo(x.id)).map(x=>name(x.id));form=copy(r);form.stack=form.stack.filter(x=>lo(x.id));form.seed=null;if(form.ref&&!pics.some(p=>p.id===form.ref))form.ref=null;err="";tab="make";draw();toast(gone.length?`Settings loaded without ${gone.join(", ")}, which was deleted.`:"Settings loaded.",()=>{form=before.form});$("#prompt").focus()}
+function picker(){const has=form.stack.map(x=>x.id),char=form.stack.some(x=>fits(x)&&lo(x.id).type==="Character"),full=active().length>=5,all=L.filter(l=>l.fam===form.fam),list=all.filter(l=>(l.name+" "+l.type).toLowerCase().includes(pq.toLowerCase()));
+const rows=list.map(l=>{const why=has.includes(l.id)?"Added":full?"5 LoRA limit":l.type==="Character"&&char?"One character per picture":"";return `<li><div class="nm"><b>${esc(l.name)}</b><div class="cap">${l.type}</div></div>${why?`<span class="cap">${why}</span>`:B("pick","Add","",`data-n="${l.id}" aria-label="Add ${esc(l.name)}"`)}</li>`}).join("");
+const body=list.length?`<ul class="picks">${rows}</ul>`:`<div class="empty"><strong>${all.length?"No matches":`No ${FAM[form.fam]} LoRAs yet`}</strong></div>`;
+if($("#pq")){$("#pl").innerHTML=body;return}
+$("#dlg").innerHTML=`<div class="sec"><div class="row between"><h2 id="dt">Add a ${FAM[form.fam]} LoRA</h2><button class="btn ghost icon" data-a="close" aria-label="Close">${ic("x")}</button></div><input type="search" id="pq" data-c="pq" placeholder="Search LoRAs" aria-label="Search LoRAs"><div id="pl">${body}</div></div>`;$("#dlg").showModal()}
+function refPicker(){$("#dlg").innerHTML=`<div class="sec"><div class="row between"><h2 id="dt">Choose a reference</h2><button class="btn ghost icon" data-a="close" aria-label="Close">${ic("x")}</button></div><div class="grid" style="grid-template-columns:repeat(4,1fr)">${pics.filter(p=>p.state==="ok").slice(0,12).map(p=>`<button class="thumb" data-a="setref" data-n="${p.id}" aria-label="Use ${esc(p.r.prompt)}, seed ${p.r.seed}">${frame(p)}</button>`).join("")}</div></div>`;$("#dlg").showModal()}
+const close=()=>{$("#dlg").close()};$("#dlg").addEventListener("close",()=>{$("#dlg").innerHTML="";pq=""});$("#dlg").addEventListener("click",e=>{if(e.target.id==="dlg")close()});
+const A={
+add:picker,close,pickref:refPicker,
+pick(b){const l=lo(b.dataset.n);form.stack.push({id:l.id,w:l.w,on:true});close();draw()},
+setref(b){form.ref=+b.dataset.n;close();draw()},unref(){form.ref=null;draw()},useref(){form.ref=sel;draw();toast("Added as the reference picture.")},
+rm(b){const i=+b.dataset.i,x=form.stack.splice(i,1)[0];draw();toast(`${name(x.id)} removed.`,()=>form.stack.splice(i,0,x))},
+count(b){count=+b.dataset.n;draw()},rand(){form.seed=null;draw()},
+make(){if(!form.prompt.trim()){err="Describe the picture first.";draw();$("#prompt").focus();return}err="";const r=copy(form);r.stack=copy(active());const s=form.seed??seedNew(),n=Array.from({length:count},(_,i)=>pic(r,s+i,{state:"busy"}));pics.unshift(...n);sel=n[0].id;cmp=null;filter="all";q="";if($("#q"))$("#q").value="";tab="pics";draw();start(n)},
+sel(b){sel=+b.dataset.n;cmp=null;draw();if(innerWidth<832)$("#stage").scrollIntoView()},
+star(){const p=cur();p.star=!p.star;draw()},remix(){load(cur().r)},
+retry(){const p=cur();p.state="busy";draw();start([p])},cancel(){const p=cur();pics=pics.filter(x=>x!==p);sel=pics[0]?.id??null;draw();toast("Picture cancelled.")},
+del(){const p=cur(),i=pics.indexOf(p),fr=form.ref;pics.splice(i,1);if(form.ref===p.id)form.ref=null;sel=(pics[i]||pics[i-1])?.id??null;draw();toast("Picture deleted.",()=>{pics.splice(i,0,p);sel=p.id;form.ref=fr})},
+cmp(){setCmp(cur().r.stack.find(x=>x.on&&lo(x.id)).id);draw()},cmpx(){cmp=null;draw()},
+cmpgo(){const c=cmp;c.busy=true;draw();setTimeout(()=>{c.done=true;c.busy=false;if(cmp===c)draw()},1800)},
+usew(b){const r=copy(cur().r);r.stack.find(x=>x.id===cmp.id).w=cmp.ws[+b.dataset.n];cmp=null;load(r)},
+flt(b){filter=b.dataset.n;draw()},tab(b){tab=b.dataset.n;draw()},undo(){const u=undo;undo=null;$("#toast").innerHTML="";u&&u();draw()}};
+function setCmp(id){const w=cur().r.stack.find(x=>x.id===id).w,first=[-2,-1,0].find(n=>w+n*.2>.05&&w+(n+3)*.2<=1.55)??(w>1?-3:0);cmp={id,ws:[0,1,2,3].map(i=>first+i===0?w:+(w+(first+i)*.2).toFixed(2)),done:false,busy:false}}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&!b.disabled)A[b.dataset.a](b)});
+document.addEventListener("input",e=>{const t=e.target,c=t.dataset.c;if(c==="w"){form.stack[+t.dataset.i].w=+t.value;$("#o"+t.dataset.i).textContent=(+t.value).toFixed(2)}else if(c==="prompt"){form.prompt=t.value;if(err){err="";$("#perr")?.remove();t.removeAttribute("aria-invalid")}}else if(c==="avoid")form.avoid=t.value;else if(c==="q"){q=t.value;drawResults()}else if(c==="pq"){pq=t.value;picker()}});
+document.addEventListener("change",e=>{const t=e.target,c=t.dataset.c,clamp=(lo,hi,d)=>t.value===""?d:Math.min(hi,Math.max(lo,+t.value));if(c==="fam"){form.fam=t.value;form.steps=t.value==="sdxl"?30:28;form.guide=t.value==="sdxl"?6:3.5;draw()}else if(c==="on"){const x=form.stack[+t.dataset.i];x.on=t.checked;draw()}else if(c==="shape")form.shape=t.value;else if(c==="seed"){form.seed=t.value===""?null:Math.max(0,Math.round(+t.value));draw()}else if(c==="steps"){form.steps=Math.round(clamp(1,60,30));draw()}else if(c==="guide"){form.guide=clamp(1,15,6);draw()}else if(c==="cl"){setCmp(t.value);draw()}});
+draw();
+</script></body></html>
